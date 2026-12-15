@@ -10,7 +10,7 @@
 //! - Messaging & Productivity Apps (Zalo, Telegram, Discord, GitHub Desktop)
 //! - Windows Known Folders (Downloads, Documents, Videos, Pictures)
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -23,7 +23,7 @@ use crate::error::Result;
 use crate::models::MoveMode;
 use crate::scanner::calculate_path_size;
 use crate::win_api::extended_path::{normalize_for_compare, strip_extended_prefix};
-use crate::win_api::junction::is_junction;
+use crate::win_api::junction::{get_junction_target, is_junction};
 use crate::win_api::known_folder::{
     detect_known_folder, get_known_folder_path, guid_from_str, is_under_onedrive,
 };
@@ -63,6 +63,7 @@ pub struct DetectedPreset {
     pub recommended_mode: MoveMode,
     pub safety: PresetSafety,
     pub already_relocated: bool,
+    pub junction_target: Option<String>,
     pub drive_letter: String,
     pub description_vi: String,
     pub description_en: String,
@@ -102,12 +103,17 @@ pub fn discover_presets(
     collect_messaging_seeds(&mut seeds);
     collect_known_folder_seeds(&mut seeds);
 
-    // Track already-relocated canonical paths from Vault DB.
-    let relocated_set: HashSet<String> = db
+    // Track already-relocated canonical paths from Vault DB (path -> (target_path, recorded_size_bytes)).
+    let relocated_map: HashMap<String, (String, u64)> = db
         .and_then(|d| d.list_relocated_items().ok())
         .unwrap_or_default()
         .into_iter()
-        .map(|item| normalize_for_compare(Path::new(&item.original_path)))
+        .map(|item| {
+            (
+                normalize_for_compare(Path::new(&item.original_path)),
+                (item.current_target_path, item.size_bytes),
+            )
+        })
         .collect();
 
     // Deduplicate candidate seeds by canonical path and keep only existing entries.
@@ -143,11 +149,21 @@ pub fn discover_presets(
         .filter_map(|seed| {
             let norm = normalize_for_compare(&seed.path);
             let junction_flag = is_junction(&seed.path);
-            let already_relocated = junction_flag || relocated_set.contains(&norm);
+            let db_record = relocated_map.get(&norm);
+            let already_relocated = junction_flag || db_record.is_some();
 
-            // If it is already a junction, report 0 on source or skip heavy re-walk to avoid double counting.
+            let junction_target = if junction_flag {
+                get_junction_target(&seed.path)
+                    .ok()
+                    .map(|p| strip_extended_prefix(&p).to_string_lossy().into_owned())
+                    .or_else(|| db_record.map(|(tgt, _)| tgt.clone()))
+            } else {
+                db_record.map(|(tgt, _)| tgt.clone())
+            };
+
+            // If already relocated, reuse DB size (0 extra I/O) instead of re-walking the target drive.
             let (size_bytes, file_count) = if already_relocated {
-                (0u64, 0u64)
+                (db_record.map(|(_, sz)| *sz).unwrap_or(0), 0u64)
             } else {
                 match calculate_path_size(&seed.path, cancel) {
                     Ok(calc) => (calc.size_bytes, calc.file_count),
@@ -184,6 +200,7 @@ pub fn discover_presets(
                 recommended_mode: mode,
                 safety: seed.safety,
                 already_relocated,
+                junction_target,
                 drive_letter,
                 description_vi: seed.description_vi,
                 description_en: seed.description_en,

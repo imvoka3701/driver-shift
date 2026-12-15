@@ -248,6 +248,7 @@ export interface DetectedPreset {
   recommendedMode: MoveMode;
   safety: PresetSafety;
   alreadyRelocated: boolean;
+  junctionTarget: string | null;
   driveLetter: string;
   descriptionVi: string;
   descriptionEn: string;
