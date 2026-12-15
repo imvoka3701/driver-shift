@@ -10,7 +10,7 @@ export function Navbar({ dark, onToggleTheme }: NavbarProps) {
   return (
     <header className="sticky top-0 z-50 border-b border-zinc-900/[0.07] bg-[#fafafa]/80 backdrop-blur-xl dark:border-white/[0.07] dark:bg-[#050608]/80">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-6">
-        {/* Brand Monogram */}
+        {/* Brand */}
         <a href="#" className="group flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-900/10 bg-zinc-950 text-white shadow-xs transition group-hover:scale-[1.03] dark:border-white/15 dark:bg-white dark:text-zinc-950">
             <svg
@@ -46,31 +46,31 @@ export function Navbar({ dark, onToggleTheme }: NavbarProps) {
           </div>
         </a>
 
-        {/* Minimal Navigation */}
+        {/* Clean Consumer Navigation */}
         <nav className="hidden items-center gap-7 text-[13px] font-medium text-zinc-600 md:flex dark:text-zinc-400">
           <a
-            href="#bento"
+            href="#audience"
             className="transition hover:text-zinc-950 dark:hover:text-white"
           >
-            Tính năng
+            Dành cho ai
           </a>
           <a
-            href="#architecture"
+            href="#features"
             className="transition hover:text-zinc-950 dark:hover:text-white"
           >
-            Cơ chế an toàn
+            Điểm nổi bật
+          </a>
+          <a
+            href="#how-it-works"
+            className="transition hover:text-zinc-950 dark:hover:text-white"
+          >
+            Cách dùng
           </a>
           <a
             href="#download"
             className="transition hover:text-zinc-950 dark:hover:text-white"
           >
-            Tải về &amp; SHA-256
-          </a>
-          <a
-            href="#faq"
-            className="transition hover:text-zinc-950 dark:hover:text-white"
-          >
-            Hỏi đáp
+            Tải xuống
           </a>
         </nav>
 

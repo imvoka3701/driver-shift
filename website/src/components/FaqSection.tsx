@@ -4,24 +4,20 @@ import { Plus } from "lucide-react";
 
 const FAQS = [
   {
-    q: "Chuyển Zalo, CapCut hay .gradle sang ổ D: xong có bị lỗi hay bắt cài lại không?",
-    a: "Không. DriveShift dùng liên kết ảo nguyên bản của hệ thống tệp NTFS (Directory Junction). Dữ liệu thật nằm gọn trên ổ D:, còn đường dẫn cũ trên ổ C: trỏ thẳng tới đó ở tầng hệ điều hành nên phần mềm hoạt động hoàn toàn bình thường.",
+    q: "Chuyển game hoặc phần mềm sang ổ D: xong có phải cài đặt lại không?",
+    a: "Không. DriveShift dùng liên kết ảo chuẩn Windows ngay tại vị trí cũ, nên hệ điều hành và ứng dụng vẫn đọc/ghi bình thường mà không hề biết dữ liệu đã chuyển sang ổ khác.",
   },
   {
-    q: "Đang di chuyển 50 GB mà mất điện hoặc máy treo thì dữ liệu có bị hỏng không?",
-    a: "Tuyệt đối không. Bản gốc trên ổ C: không bao giờ bị xóa cho tới khi toàn bộ bản sao trên ổ đích được đọc lại từ đĩa và khớp 100% mã băm BLAKE3. Khi mở lại ứng dụng, nhật ký SQLite WAL (synchronous = FULL) sẽ cho bạn chọn tiếp tục từ checkpoint hoặc hoàn tác sạch sẽ.",
+    q: "Đang chuyển dữ liệu nặng mà mất điện hoặc treo máy thì có mất tệp không?",
+    a: "Tuyệt đối không. DriveShift không bao giờ xóa bản gốc cho tới khi bản sao trên ổ đích được kiểm tra khớp 100%. Khi mở lại ứng dụng, bạn có thể tiếp tục ngay từ điểm dừng hoặc hoàn tác sạch về ổ cũ.",
   },
   {
-    q: "Tại sao DriveShift không yêu cầu quyền Administrator (UAC)?",
-    a: "Windows dùng cơ chế bảo mật UIPI để chặn kéo-thả tệp từ Explorer vào các ứng dụng chạy quyền Admin. DriveShift chạy hoàn toàn ở quyền User thường (asInvoker) nhưng vẫn hỗ trợ đủ NTFS Junction, Known Folder API, Restart Manager và nhận diện SSD/HDD.",
-  },
-  {
-    q: "Máy có 3 ổ (C:, D:, E:) hoặc ổ cứng rời USB thì sử dụng thế nào?",
-    a: "Ứng dụng tự liệt kê tất cả ổ đĩa, chọn ổ NTFS trống nhiều nhất làm đích mặc định và cho phép chọn đích riêng cho từng thư mục trong 1 chạm. Nếu ổ cứng rời bị rút hoặc đổi ký tự, tab Kho liên kết tự cảnh báo và cung cấp nút Relink tức thì.",
+    q: "Máy có 3 ổ đĩa (C:, D:, E:) hoặc ổ cứng rời USB thì dùng như thế nào?",
+    a: "Ứng dụng tự nhận diện tất cả ổ đĩa, chọn sẵn ổ trống nhiều nhất và cho phép bạn chọn đích riêng cho từng thư mục trong 1 chạm. Nếu ổ rời đổi ký tự ổ, bạn có thể cập nhật lại liên kết ngay trong mục Kho liên kết.",
   },
   {
     q: "Tôi có thể chuyển ngược dữ liệu về lại ổ C: như ban đầu không?",
-    a: "Có. Trong tab Kho liên kết (Vault), bấm 'Hoàn tác về ổ cũ'. DriveShift sẽ kiểm tra dung lượng trống trên C:, sao chép ngược về vùng đệm, đối chiếu BLAKE3 khớp 100% rồi mới thay thế Junction và dọn bản sao trên ổ phụ.",
+    a: "Có, chỉ cần 1 chạm trong mục Kho liên kết (Vault). DriveShift sẽ tự kiểm tra dung lượng trống trên ổ C:, sao chép ngược lại an toàn, xác minh khớp hoàn toàn rồi mới dọn bản sao trên ổ phụ.",
   },
 ];
 
@@ -42,7 +38,7 @@ export function FaqSection() {
             Câu hỏi thường gặp
           </h2>
           <p className="text-[14.5px] leading-relaxed text-zinc-600 dark:text-zinc-400">
-            Những thắc mắc quan trọng nhất về an toàn dữ liệu, NTFS Junction và khả năng tương thích Windows.
+            Giải đáp nhanh những câu hỏi quan trọng nhất trước khi tải về sử dụng.
           </p>
         </div>
 

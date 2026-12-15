@@ -1,6 +1,15 @@
 # DriveShift
 
-Zero-data-loss Windows 10/11 desktop utility built with **Rust + Tauri v2 + React 19 + Tailwind CSS v4** to relocate heavy apps, developer caches, and folders off your `C:` drive onto `D:`/`E:` via **NTFS Directory Junctions**, **Windows Known Folder API**, **BLAKE3 disk re-read verification**, and **SQLite WAL crash recovery** — running strictly as a standard user (`asInvoker`, no Admin UAC required).
+![DriveShift — Zero-Data-Loss Windows Storage Relocation](docs/marketing/hero-drives.jpg)
+
+Zero-data-loss Windows 10/11 desktop utility built with **Rust + Tauri v2 + React 19 + Tailwind CSS v4** to relocate heavy apps, games, developer caches, and folders off your `C:` drive onto `D:`/`E:` via **NTFS Directory Junctions**, **Windows Known Folder API**, **BLAKE3 disk re-read verification**, and **SQLite WAL crash recovery** — running strictly as a standard user (`asInvoker`, no Admin UAC required).
+
+## Marketing & Visual Pack
+Ready-to-use high-resolution marketing visuals are located in `docs/marketing/` (and bundled in `website/public/marketing/`):
+- `hero-drives.jpg` — Hero key visual / GitHub Social Preview (`og:image`)
+- `audience-personas.jpg` — Gamers, Creators, Everyday Users & Developers showcase
+- `feature-junction.jpg` — Seamless NTFS Junction linking visual
+- `feature-vault.jpg` — Byte-verified cryptographic vault & crash-protection visual
 
 ## Key Highlights
 - **Zero-Data-Loss Engine (`crates/drive-core`)**:

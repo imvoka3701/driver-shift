@@ -1,102 +1,111 @@
-const STAGES = [
+import { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { ChevronDown, Terminal } from "lucide-react";
+
+const STEPS = [
   {
     num: "01",
-    tag: "PRE-FLIGHT & LOCK CHECK",
-    title: "Kiểm duyệt vùng cấm & ứng dụng đang giữ tệp",
-    desc: "Từ chối tuyệt đối thư mục lõi Windows, 16 mã OneDrive Files On-Demand và các liên kết lồng nhau. Gọi Windows Restart Manager liệt kê chính xác tiến trình đang khóa tệp trước khi chạm vào đĩa.",
+    title: "Kéo-thả hoặc quét nhanh",
+    desc: "Kéo thẳng thư mục từ Windows Explorer vào ứng dụng, hoặc bấm Quét dung lượng để tìm nhanh mục nặng nhất trên ổ C:.",
   },
   {
     num: "02",
-    tag: "MULTI-THREAD COPY + SQLITE WAL",
-    title: "Sao chép thông minh, bảo toàn NTFS Sparse",
-    desc: "Tự điều chỉnh luồng theo loại ổ SSD/HDD, giữ nguyên thuộc tính NTFS Sparse (không làm phình kích thước ảnh máy ảo AVD hay tệp dự án CapCut) và ghi checkpoint bền vững theo lô vào SQLite WAL (synchronous = FULL).",
+    title: "Sao chép & kiểm chứng an toàn",
+    desc: "DriveShift chuyển dữ liệu sang ổ đích (D:, E:) và đọc lại toàn bộ tệp để xác nhận khớp 100% trước khi chạm vào bản gốc.",
   },
   {
     num: "03",
-    tag: "TRUE DISK RE-READ • BLAKE3",
-    title: "Đọc lại từ đĩa đích và khớp 100% mã băm",
-    desc: "Mỗi tệp sau khi ghi xong đều được đọc lại trực tiếp từ phân vùng đích để tính mã băm BLAKE3 SIMD (2.24 GB/s). Bất kỳ sai lệch nào đều lập tức dừng tiến trình và giữ nguyên toàn bộ bản gốc.",
-  },
-  {
-    num: "04",
-    tag: "ZERO-TOCTOU SWAP • 100ns DELTA",
-    title: "Đóng băng nguồn, đồng bộ chênh lệch và tạo Junction",
-    desc: "Đổi tên thư mục nguồn sang bản tạm, quét lại biến động tệp ở độ chính xác 100 nano-giây của NTFS, tạo Directory Junction và kiểm tra mở đọc thành công trước khi dọn bản tạm hoặc giữ dự phòng 24 giờ.",
+    title: "Dùng tiếp hoàn toàn bình thường",
+    desc: "Ổ C: lập tức trống thêm hàng chục GB. Mọi ứng dụng vẫn mở như cũ — và bạn có thể hoàn tác về ổ gốc chỉ với 1 chạm.",
   },
 ];
 
-const SPECS = [
-  { k: "Lõi thực thi", v: "Rust 1.100 (Native x64)" },
-  { k: "Xác minh toàn vẹn", v: "BLAKE3 SIMD • 2.24 GB/s" },
-  { k: "Nhật ký giao dịch", v: "SQLite WAL • PRAGMA FULL" },
-  { k: "Đường dẫn hỗ trợ", v: "32,767 ký tự (tiền tố \\\\?\\)" },
-  { k: "Bộ test đối kháng", v: "31 / 31 vượt qua (gồm SIGKILL)" },
-  { k: "Mạng & Telemetry", v: "0 kết nối • 100% Offline" },
+const TECH_SPECS = [
+  { label: "Lõi hệ thống", value: "Rust Native x64 • Không Electron" },
+  { label: "Kiểm định toàn vẹn", value: "BLAKE3 SIMD đọc lại từ đĩa đích" },
+  { label: "Phục hồi sau mất điện", value: "SQLite WAL (PRAGMA synchronous = FULL)" },
+  { label: "Cơ chế liên kết", value: "NTFS Directory Junction & Known Folder API" },
+  { label: "Bảo vệ tệp đang mở", value: "Windows Restart Manager + Chắn OneDrive" },
+  { label: "Quyền chạy & Riêng tư", value: "User thường (asInvoker) • 100% Offline" },
 ];
 
 export function ArchitectureSection() {
+  const [showSpecs, setShowSpecs] = useState(false);
+
   return (
-    <section
-      id="architecture"
-      className="border-y border-zinc-900/[0.07] bg-zinc-100/60 py-24 sm:py-32 dark:border-white/[0.07] dark:bg-[#080a0f]"
-    >
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-14 px-6 lg:grid-cols-12">
-        {/* Sticky Left Editorial Column */}
-        <div className="space-y-8 lg:col-span-5 lg:sticky lg:top-24 lg:self-start">
-          <div className="space-y-4">
-            <p className="font-mono text-[12px] font-medium uppercase tracking-[0.14em] text-emerald-600 dark:text-emerald-400">
-              Kiến trúc Zero-Data-Loss
-            </p>
-            <h2 className="text-3xl font-bold tracking-[-0.035em] leading-[1.12] text-zinc-950 sm:text-4xl dark:text-white">
-              Không bao giờ xóa 1 byte gốc trước khi xác minh xong.
-            </h2>
-            <p className="text-[15px] leading-relaxed text-zinc-600 dark:text-zinc-400">
-              Mọi lệnh di chuyển được quản lý như một giao dịch cơ sở dữ liệu nguyên tử. Dù mất điện, treo máy hay ứng dụng ghi chèn tệp đúng tích tắc cuối, dữ liệu của bạn vẫn luôn có lối thoát an toàn.
+    <section id="how-it-works" className="mx-auto max-w-6xl px-6 py-24 sm:py-32 space-y-14">
+      <div className="mx-auto max-w-2xl text-center space-y-3">
+        <p className="font-mono text-[12px] font-medium uppercase tracking-[0.14em] text-blue-600 dark:text-blue-400">
+          Cách sử dụng
+        </p>
+        <h2 className="text-3xl font-bold tracking-[-0.035em] leading-[1.12] text-zinc-950 sm:text-5xl dark:text-white">
+          Đơn giản chỉ với 3 bước.
+        </h2>
+      </div>
+
+      {/* Clean 3-Step Horizontal Strip */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+        {STEPS.map((step) => (
+          <div
+            key={step.num}
+            className="bento-card rounded-2xl p-7 space-y-4"
+          >
+            <div className="font-mono text-2xl font-bold tracking-tight text-blue-600 dark:text-blue-400">
+              {step.num}
+            </div>
+            <h3 className="text-lg font-bold tracking-[-0.02em] text-zinc-950 dark:text-white">
+              {step.title}
+            </h3>
+            <p className="text-[14.5px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+              {step.desc}
             </p>
           </div>
+        ))}
+      </div>
 
-          {/* Crisp Monochrome Spec Ledger */}
-          <div className="overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-white divide-y divide-zinc-900/[0.06] dark:border-white/[0.08] dark:bg-[#0c0f16] dark:divide-white/[0.06]">
-            {SPECS.map((row) => (
-              <div
-                key={row.k}
-                className="flex items-center justify-between gap-4 px-4 py-2.5 text-[12.5px]"
-              >
-                <span className="text-zinc-500 dark:text-zinc-400">{row.k}</span>
-                <span className="font-mono font-medium text-zinc-900 dark:text-zinc-100 text-right">
-                  {row.v}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+      {/* Discreet Optional Technical Specs Drawer for Power Users */}
+      <div className="mx-auto max-w-3xl">
+        <button
+          type="button"
+          onClick={() => setShowSpecs((s) => !s)}
+          className="flex w-full items-center justify-between gap-4 rounded-xl border border-zinc-900/[0.08] bg-white px-5 py-3.5 text-left transition hover:border-zinc-900/20 dark:border-white/[0.08] dark:bg-white/[0.02] dark:hover:border-white/20"
+        >
+          <span className="inline-flex items-center gap-2.5 text-[13.5px] font-medium text-zinc-700 dark:text-zinc-300">
+            <Terminal className="h-4 w-4 text-zinc-400" />
+            <span>Dành cho người dùng kỹ thuật: Xem kiến trúc lõi Rust &amp; cơ chế bảo vệ</span>
+          </span>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-200 ${
+              showSpecs ? "rotate-180" : ""
+            }`}
+          />
+        </button>
 
-        {/* Right Architectural Timeline */}
-        <div className="lg:col-span-7">
-          <div className="divide-y divide-zinc-900/[0.08] border-y border-zinc-900/[0.08] dark:divide-white/[0.08] dark:border-white/[0.08]">
-            {STAGES.map((stage) => (
-              <div
-                key={stage.num}
-                className="grid grid-cols-1 gap-4 py-8 sm:grid-cols-[72px_1fr] first:pt-2 last:pb-2"
-              >
-                <div className="font-mono text-2xl font-bold tracking-tight text-zinc-300 dark:text-zinc-700">
-                  {stage.num}
-                </div>
-                <div className="space-y-2">
-                  <div className="font-mono text-[11px] font-semibold tracking-[0.1em] text-blue-600 dark:text-blue-400">
-                    {stage.tag}
+        <AnimatePresence initial={false}>
+          {showSpecs && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="overflow-hidden"
+            >
+              <div className="mt-2 overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-white divide-y divide-zinc-900/[0.06] dark:border-white/[0.08] dark:bg-[#0b0d12] dark:divide-white/[0.06]">
+                {TECH_SPECS.map((spec) => (
+                  <div
+                    key={spec.label}
+                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-[13px]"
+                  >
+                    <span className="text-zinc-500 dark:text-zinc-400">{spec.label}</span>
+                    <span className="font-mono font-medium text-zinc-900 dark:text-zinc-100">
+                      {spec.value}
+                    </span>
                   </div>
-                  <h3 className="text-lg font-bold tracking-[-0.02em] text-zinc-950 dark:text-white">
-                    {stage.title}
-                  </h3>
-                  <p className="text-[14.5px] leading-relaxed text-zinc-600 dark:text-zinc-400">
-                    {stage.desc}
-                  </p>
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </section>
   );
