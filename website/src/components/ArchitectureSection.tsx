@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, Terminal } from "lucide-react";
+import { ScrollReveal, handleSpotlightMove } from "./ScrollReveal";
 
 const STEPS = [
   {
@@ -33,50 +34,57 @@ export function ArchitectureSection() {
   const [showSpecs, setShowSpecs] = useState(false);
 
   return (
-    <section id="how-it-works" className="mx-auto max-w-6xl px-6 py-24 sm:py-32 space-y-14">
-      <div className="mx-auto max-w-2xl text-center space-y-3">
+    <section
+      id="how-it-works"
+      className="scroll-mt-24 mx-auto max-w-6xl px-6 py-24 sm:py-32 space-y-14"
+    >
+      <ScrollReveal className="mx-auto max-w-2xl text-center space-y-3">
         <p className="font-mono text-[12px] font-medium uppercase tracking-[0.14em] text-blue-600 dark:text-blue-400">
           Cách sử dụng
         </p>
         <h2 className="text-3xl font-bold tracking-[-0.035em] leading-[1.12] text-zinc-950 sm:text-5xl dark:text-white">
           Đơn giản chỉ với 3 bước.
         </h2>
-      </div>
+      </ScrollReveal>
 
-      {/* Clean 3-Step Horizontal Strip */}
+      {/* Staggered 3-Step Horizontal Strip with Cursor Spotlight & Lift */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-        {STEPS.map((step) => (
-          <div
-            key={step.num}
-            className="bento-card rounded-2xl p-7 space-y-4"
-          >
-            <div className="font-mono text-2xl font-bold tracking-tight text-blue-600 dark:text-blue-400">
-              {step.num}
+        {STEPS.map((step, idx) => (
+          <ScrollReveal key={step.num} delay={idx * 0.09}>
+            <div
+              onMouseMove={handleSpotlightMove}
+              className="bento-card bento-spotlight bento-lift h-full rounded-2xl p-7 space-y-4"
+            >
+              <div className="font-mono text-2xl font-bold tracking-tight text-blue-600 dark:text-blue-400">
+                {step.num}
+              </div>
+              <h3 className="text-lg font-bold tracking-[-0.02em] text-zinc-950 dark:text-white">
+                {step.title}
+              </h3>
+              <p className="text-[14.5px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+                {step.desc}
+              </p>
             </div>
-            <h3 className="text-lg font-bold tracking-[-0.02em] text-zinc-950 dark:text-white">
-              {step.title}
-            </h3>
-            <p className="text-[14.5px] leading-relaxed text-zinc-600 dark:text-zinc-400">
-              {step.desc}
-            </p>
-          </div>
+          </ScrollReveal>
         ))}
       </div>
 
-      {/* Discreet Optional Technical Specs Drawer for Power Users */}
-      <div className="mx-auto max-w-3xl">
+      {/* Liquid Glass Optional Technical Specs Drawer */}
+      <ScrollReveal delay={0.1} className="mx-auto max-w-3xl">
         <button
           type="button"
+          aria-expanded={showSpecs}
+          aria-controls="tech-specs-panel"
           onClick={() => setShowSpecs((s) => !s)}
-          className="flex w-full items-center justify-between gap-4 rounded-xl border border-zinc-900/[0.08] bg-white px-5 py-3.5 text-left transition hover:border-zinc-900/20 dark:border-white/[0.08] dark:bg-white/[0.02] dark:hover:border-white/20"
+          className="liquid-glass flex w-full cursor-pointer items-center justify-between gap-4 rounded-2xl px-5 py-3.5 text-left hover:-translate-y-0.5"
         >
-          <span className="inline-flex items-center gap-2.5 text-[13.5px] font-medium text-zinc-700 dark:text-zinc-300">
-            <Terminal className="h-4 w-4 text-zinc-400" />
+          <span className="inline-flex items-center gap-2.5 text-[13.5px] font-medium text-zinc-700 dark:text-zinc-200">
+            <Terminal className="h-4 w-4 shrink-0 text-blue-500 dark:text-sky-400" />
             <span>Dành cho người dùng kỹ thuật: Xem kiến trúc lõi Rust &amp; cơ chế bảo vệ</span>
           </span>
           <ChevronDown
-            className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-200 ${
-              showSpecs ? "rotate-180" : ""
+            className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-300 ${
+              showSpecs ? "rotate-180 text-blue-500 dark:text-sky-400" : ""
             }`}
           />
         </button>
@@ -84,13 +92,14 @@ export function ArchitectureSection() {
         <AnimatePresence initial={false}>
           {showSpecs && (
             <motion.div
+              id="tech-specs-panel"
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
               className="overflow-hidden"
             >
-              <div className="mt-2 overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-white divide-y divide-zinc-900/[0.06] dark:border-white/[0.08] dark:bg-[#0b0d12] dark:divide-white/[0.06]">
+              <div className="mt-2.5 overflow-hidden rounded-2xl border border-zinc-900/[0.08] bg-white divide-y divide-zinc-900/[0.06] dark:border-white/[0.08] dark:bg-[#0b0d12] dark:divide-white/[0.06]">
                 {TECH_SPECS.map((spec) => (
                   <div
                     key={spec.label}
@@ -106,7 +115,7 @@ export function ArchitectureSection() {
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
+      </ScrollReveal>
     </section>
   );
 }

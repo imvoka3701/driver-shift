@@ -1,9 +1,12 @@
+pub mod context_menu;
 pub mod drives;
 pub mod extended_path;
+pub mod file_identity;
 pub mod fs_ops;
 pub mod junction;
 pub mod known_folder;
 pub mod locks;
+pub mod registry;
 pub mod reparse;
 
 use std::ffi::OsStr;

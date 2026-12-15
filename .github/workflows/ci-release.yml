@@ -1,0 +1,87 @@
+name: DriveShift CI & Windows Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Rust Clippy (zero warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Rust Core Unit, Integration & Adversarial Tests
+        run: cargo test --workspace
+
+      - name: Desktop Frontend Typecheck & Build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Landing Page Typecheck & Build
+        working-directory: website
+        run: |
+          npm ci
+          npm run build
+
+  release-bundle:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: verify-windows
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Windows MSI & Standalone Executable
+        run: npm run tauri build -- --bundles msi
+
+      - name: Assemble Release Artifacts & SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ver = "${{ github.ref_name }}".TrimStart('v')
+          New-Item -ItemType Directory -Force -Path release_out | Out-Null
+          Copy-Item target/release/bundle/msi/*.msi release_out/
+          Copy-Item target/release/driveshift-app.exe "release_out/DriveShift_${ver}_x64-standalone.exe"
+          New-Item -ItemType Directory -Force -Path _stage | Out-Null
+          Copy-Item target/release/driveshift-app.exe _stage/DriveShift.exe
+          Compress-Archive -Path _stage/* -DestinationPath "release_out/DriveShift_${ver}_x64-portable.zip" -CompressionLevel Optimal
+          Get-ChildItem release_out | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToUpper()
+            "$h  $($_.Name)"
+          } | Set-Content -Encoding ASCII release_out/SHA256SUMS.txt
+
+      - name: Upload GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release_out/*
+          generate_release_notes: true

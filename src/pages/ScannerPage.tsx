@@ -11,6 +11,7 @@ import {
 } from "@dnd-kit/core";
 import {
   ArrowRight,
+  Camera,
   File as FileIcon,
   Folder,
   FolderSearch,
@@ -20,9 +21,12 @@ import {
   Search,
   SlidersHorizontal,
   StopCircle,
+  TrendingDown,
+  TrendingUp,
 } from "lucide-react";
 import { DriveOverviewBar } from "../components/DriveOverviewBar";
 import { categoryLabel, cn, formatBytes, modeLabel } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { pickSingleFolder } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
 import type { DriveInfo, ScanCategory, ScannedCandidate } from "../types";
@@ -149,6 +153,10 @@ export function ScannerPage() {
   const addDroppedPaths = useAppStore((s) => s.addDroppedPaths);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const pushToast = useAppStore((s) => s.pushToast);
+  const growthReport = useAppStore((s) => s.growthReport);
+  const growthCapturing = useAppStore((s) => s.growthCapturing);
+  const captureGrowthSnapshot = useAppStore((s) => s.captureGrowthSnapshot);
+  const tGrowth = useT().growth;
 
   const [customRoot, setCustomRoot] = useState(
     scanRoot || bootstrap?.userProfilePath || "C:\\Users"
@@ -259,6 +267,96 @@ export function ScannerPage() {
             Quét tốc độ cao bằng Win32 native, tự bỏ qua vùng cấm hệ thống & liên kết sẵn có để tránh đếm trùng.
           </p>
         </div>
+
+        {/* Drive Growth Timeline ("Why did C: fill up?") */}
+        <section className="surface-card rounded-2xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+                <TrendingUp className="h-4 w-4 text-blue-500" />
+                {tGrowth.title}
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {tGrowth.subtitle}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={growthCapturing}
+              onClick={() => void captureGrowthSnapshot(customRoot, Math.max(10, minMb))}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-blue-500/35 bg-blue-500/10 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-500/15 dark:text-blue-300 disabled:opacity-50 transition"
+            >
+              {growthCapturing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Camera className="h-3.5 w-3.5" />
+              )}
+              {growthCapturing ? tGrowth.capturing : tGrowth.captureBtn}
+            </button>
+          </div>
+
+          {!growthReport || growthReport.snapshotCount === 0 ? (
+            <p className="text-[11px] text-slate-400">{tGrowth.noSnapshots}</p>
+          ) : growthReport.snapshotCount < 2 ? (
+            <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+              {tGrowth.needTwo}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="rounded-xl bg-rose-500/[0.06] p-3 space-y-1.5">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-rose-700 dark:text-rose-300">
+                  <TrendingUp className="h-3.5 w-3.5" />
+                  {tGrowth.growers} ({growthReport.topGrowers.length})
+                </p>
+                {growthReport.topGrowers.slice(0, 4).map((g) => (
+                  <div
+                    key={g.folderPath}
+                    className="flex items-center justify-between gap-2 text-[11px]"
+                  >
+                    <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                      {g.name}
+                      {g.isNew && (
+                        <span className="ml-1.5 rounded bg-rose-500/20 px-1 py-0.2 text-[9px] font-bold text-rose-700 dark:text-rose-300">
+                          {tGrowth.newBadge}
+                        </span>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab("move");
+                        void addDroppedPaths([g.folderPath]);
+                      }}
+                      className="shrink-0 font-mono font-bold text-rose-600 hover:underline dark:text-rose-400"
+                    >
+                      +{formatBytes(g.deltaBytes)}
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-xl bg-emerald-500/[0.06] p-3 space-y-1.5">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                  <TrendingDown className="h-3.5 w-3.5" />
+                  {tGrowth.shrinkers} ({growthReport.topShrinkers.length})
+                </p>
+                {growthReport.topShrinkers.slice(0, 4).map((s) => (
+                  <div
+                    key={s.folderPath}
+                    className="flex items-center justify-between gap-2 text-[11px]"
+                  >
+                    <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                      {s.name}
+                    </span>
+                    <span className="shrink-0 font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      -{formatBytes(Math.abs(s.deltaBytes))}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
 
         <DriveOverviewBar droppableEnabled />
 

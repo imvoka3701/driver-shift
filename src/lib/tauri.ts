@@ -6,17 +6,25 @@ import type {
   AppBootstrapInfo,
   AppSettings,
   CloseResult,
+  DedupResolutionRequest,
+  DedupResolutionResult,
+  DetectedPreset,
   DriveInfo,
   DropInspection,
+  DuplicateScanReport,
   InterruptedJobInfo,
   JobRequest,
   JobStatus,
   LockingProcess,
   MoveMode,
+  PortableVaultInspection,
+  ReattachSummary,
   RecoveryAction,
   RelocatedItem,
   SafetyIssue,
   ScannedCandidate,
+  StorageGrowthReport,
+  StorageSnapshotSummary,
   TransferJob,
   TransferProgress,
 } from "../types";
@@ -95,6 +103,45 @@ export const api = {
 
   openPathInExplorer: (path: string) =>
     invoke<void>("open_path_in_explorer", { path }),
+
+  // DriveShift v2.0 IPC
+  discoverPresets: (minSizeMb: number) =>
+    invoke<DetectedPreset[]>("discover_presets", { minSizeMb }),
+
+  scanDuplicates: (rootPath: string, minSizeMb: number, maxGroups: number) =>
+    invoke<DuplicateScanReport>("scan_duplicates", {
+      rootPath,
+      minSizeMb,
+      maxGroups,
+    }),
+
+  resolveDuplicates: (request: DedupResolutionRequest) =>
+    invoke<DedupResolutionResult>("resolve_duplicates", { request }),
+
+  inspectPortableVault: (vaultRoot: string) =>
+    invoke<PortableVaultInspection>("inspect_portable_vault", { vaultRoot }),
+
+  reattachPortableVault: (vaultRoot: string, entryIds: string[]) =>
+    invoke<ReattachSummary>("reattach_portable_vault", { vaultRoot, entryIds }),
+
+  exportPortableVaultManifest: (vaultRoot: string) =>
+    invoke<string>("export_portable_vault_manifest", { vaultRoot }),
+
+  captureStorageSnapshot: (scanRoot: string, minFolderMb: number) =>
+    invoke<StorageSnapshotSummary>("capture_storage_snapshot", {
+      scanRoot,
+      minFolderMb,
+    }),
+
+  getGrowthDiff: (scanRoot: string) =>
+    invoke<StorageGrowthReport>("get_growth_diff", { scanRoot }),
+
+  getContextMenuStatus: () => invoke<boolean>("get_context_menu_status"),
+
+  setContextMenuEnabled: (enabled: boolean, label?: string) =>
+    invoke<boolean>("set_context_menu_enabled", { enabled, label }),
+
+  takePendingShiftPaths: () => invoke<string[]>("take_pending_shift_paths"),
 };
 
 export async function pickFolders(): Promise<string[]> {

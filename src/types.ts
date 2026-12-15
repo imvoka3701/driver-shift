@@ -197,11 +197,18 @@ export interface ScannedCandidate {
   isDir: boolean;
 }
 
+// ============================================================================
+// DriveShift v2.0 Models
+// ============================================================================
+
+export type Language = "vi" | "en";
+
 export interface AppSettings {
   defaultTargetRoot: string;
   defaultVerifyLevel: VerifyLevel;
   defaultKeepSafetyBackup: boolean;
   theme: "system" | "light" | "dark";
+  language: Language;
 }
 
 export interface AppBootstrapInfo {
@@ -219,4 +226,162 @@ export interface CommandError {
   lockingProcesses?: LockingProcess[] | null;
 }
 
-export type ActiveTab = "move" | "scanner" | "vault" | "history" | "settings";
+export type PresetCategory =
+  | "AI_MODELS"
+  | "GAMES"
+  | "WSL_DOCKER"
+  | "MOBILE_BACKUP"
+  | "CREATIVE"
+  | "DEVELOPER"
+  | "MESSAGING"
+  | "KNOWN_FOLDER";
+
+export type PresetSafety = "RECOMMENDED" | "SAFE" | "CAUTION";
+
+export interface DetectedPreset {
+  id: string;
+  name: string;
+  category: PresetCategory;
+  path: string;
+  sizeBytes: number;
+  fileCount: number;
+  recommendedMode: MoveMode;
+  safety: PresetSafety;
+  alreadyRelocated: boolean;
+  driveLetter: string;
+  descriptionVi: string;
+  descriptionEn: string;
+  advisoryVi: string | null;
+  advisoryEn: string | null;
+}
+
+export interface DuplicateFileEntry {
+  path: string;
+  sizeBytes: number;
+  mtimeSecs: number;
+  volumeSerial: number;
+  fileIndex: number;
+  driveLetter: string;
+}
+
+export interface DuplicateGroup {
+  hashBlake3: string;
+  fileSize: number;
+  reclaimableBytes: number;
+  files: DuplicateFileEntry[];
+  canHardlinkAll: boolean;
+}
+
+export interface DuplicateScanReport {
+  rootPath: string;
+  scannedFiles: number;
+  totalScannedBytes: number;
+  groups: DuplicateGroup[];
+  totalReclaimableBytes: number;
+  durationMs: number;
+}
+
+export type DedupAction = "HARDLINK" | "RECYCLE_BIN";
+
+export interface DedupResolutionRequest {
+  keepPath: string;
+  duplicatePaths: string[];
+  action: DedupAction;
+}
+
+export interface DedupFailure {
+  path: string;
+  reason: string;
+}
+
+export interface DedupResolutionResult {
+  processedCount: number;
+  skippedAlreadyLinked: number;
+  reclaimedBytes: number;
+  failures: DedupFailure[];
+}
+
+export interface PortableVaultEntry {
+  id: string;
+  label: string;
+  relativeVaultPath: string;
+  originalSourcePath: string;
+  linkType: LinkType;
+  knownFolderGuid: string | null;
+  sizeBytes: number;
+  movedAt: string;
+}
+
+export type ReattachStatus =
+  | "ALREADY_HEALTHY"
+  | "READY_TO_REATTACH"
+  | "CONFLICT_SOURCE_EXISTS"
+  | "MISSING_VAULT_DATA"
+  | "BLOCKED_BY_SAFETY";
+
+export interface InspectedVaultEntry {
+  entry: PortableVaultEntry;
+  resolvedVaultPath: string;
+  status: ReattachStatus;
+  reason: string;
+}
+
+export interface PortableVaultInspection {
+  vaultRoot: string;
+  manifestPath: string;
+  manifestFound: boolean;
+  updatedAt: string | null;
+  items: InspectedVaultEntry[];
+}
+
+export interface ReattachFailure {
+  entryId: string;
+  originalPath: string;
+  reason: string;
+}
+
+export interface ReattachSummary {
+  reattachedCount: number;
+  skippedCount: number;
+  failures: ReattachFailure[];
+}
+
+export interface StorageSnapshotSummary {
+  id: string;
+  takenAt: string;
+  driveRoot: string;
+  scanRoot: string;
+  totalBytes: number;
+  freeBytes: number;
+  usedBytes: number;
+  folderCount: number;
+}
+
+export interface FolderGrowthDelta {
+  folderPath: string;
+  name: string;
+  previousBytes: number;
+  currentBytes: number;
+  deltaBytes: number;
+  isNew: boolean;
+}
+
+export interface StorageGrowthReport {
+  driveRoot: string;
+  scanRoot: string;
+  snapshotCount: number;
+  previousTakenAt: string | null;
+  latestTakenAt: string | null;
+  driveDeltaUsedBytes: number;
+  topGrowers: FolderGrowthDelta[];
+  topShrinkers: FolderGrowthDelta[];
+}
+
+export type ActiveTab =
+  | "move"
+  | "presets"
+  | "scanner"
+  | "dedup"
+  | "vault"
+  | "history"
+  | "settings";

@@ -3,11 +3,14 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   AlertOctagon,
   ArrowRightLeft,
+  CopyCheck,
+  Globe,
   History,
   Moon,
   Radar,
   Settings,
   ShieldCheck,
+  Sparkles,
   Sun,
   Vault,
   X,
@@ -16,9 +19,12 @@ import { CrashRecoveryModal } from "./components/CrashRecoveryModal";
 import { LockResolveModal } from "./components/LockResolveModal";
 import { ProgressDrawer } from "./components/ProgressDrawer";
 import { cn, formatBytes } from "./lib/format";
+import { useLanguage, useT } from "./lib/i18n";
 import { onNativeDragDrop, subscribeCoreEvents } from "./lib/tauri";
+import { DedupPage } from "./pages/DedupPage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { MovePage } from "./pages/MovePage";
+import { PresetsPage } from "./pages/PresetsPage";
 import { ScannerPage } from "./pages/ScannerPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { VaultPage } from "./pages/VaultPage";
@@ -68,6 +74,12 @@ export default function App() {
   const dismissToast = useAppStore((s) => s.dismissToast);
   const saveSettings = useAppStore((s) => s.saveSettings);
   const drawerVisible = useAppStore((s) => s.drawerVisible);
+  const presetsActionableCount = useAppStore(
+    (s) => s.presets.filter((p) => !p.alreadyRelocated).length
+  );
+  const dedupGroupsCount = useAppStore((s) => s.dedupReport?.groups.length ?? 0);
+  const lang = useLanguage();
+  const t = useT();
 
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -165,22 +177,42 @@ export default function App() {
     });
   };
 
+  const toggleQuickLanguage = () => {
+    if (!bootstrap) return;
+    void saveSettings({
+      ...bootstrap.settings,
+      language: lang === "vi" ? "en" : "vi",
+    });
+  };
+
   const navItems: {
     id: ActiveTab;
     label: string;
     icon: typeof ArrowRightLeft;
     badge?: number;
   }[] = [
-    { id: "move", label: "Di chuyển", icon: ArrowRightLeft, badge: draftCount },
-    { id: "scanner", label: "Quét thông minh", icon: Radar },
+    { id: "move", label: t.nav.move, icon: ArrowRightLeft, badge: draftCount },
+    {
+      id: "presets",
+      label: t.nav.presets,
+      icon: Sparkles,
+      badge: presetsActionableCount,
+    },
+    { id: "scanner", label: t.nav.scanner, icon: Radar },
+    {
+      id: "dedup",
+      label: t.nav.dedup,
+      icon: CopyCheck,
+      badge: dedupGroupsCount,
+    },
     {
       id: "vault",
-      label: "Kho liên kết",
+      label: t.nav.vault,
       icon: Vault,
       badge: relocatedItems.length,
     },
-    { id: "history", label: "Lịch sử", icon: History, badge: jobsCount },
-    { id: "settings", label: "Cài đặt", icon: Settings },
+    { id: "history", label: t.nav.history, icon: History, badge: jobsCount },
+    { id: "settings", label: t.nav.settings, icon: Settings },
   ];
 
   return (
@@ -274,32 +306,41 @@ export default function App() {
             className="surface-card w-full rounded-xl p-3 text-left transition hover:border-emerald-400/60"
           >
             <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              <span>Đã giải phóng</span>
+              <span>{t.sidebar.reclaimed}</span>
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
             </div>
             <p className="mt-1 text-lg font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
               {formatBytes(totalReclaimedBytes)}
             </p>
             <p className="text-[10px] text-slate-500 dark:text-slate-400">
-              {relocatedItems.length} liên kết đang bảo vệ • BLAKE3
+              {relocatedItems.length} {t.sidebar.protectedLinks}
             </p>
           </button>
 
           <div className="flex items-center justify-between px-1">
             <span className="text-[11px] font-medium text-slate-400">
-              v{bootstrap?.appVersion ?? "1.0.0"} • asInvoker
+              v{bootstrap?.appVersion ?? "2.0.0"}
             </span>
-            <button
-              type="button"
-              onClick={toggleQuickTheme}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800 transition"
-              title="Chuyển nhanh Sáng / Tối"
-            >
-              <Sun className="h-3.5 w-3.5 hidden dark:block text-amber-400" />
-              <Moon className="h-3.5 w-3.5 block dark:hidden text-indigo-600" />
-              <span className="hidden dark:inline">Sáng</span>
-              <span className="inline dark:hidden">Tối</span>
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={toggleQuickLanguage}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800 transition"
+                title="Switch Language (VI / EN)"
+              >
+                <Globe className="h-3 w-3 text-blue-500" />
+                <span>{lang.toUpperCase()}</span>
+              </button>
+              <button
+                type="button"
+                onClick={toggleQuickTheme}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800 transition"
+                title="Chuyển nhanh Sáng / Tối"
+              >
+                <Sun className="h-3.5 w-3.5 hidden dark:block text-amber-400" />
+                <Moon className="h-3.5 w-3.5 block dark:hidden text-indigo-600" />
+              </button>
+            </div>
           </div>
         </div>
       </aside>
@@ -321,7 +362,9 @@ export default function App() {
               transition={{ duration: 0.14 }}
             >
               {activeTab === "move" && <MovePage isDragOver={isDragOver} />}
+              {activeTab === "presets" && <PresetsPage />}
               {activeTab === "scanner" && <ScannerPage />}
+              {activeTab === "dedup" && <DedupPage />}
               {activeTab === "vault" && <VaultPage />}
               {activeTab === "history" && <HistoryPage />}
               {activeTab === "settings" && <SettingsPage />}

@@ -12,10 +12,11 @@ pub struct AppState {
     pub controls: Mutex<HashMap<String, TransferControl>>,
     pub scan_cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
     pub queue_running: Arc<AtomicBool>,
+    pub pending_shift_paths: Mutex<Vec<String>>,
 }
 
 impl AppState {
-    pub fn init() -> Result<Self, String> {
+    pub fn init(initial_shift_paths: Vec<String>) -> Result<Self, String> {
         let db_path = resolve_db_path();
         let db = Database::open(&db_path).map_err(|e| e.to_string())?;
         Ok(Self {
@@ -24,6 +25,7 @@ impl AppState {
             controls: Mutex::new(HashMap::new()),
             scan_cancels: Mutex::new(HashMap::new()),
             queue_running: Arc::new(AtomicBool::new(false)),
+            pending_shift_paths: Mutex::new(initial_shift_paths),
         })
     }
 
@@ -35,6 +37,14 @@ impl AppState {
     pub fn remove_control(&self, job_id: &str) {
         let mut guard = self.controls.lock().expect("controls mutex poisoned");
         guard.remove(job_id);
+    }
+
+    pub fn take_pending_shift_paths(&self) -> Vec<String> {
+        let mut guard = self
+            .pending_shift_paths
+            .lock()
+            .expect("pending_shift_paths mutex poisoned");
+        std::mem::take(&mut *guard)
     }
 }
 

@@ -2,26 +2,33 @@ import { useState } from "react";
 import {
   Database,
   FolderOpen,
+  Globe,
   Monitor,
   Moon,
+  MousePointerClick,
   Save,
   ShieldCheck,
   Sun,
 } from "lucide-react";
 import { cn } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { pickSingleFolder } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
-import type { AppSettings, VerifyLevel } from "../types";
+import type { AppSettings, Language, VerifyLevel } from "../types";
 
 export function SettingsPage() {
   const bootstrap = useAppStore((s) => s.bootstrap);
   const saveSettings = useAppStore((s) => s.saveSettings);
+  const contextMenuEnabled = useAppStore((s) => s.contextMenuEnabled);
+  const toggleExplorerContextMenu = useAppStore((s) => s.toggleExplorerContextMenu);
+  const tSettings = useT().settings;
 
   const initial: AppSettings = bootstrap?.settings ?? {
     defaultTargetRoot: "D:\\DriveShift_Vault",
     defaultVerifyLevel: "BLAKE3",
     defaultKeepSafetyBackup: false,
     theme: "system",
+    language: "vi",
   };
 
   const [form, setForm] = useState<AppSettings>(initial);
@@ -146,6 +153,71 @@ export function SettingsPage() {
               )}
             />
           </button>
+        </div>
+
+        {/* Explorer Context Menu (HKCU asInvoker) */}
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-700/60 dark:bg-slate-900/50">
+          <div className="space-y-0.5">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
+              <MousePointerClick className="h-3.5 w-3.5 text-blue-500" />
+              {tSettings.explorerTitle}
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              {tSettings.explorerDesc}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={contextMenuEnabled}
+            onClick={() => void toggleExplorerContextMenu(!contextMenuEnabled)}
+            className={cn(
+              "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors",
+              contextMenuEnabled
+                ? "bg-blue-600"
+                : "bg-slate-300 dark:bg-slate-700"
+            )}
+          >
+            <span
+              className={cn(
+                "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5",
+                contextMenuEnabled ? "translate-x-5.5" : "translate-x-0.5"
+              )}
+            />
+          </button>
+        </div>
+
+        {/* Language Switcher (VI / EN) */}
+        <div className="space-y-2">
+          <label className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
+            <Globe className="h-3.5 w-3.5 text-blue-500" />
+            {tSettings.languageTitle}
+          </label>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            {tSettings.languageDesc}
+          </p>
+          <div className="grid grid-cols-2 gap-2.5">
+            {(
+              [
+                { value: "vi" as Language, label: "Tiếng Việt" },
+                { value: "en" as Language, label: "English (Global)" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, language: opt.value }))}
+                className={cn(
+                  "rounded-xl border px-3 py-2.5 text-xs font-semibold transition",
+                  form.language === opt.value
+                    ? "border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300"
+                    : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-300"
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Theme cards */}

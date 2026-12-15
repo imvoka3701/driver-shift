@@ -4,8 +4,10 @@ import type {
   ActiveTab,
   AppBootstrapInfo,
   AppSettings,
+  DetectedPreset,
   DraftQueueItem,
   DriveInfo,
+  DuplicateScanReport,
   InterruptedJobInfo,
   JobStatus,
   LockingProcess,
@@ -14,6 +16,7 @@ import type {
   RelocatedItem,
   SafetySeverity,
   ScannedCandidate,
+  StorageGrowthReport,
   TransferJob,
   TransferProgress,
   VerifyLevel,
@@ -63,6 +66,16 @@ interface AppStoreState {
   scanMinSizeMb: number;
   scanResults: ScannedCandidate[];
 
+  // DriveShift v2.0 Features
+  presets: DetectedPreset[];
+  presetsLoading: boolean;
+  presetsLoadedOnce: boolean;
+  dedupReport: DuplicateScanReport | null;
+  dedupScanning: boolean;
+  growthReport: StorageGrowthReport | null;
+  growthCapturing: boolean;
+  contextMenuEnabled: boolean;
+
   // Toast feedback
   toasts: ToastMessage[];
 
@@ -103,6 +116,13 @@ interface AppStoreState {
   startScan: (root: string, minSizeMb: number) => Promise<void>;
   cancelActiveScan: () => Promise<void>;
   saveSettings: (settings: AppSettings) => Promise<void>;
+
+  // v2.0 Actions
+  loadPresets: (minSizeMb?: number) => Promise<void>;
+  runDuplicateScan: (rootPath: string, minSizeMb: number) => Promise<void>;
+  captureGrowthSnapshot: (scanRoot: string, minFolderMb?: number) => Promise<void>;
+  loadGrowthDiff: (scanRoot: string) => Promise<void>;
+  toggleExplorerContextMenu: (enabled: boolean) => Promise<void>;
 
   // Event handlers
   handleDropSizeUpdated: (sourcePath: string, sizeBytes: number, fileCount: number) => void;
@@ -162,6 +182,15 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   scanMinSizeMb: 200,
   scanResults: [],
 
+  presets: [],
+  presetsLoading: false,
+  presetsLoadedOnce: false,
+  dedupReport: null,
+  dedupScanning: false,
+  growthReport: null,
+  growthCapturing: false,
+  contextMenuEnabled: false,
+
   toasts: [],
 
   setActiveTab: (activeTab) => set({ activeTab }),
@@ -185,13 +214,16 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   bootstrapApp: async () => {
     try {
-      const [info, drives, relocated, jobs, interrupted] = await Promise.all([
-        api.getAppInfo(),
-        api.getDrives(),
-        api.listRelocated(),
-        api.listJobs(),
-        api.getInterruptedJobs(),
-      ]);
+      const [info, drives, relocated, jobs, interrupted, ctxEnabled, pendingShift] =
+        await Promise.all([
+          api.getAppInfo(),
+          api.getDrives(),
+          api.listRelocated(),
+          api.listJobs(),
+          api.getInterruptedJobs(),
+          api.getContextMenuStatus().catch(() => false),
+          api.takePendingShiftPaths().catch(() => [] as string[]),
+        ]);
       set({
         bootstrap: info,
         drives,
@@ -203,9 +235,85 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         verifyLevel: info.settings.defaultVerifyLevel,
         keepSafetyBackup: info.settings.defaultKeepSafetyBackup,
         scanRoot: info.userProfilePath,
+        contextMenuEnabled: ctxEnabled,
       });
+
+      // If launched via Windows Explorer right-click ("--shift <path>"), auto-enqueue!
+      if (pendingShift.length > 0) {
+        set({ activeTab: "move" });
+        await get().addDroppedPaths(pendingShift);
+      }
+
+      // Load initial growth timeline for user profile silently
+      void get().loadGrowthDiff(info.userProfilePath);
     } catch (err) {
       get().pushToast("error", `Không thể khởi tạo dữ liệu hệ thống: ${String(err)}`);
+    }
+  },
+
+  loadPresets: async (minSizeMb = 20) => {
+    set({ presetsLoading: true });
+    try {
+      const presets = await api.discoverPresets(minSizeMb);
+      set({ presets, presetsLoading: false, presetsLoadedOnce: true });
+    } catch (err) {
+      set({ presetsLoading: false });
+      get().pushToast("error", `Lỗi quét gợi ý ứng dụng: ${String(err)}`);
+    }
+  },
+
+  runDuplicateScan: async (rootPath, minSizeMb) => {
+    set({ dedupScanning: true });
+    try {
+      const report = await api.scanDuplicates(rootPath, minSizeMb, 200);
+      set({ dedupReport: report, dedupScanning: false });
+    } catch (err) {
+      set({ dedupScanning: false });
+      get().pushToast("error", `Lỗi quét tệp trùng lặp: ${String(err)}`);
+    }
+  },
+
+  captureGrowthSnapshot: async (scanRoot, minFolderMb = 50) => {
+    set({ growthCapturing: true });
+    try {
+      await api.captureStorageSnapshot(scanRoot, minFolderMb);
+      const diff = await api.getGrowthDiff(scanRoot);
+      set({ growthReport: diff, growthCapturing: false });
+      get().pushToast("success", "Đã chụp mốc dung lượng mới vào SQLite.");
+    } catch (err) {
+      set({ growthCapturing: false });
+      get().pushToast("error", `Lỗi chụp mốc dung lượng: ${String(err)}`);
+    }
+  },
+
+  loadGrowthDiff: async (scanRoot) => {
+    try {
+      const diff = await api.getGrowthDiff(scanRoot);
+      set({ growthReport: diff });
+    } catch {
+      /* ignore */
+    }
+  },
+
+  toggleExplorerContextMenu: async (enabled) => {
+    try {
+      const lang = get().bootstrap?.settings.language ?? "vi";
+      const label =
+        lang === "en" ? "Move with DriveShift" : "Di chuyển với DriveShift";
+      const next = await api.setContextMenuEnabled(enabled, label);
+      set({ contextMenuEnabled: next });
+      get().pushToast(
+        "success",
+        next
+          ? lang === "en"
+            ? "Added DriveShift to Windows Explorer right-click menu."
+            : "Đã bật mục \"Di chuyển với DriveShift\" trong menu chuột phải Explorer."
+          : lang === "en"
+            ? "Removed DriveShift from Windows Explorer right-click menu."
+            : "Đã gỡ DriveShift khỏi menu chuột phải Windows Explorer."
+      );
+    } catch (err) {
+      get().pushToast("error", `Không thể cập nhật menu chuột phải: ${String(err)}`);
     }
   },
 

@@ -1000,6 +1000,7 @@ impl TransferEngine {
             .update_relocated_target(&item.id, &clean_new.to_string_lossy())?;
         self.db
             .update_relocated_health(&item.id, HealthStatus::Healthy)?;
+        let _ = crate::vault_portable::sync_all_vault_manifests(&self.db);
         self.db.get_relocated_item(&item.id)
     }
 
@@ -1162,6 +1163,9 @@ impl TransferEngine {
         self.transition(&restore_job, JobStatus::Cleaning, "Đang dọn bản sao trên ổ phụ", cb)?;
         remove_tree_safe(&current_target)?;
         self.db.delete_relocated_item(&item.id)?;
+        if let Some(parent) = current_target.parent() {
+            let _ = crate::vault_portable::sync_portable_vault_manifest(&self.db, parent);
+        }
         self.transition(&restore_job, JobStatus::Completed, "Đã hoàn tác 100% về vị trí ban đầu", cb)?;
         self.db.get_job(&restore_job.id)
     }
@@ -1199,7 +1203,11 @@ impl TransferEngine {
             health_status: HealthStatus::Healthy,
             moved_at: Utc::now(),
         };
-        self.db.insert_relocated_item(&item)
+        self.db.insert_relocated_item(&item)?;
+        if let Some(parent) = Path::new(&item.current_target_path).parent() {
+            let _ = crate::vault_portable::sync_portable_vault_manifest(&self.db, parent);
+        }
+        Ok(())
     }
 
     fn transition(

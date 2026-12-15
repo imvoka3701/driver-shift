@@ -8,6 +8,7 @@ import { FaqSection } from "./components/FaqSection";
 import { FeaturesGrid } from "./components/FeaturesGrid";
 import { HeroShowcase } from "./components/HeroShowcase";
 import { Navbar } from "./components/Navbar";
+import { ScrollProgressBar, ScrollReveal } from "./components/ScrollReveal";
 import { RELEASE_INFO } from "./data/release";
 
 const HIGHLIGHTS = [
@@ -28,11 +29,12 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
+      <ScrollProgressBar />
       <Navbar dark={dark} onToggleTheme={() => setDark((d) => !d)} />
 
-      <main className="flex-1">
+      <main className="relative z-0 flex-1">
         {/* Hero Section */}
-        <section className="hero-atmosphere relative overflow-hidden pt-12 pb-20 sm:pt-16 sm:pb-24">
+        <section className="hero-atmosphere relative overflow-hidden pt-10 pb-20 sm:pt-14 sm:pb-24">
           <div
             aria-hidden="true"
             className="bg-arch-grid pointer-events-none absolute inset-0"
@@ -40,22 +42,26 @@ export default function App() {
 
           <div className="relative mx-auto max-w-6xl px-6 space-y-12">
             <motion.div
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
               className="mx-auto max-w-5xl text-center space-y-5"
             >
+              {/* Liquid Glass Release Pill — single crisp line on mobile & desktop */}
               <a
                 href="#download"
-                className="inline-flex items-center gap-2 rounded-full border border-zinc-900/10 bg-white/80 px-3.5 py-1.5 text-[12px] font-medium text-zinc-700 backdrop-blur-md transition hover:border-zinc-900/20 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-white/20"
+                className="liquid-glass group inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 sm:px-4 py-1.5 text-[11.5px] sm:text-[12px] font-medium text-zinc-700 hover:-translate-y-0.5 dark:text-zinc-200"
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                <span>DriveShift v{RELEASE_INFO.version} cho Windows 10 &amp; 11</span>
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
+                <span className="sm:hidden">DriveShift v{RELEASE_INFO.version}</span>
+                <span className="hidden sm:inline">
+                  DriveShift v{RELEASE_INFO.version} cho Windows 10 &amp; 11
+                </span>
                 <span className="font-mono text-zinc-400 dark:text-zinc-500">•</span>
-                <span className="font-mono text-zinc-500 dark:text-zinc-400">
+                <span className="font-mono text-zinc-500 dark:text-zinc-300">
                   {primaryArtifact.sizeLabel}
                 </span>
-                <ArrowUpRight className="h-3.5 w-3.5 text-zinc-400" />
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </a>
 
               <h1 className="text-[clamp(2rem,3.9vw,3.35rem)] font-extrabold tracking-[-0.036em] leading-[1.1] text-zinc-950 dark:text-white">
@@ -74,9 +80,9 @@ export default function App() {
                 <a
                   href={primaryArtifact.downloadUrl}
                   download={primaryArtifact.filename}
-                  className="inline-flex h-12 items-center gap-2.5 rounded-xl bg-zinc-950 px-6 text-[14.5px] font-semibold text-white shadow-lg shadow-zinc-950/15 transition hover:bg-zinc-800 active:scale-[0.99] dark:bg-white dark:text-zinc-950 dark:shadow-white/5 dark:hover:bg-zinc-200"
+                  className="liquid-sheen group inline-flex h-12 items-center gap-2.5 rounded-xl bg-zinc-950 px-6 text-[14.5px] font-semibold text-white shadow-lg shadow-zinc-950/15 transition duration-200 hover:-translate-y-0.5 hover:bg-zinc-800 active:scale-[0.985] dark:bg-white dark:text-zinc-950 dark:shadow-white/5 dark:hover:bg-zinc-100"
                 >
-                  <ArrowDownToLine className="h-4 w-4" />
+                  <ArrowDownToLine className="h-4 w-4 transition-transform duration-200 group-hover:translate-y-0.5" />
                   <span>Tải miễn phí cho Windows</span>
                   <span className="font-mono text-[12px] opacity-60">
                     {primaryArtifact.sizeLabel}
@@ -85,18 +91,18 @@ export default function App() {
 
                 <a
                   href="#download"
-                  className="inline-flex h-12 items-center gap-2 rounded-xl border border-zinc-900/12 bg-white/75 px-5 text-[14px] font-medium text-zinc-800 backdrop-blur-sm transition hover:border-zinc-900/25 hover:bg-white dark:border-white/12 dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:border-white/25 dark:hover:bg-white/[0.06]"
+                  className="liquid-glass inline-flex h-12 items-center gap-2 rounded-xl px-5 text-[14px] font-medium text-zinc-800 hover:-translate-y-0.5 dark:text-zinc-100"
                 >
                   <span>Bản Portable &amp; SHA-256</span>
                 </a>
               </div>
             </motion.div>
 
-            {/* Studio Marketing Hero Showcase */}
+            {/* Studio Marketing Hero Showcase with Parallax & Liquid Glass HUD */}
             <motion.div
-              initial={{ opacity: 0, y: 22 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+              initial={{ opacity: 0, y: 26, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.65, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
             >
               <HeroShowcase />
             </motion.div>
@@ -106,15 +112,20 @@ export default function App() {
         {/* Clean 4-Highlight Value Strip */}
         <section className="border-y border-zinc-900/[0.07] bg-white/60 dark:border-white/[0.07] dark:bg-[#07090d]">
           <div className="mx-auto grid max-w-6xl grid-cols-2 divide-y divide-zinc-900/[0.07] sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:divide-white/[0.07]">
-            {HIGHLIGHTS.map((m) => (
-              <div key={m.label} className="px-6 py-7 text-center sm:text-left">
+            {HIGHLIGHTS.map((m, idx) => (
+              <ScrollReveal
+                key={m.label}
+                delay={idx * 0.06}
+                y={14}
+                className="px-6 py-7 text-center sm:text-left transition duration-200 hover:bg-zinc-900/[0.02] dark:hover:bg-white/[0.02]"
+              >
                 <div className="text-xl sm:text-2xl font-bold tracking-[-0.03em] text-zinc-950 dark:text-white">
                   {m.value}
                 </div>
                 <div className="mt-1 text-[13px] text-zinc-500 dark:text-zinc-400">
                   {m.label}
                 </div>
-              </div>
+              </ScrollReveal>
             ))}
           </div>
         </section>
@@ -127,7 +138,7 @@ export default function App() {
 
         {/* Clean Closing CTA */}
         <section className="border-t border-zinc-900/[0.07] py-24 dark:border-white/[0.07]">
-          <div className="mx-auto max-w-3xl px-6 text-center space-y-6">
+          <ScrollReveal className="mx-auto max-w-3xl px-6 text-center space-y-6">
             <h2 className="text-3xl font-bold tracking-[-0.035em] text-zinc-950 sm:text-5xl dark:text-white">
               Trả lại không gian thoáng cho ổ C: ngay hôm nay.
             </h2>
@@ -138,21 +149,21 @@ export default function App() {
               <a
                 href={primaryArtifact.downloadUrl}
                 download={primaryArtifact.filename}
-                className="inline-flex h-12 items-center gap-2.5 rounded-xl bg-zinc-950 px-6 text-[14.5px] font-semibold text-white transition hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200"
+                className="liquid-sheen group inline-flex h-12 items-center gap-2.5 rounded-xl bg-zinc-950 px-6 text-[14.5px] font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-100"
               >
-                <ArrowDownToLine className="h-4 w-4" />
+                <ArrowDownToLine className="h-4 w-4 transition-transform duration-200 group-hover:translate-y-0.5" />
                 <span>Tải DriveShift v{RELEASE_INFO.version}</span>
               </a>
               <a
                 href={RELEASE_INFO.githubRepoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-12 items-center rounded-xl border border-zinc-900/12 px-5 text-[14px] font-medium text-zinc-700 transition hover:border-zinc-900/25 hover:text-zinc-950 dark:border-white/12 dark:text-zinc-300 dark:hover:border-white/25 dark:hover:text-white"
+                className="liquid-glass inline-flex h-12 items-center rounded-xl px-5 text-[14px] font-medium text-zinc-700 hover:-translate-y-0.5 hover:text-zinc-950 dark:text-zinc-200 dark:hover:text-white"
               >
                 Xem mã nguồn trên GitHub
               </a>
             </div>
-          </div>
+          </ScrollReveal>
         </section>
       </main>
 

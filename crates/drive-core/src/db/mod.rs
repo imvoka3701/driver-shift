@@ -82,6 +82,27 @@ CREATE TABLE IF NOT EXISTS app_settings (
     value      TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS storage_snapshots (
+    id          TEXT PRIMARY KEY NOT NULL,
+    taken_at    TEXT NOT NULL,
+    drive_root  TEXT NOT NULL,
+    scan_root   TEXT NOT NULL,
+    total_bytes INTEGER NOT NULL DEFAULT 0,
+    free_bytes  INTEGER NOT NULL DEFAULT 0,
+    used_bytes  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_storage_snapshots_root ON storage_snapshots(scan_root, taken_at DESC);
+
+CREATE TABLE IF NOT EXISTS folder_snapshots (
+    snapshot_id TEXT NOT NULL,
+    folder_path TEXT NOT NULL,
+    size_bytes  INTEGER NOT NULL DEFAULT 0,
+    file_count  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (snapshot_id, folder_path),
+    FOREIGN KEY (snapshot_id) REFERENCES storage_snapshots(id) ON DELETE CASCADE
+);
 "#;
 
 #[derive(Clone)]
@@ -603,6 +624,116 @@ impl Database {
             rusqlite::types::Value::Text(s) => s,
             other => format!("{other:?}"),
         })
+    }
+
+    pub fn insert_storage_snapshot(
+        &self,
+        drive_root: &str,
+        scan_root: &str,
+        total_bytes: u64,
+        free_bytes: u64,
+        used_bytes: u64,
+        folders: &[crate::growth::FolderSnapshotEntry],
+    ) -> Result<crate::growth::StorageSnapshotSummary> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let taken_at = Utc::now();
+        let norm_root = crate::win_api::extended_path::normalize_for_compare(Path::new(scan_root));
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "INSERT INTO storage_snapshots (id, taken_at, drive_root, scan_root, total_bytes, free_bytes, used_bytes)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                id,
+                taken_at.to_rfc3339(),
+                drive_root,
+                norm_root,
+                total_bytes as i64,
+                free_bytes as i64,
+                used_bytes as i64,
+            ],
+        )?;
+        {
+            let mut stmt = tx.prepare(
+                "INSERT OR REPLACE INTO folder_snapshots (snapshot_id, folder_path, size_bytes, file_count)
+                 VALUES (?1, ?2, ?3, ?4)",
+            )?;
+            for f in folders {
+                stmt.execute(params![
+                    id,
+                    f.folder_path,
+                    f.size_bytes as i64,
+                    f.file_count as i64,
+                ])?;
+            }
+        }
+        tx.commit()?;
+
+        Ok(crate::growth::StorageSnapshotSummary {
+            id,
+            taken_at,
+            drive_root: drive_root.to_string(),
+            scan_root: scan_root.to_string(),
+            total_bytes,
+            free_bytes,
+            used_bytes,
+            folder_count: folders.len() as u64,
+        })
+    }
+
+    pub fn list_storage_snapshots(
+        &self,
+        scan_root: &str,
+        limit: usize,
+    ) -> Result<Vec<crate::growth::StorageSnapshotSummary>> {
+        let norm_root = crate::win_api::extended_path::normalize_for_compare(Path::new(scan_root));
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT s.id, s.taken_at, s.drive_root, s.scan_root, s.total_bytes, s.free_bytes, s.used_bytes,
+                    (SELECT COUNT(*) FROM folder_snapshots f WHERE f.snapshot_id = s.id)
+             FROM storage_snapshots s
+             WHERE s.scan_root = ?1
+             ORDER BY s.taken_at DESC
+             LIMIT ?2",
+        )?;
+        let rows = stmt
+            .query_map(params![norm_root, limit as i64], |row| {
+                Ok(crate::growth::StorageSnapshotSummary {
+                    id: row.get(0)?,
+                    taken_at: parse_rfc3339(&row.get::<_, String>(1)?),
+                    drive_root: row.get(2)?,
+                    scan_root: row.get(3)?,
+                    total_bytes: row.get::<_, i64>(4)?.max(0) as u64,
+                    free_bytes: row.get::<_, i64>(5)?.max(0) as u64,
+                    used_bytes: row.get::<_, i64>(6)?.max(0) as u64,
+                    folder_count: row.get::<_, i64>(7)?.max(0) as u64,
+                })
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn list_folder_snapshots(
+        &self,
+        snapshot_id: &str,
+    ) -> Result<Vec<crate::growth::FolderSnapshotEntry>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT folder_path, size_bytes, file_count
+             FROM folder_snapshots
+             WHERE snapshot_id = ?1
+             ORDER BY size_bytes DESC",
+        )?;
+        let rows = stmt
+            .query_map(params![snapshot_id], |row| {
+                Ok(crate::growth::FolderSnapshotEntry {
+                    folder_path: row.get(0)?,
+                    size_bytes: row.get::<_, i64>(1)?.max(0) as u64,
+                    file_count: row.get::<_, i64>(2)?.max(0) as u64,
+                })
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
     }
 }
 

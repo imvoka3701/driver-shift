@@ -1,0 +1,234 @@
+//! Safe Windows `HKEY_CURRENT_USER` (HKCU) Registry helpers running strictly under `asInvoker`.
+
+use std::ffi::OsString;
+use std::os::windows::ffi::OsStringExt;
+
+use windows::core::PCWSTR;
+use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS};
+use windows::Win32::System::Registry::{
+    RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW,
+    RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_ENUMERATE_SUB_KEYS, KEY_READ, KEY_WRITE,
+    REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE,
+};
+
+use crate::error::{DriveShiftError, Result};
+use crate::win_api::to_wide_null;
+
+struct RegKeyGuard(HKEY);
+
+impl Drop for RegKeyGuard {
+    fn drop(&mut self) {
+        if !self.0.is_invalid() {
+            unsafe {
+                let _ = RegCloseKey(self.0);
+            }
+        }
+    }
+}
+
+/// Checks whether a subkey exists under `HKEY_CURRENT_USER`.
+pub fn hkcu_key_exists(subkey: &str) -> bool {
+    let wide_subkey = to_wide_null(subkey);
+    let mut hkey = HKEY::default();
+    let status = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR::from_raw(wide_subkey.as_ptr()),
+            0,
+            KEY_READ,
+            &mut hkey,
+        )
+    };
+    if status == ERROR_SUCCESS {
+        let _guard = RegKeyGuard(hkey);
+        true
+    } else {
+        false
+    }
+}
+
+/// Reads a string (`REG_SZ` / `REG_EXPAND_SZ`) value from `HKEY_CURRENT_USER\<subkey>`.
+pub fn read_hkcu_string(subkey: &str, value_name: Option<&str>) -> Option<String> {
+    let wide_subkey = to_wide_null(subkey);
+    let mut hkey = HKEY::default();
+    let status = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR::from_raw(wide_subkey.as_ptr()),
+            0,
+            KEY_READ,
+            &mut hkey,
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return None;
+    }
+    let _guard = RegKeyGuard(hkey);
+
+    let wide_val = value_name.map(to_wide_null);
+    let val_ptr = wide_val
+        .as_ref()
+        .map_or(PCWSTR::null(), |v| PCWSTR::from_raw(v.as_ptr()));
+
+    let mut reg_type = REG_VALUE_TYPE(0);
+    let mut byte_len: u32 = 0;
+
+    let query_size = unsafe {
+        RegQueryValueExW(hkey, val_ptr, None, Some(&mut reg_type), None, Some(&mut byte_len))
+    };
+    if query_size != ERROR_SUCCESS || byte_len == 0 {
+        return None;
+    }
+
+    let mut buf = vec![0u8; byte_len as usize];
+    let query_data = unsafe {
+        RegQueryValueExW(
+            hkey,
+            val_ptr,
+            None,
+            Some(&mut reg_type),
+            Some(buf.as_mut_ptr()),
+            Some(&mut byte_len),
+        )
+    };
+    if query_data != ERROR_SUCCESS {
+        return None;
+    }
+
+    // Interpret UTF-16LE bytes and strip trailing nulls.
+    let wide_slice: Vec<u16> = buf
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&c| u16::from_le_bytes(c))
+        .collect();
+    let trimmed_len = wide_slice
+        .iter()
+        .position(|&c| c == 0)
+        .unwrap_or(wide_slice.len());
+    Some(
+        OsString::from_wide(&wide_slice[..trimmed_len])
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
+/// Enumerates direct child subkey names under `HKEY_CURRENT_USER\<subkey>`.
+pub fn enum_hkcu_subkeys(subkey: &str) -> Vec<String> {
+    let wide_subkey = to_wide_null(subkey);
+    let mut hkey = HKEY::default();
+    let status = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR::from_raw(wide_subkey.as_ptr()),
+            0,
+            KEY_ENUMERATE_SUB_KEYS | KEY_READ,
+            &mut hkey,
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return Vec::new();
+    }
+    let _guard = RegKeyGuard(hkey);
+
+    let mut out = Vec::new();
+    let mut index: u32 = 0;
+    let mut name_buf = [0u16; 512];
+
+    loop {
+        let mut name_len = name_buf.len() as u32;
+        let res = unsafe {
+            RegEnumKeyExW(
+                hkey,
+                index,
+                windows::core::PWSTR::from_raw(name_buf.as_mut_ptr()),
+                &mut name_len,
+                None,
+                windows::core::PWSTR::null(),
+                None,
+                None,
+            )
+        };
+        if res == ERROR_NO_MORE_ITEMS {
+            break;
+        }
+        if res == ERROR_SUCCESS || res == ERROR_MORE_DATA {
+            let s = OsString::from_wide(&name_buf[..name_len as usize])
+                .to_string_lossy()
+                .into_owned();
+            out.push(s);
+            index += 1;
+        } else {
+            break;
+        }
+    }
+    out
+}
+
+/// Creates (or opens) `HKEY_CURRENT_USER\<subkey>` and writes a `REG_SZ` string value.
+pub fn write_hkcu_string(subkey: &str, value_name: Option<&str>, value: &str) -> Result<()> {
+    let wide_subkey = to_wide_null(subkey);
+    let mut hkey = HKEY::default();
+    let create_res = unsafe {
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR::from_raw(wide_subkey.as_ptr()),
+            0,
+            PCWSTR::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_WRITE,
+            None,
+            &mut hkey,
+            None,
+        )
+    };
+    if create_res != ERROR_SUCCESS {
+        return Err(DriveShiftError::Win32 {
+            operation: "RegCreateKeyExW".into(),
+            code: create_res.0,
+            message: format!("Không thể tạo khóa Registry HKCU\\{subkey}"),
+        });
+    }
+    let _guard = RegKeyGuard(hkey);
+
+    let wide_val = value_name.map(to_wide_null);
+    let val_ptr = wide_val
+        .as_ref()
+        .map_or(PCWSTR::null(), |v| PCWSTR::from_raw(v.as_ptr()));
+    let wide_data = to_wide_null(value);
+    let bytes: &[u8] = unsafe {
+        std::slice::from_raw_parts(
+            wide_data.as_ptr() as *const u8,
+            wide_data.len() * std::mem::size_of::<u16>(),
+        )
+    };
+
+    let set_res = unsafe { RegSetValueExW(hkey, val_ptr, 0, REG_SZ, Some(bytes)) };
+    if set_res != ERROR_SUCCESS {
+        return Err(DriveShiftError::Win32 {
+            operation: "RegSetValueExW".into(),
+            code: set_res.0,
+            message: format!("Không thể ghi giá trị Registry HKCU\\{subkey}"),
+        });
+    }
+    Ok(())
+}
+
+/// Recursively deletes `HKEY_CURRENT_USER\<subkey>`. Succeeds idempotently if missing.
+pub fn delete_hkcu_tree(subkey: &str) -> Result<()> {
+    if !hkcu_key_exists(subkey) {
+        return Ok(());
+    }
+    let wide_subkey = to_wide_null(subkey);
+    let res = unsafe {
+        RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR::from_raw(wide_subkey.as_ptr()))
+    };
+    if res != ERROR_SUCCESS && res.0 != 2 {
+        return Err(DriveShiftError::Win32 {
+            operation: "RegDeleteTreeW".into(),
+            code: res.0,
+            message: format!("Không thể xóa khóa Registry HKCU\\{subkey}"),
+        });
+    }
+    Ok(())
+}

@@ -3,17 +3,35 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use drive_core::dedup::{
+    resolve_duplicates as core_resolve_duplicates, scan_duplicates as core_scan_duplicates,
+    DedupResolutionRequest, DedupResolutionResult, DuplicateScanReport,
+};
 use drive_core::engine::{ProgressCallback, TransferControl, TransferEngine};
 use drive_core::error::DriveShiftError;
+use drive_core::growth::{
+    capture_storage_snapshot as core_capture_storage_snapshot,
+    compute_growth_diff as core_compute_growth_diff, StorageGrowthReport, StorageSnapshotSummary,
+};
 use drive_core::models::{
     CloseResult, DriveInfo, DropInspection, InterruptedJobInfo, JobRequest, JobStatus,
     LockingProcess, MoveMode, RecoveryAction, RelocatedItem, SafetyIssue, TransferJob,
     TransferProgress, VerifyLevel,
 };
+use drive_core::presets::{discover_presets as core_discover_presets, DetectedPreset};
 use drive_core::safety::{
     evaluate_safety_rules, inspect_drop_fast as core_inspect_drop_fast, validate_queue_consistency,
 };
 use drive_core::scanner::{calculate_path_size, scan_candidates, ScannedCandidate};
+use drive_core::vault_portable::{
+    inspect_portable_vault as core_inspect_portable_vault,
+    reattach_portable_vault as core_reattach_portable_vault,
+    sync_portable_vault_manifest as core_sync_portable_vault_manifest, PortableVaultInspection,
+    ReattachSummary,
+};
+use drive_core::win_api::context_menu::{
+    is_explorer_context_menu_enabled, set_explorer_context_menu,
+};
 use drive_core::win_api::drives::{get_drive_info_for_path, list_drives};
 use drive_core::win_api::extended_path::{normalize_for_compare, strip_extended_prefix};
 use drive_core::win_api::known_folder::detect_known_folder;
@@ -57,6 +75,10 @@ impl From<String> for CommandError {
     }
 }
 
+fn default_language() -> String {
+    "vi".into()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -64,6 +86,8 @@ pub struct AppSettings {
     pub default_verify_level: VerifyLevel,
     pub default_keep_safety_backup: bool,
     pub theme: String, // "system" | "light" | "dark"
+    #[serde(default = "default_language")]
+    pub language: String, // "vi" | "en"
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -215,11 +239,20 @@ fn load_settings(state: &AppState) -> AppSettings {
         .flatten()
         .unwrap_or_else(|| "system".into());
 
+    let language = state
+        .db
+        .get_setting("language")
+        .ok()
+        .flatten()
+        .filter(|s| s == "vi" || s == "en")
+        .unwrap_or_else(default_language);
+
     AppSettings {
         default_target_root,
         default_verify_level,
         default_keep_safety_backup,
         theme,
+        language,
     }
 }
 
@@ -665,6 +698,7 @@ pub async fn update_settings(
             },
         )?;
         db.set_setting("theme", &settings.theme)?;
+        db.set_setting("language", &settings.language)?;
         Ok::<_, DriveShiftError>(settings)
     })
     .await
@@ -691,6 +725,152 @@ pub async fn open_path_in_explorer(path: String) -> Result<(), CommandError> {
         .spawn()
         .map_err(|e| CommandError::from(e.to_string()))?;
     Ok(())
+}
+
+// ============================================================================
+// DriveShift v2.0 Breakthrough Commands
+// ============================================================================
+
+#[tauri::command]
+pub async fn discover_presets(
+    state: State<'_, AppState>,
+    min_size_mb: u64,
+) -> Result<Vec<DetectedPreset>, CommandError> {
+    let db = state.db.clone();
+    let min_bytes = min_size_mb.saturating_mul(1024 * 1024);
+    tokio::task::spawn_blocking(move || {
+        let cancel = Arc::new(AtomicBool::new(false));
+        core_discover_presets(Some(&db), min_bytes, &cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn scan_duplicates(
+    root_path: String,
+    min_size_mb: u64,
+    max_groups: usize,
+) -> Result<DuplicateScanReport, CommandError> {
+    let min_bytes = min_size_mb.saturating_mul(1024 * 1024).max(1024);
+    tokio::task::spawn_blocking(move || {
+        let cancel = Arc::new(AtomicBool::new(false));
+        core_scan_duplicates(Path::new(&root_path), min_bytes, max_groups, &cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn resolve_duplicates(
+    request: DedupResolutionRequest,
+) -> Result<DedupResolutionResult, CommandError> {
+    tokio::task::spawn_blocking(move || core_resolve_duplicates(&request))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn inspect_portable_vault(
+    vault_root: String,
+) -> Result<PortableVaultInspection, CommandError> {
+    tokio::task::spawn_blocking(move || core_inspect_portable_vault(Path::new(&vault_root)))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn reattach_portable_vault(
+    state: State<'_, AppState>,
+    vault_root: String,
+    entry_ids: Vec<String>,
+) -> Result<ReattachSummary, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        core_reattach_portable_vault(Path::new(&vault_root), &entry_ids, &db)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn export_portable_vault_manifest(
+    state: State<'_, AppState>,
+    vault_root: String,
+) -> Result<String, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        let p = core_sync_portable_vault_manifest(&db, Path::new(&vault_root))?;
+        Ok::<_, DriveShiftError>(p.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn capture_storage_snapshot(
+    state: State<'_, AppState>,
+    scan_root: String,
+    min_folder_mb: u64,
+) -> Result<StorageSnapshotSummary, CommandError> {
+    let db = state.db.clone();
+    let min_bytes = min_folder_mb.saturating_mul(1024 * 1024);
+    tokio::task::spawn_blocking(move || {
+        let cancel = Arc::new(AtomicBool::new(false));
+        core_capture_storage_snapshot(&db, Path::new(&scan_root), min_bytes, &cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn get_growth_diff(
+    state: State<'_, AppState>,
+    scan_root: String,
+) -> Result<StorageGrowthReport, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || core_compute_growth_diff(&db, Path::new(&scan_root)))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn get_context_menu_status() -> Result<bool, CommandError> {
+    tokio::task::spawn_blocking(is_explorer_context_menu_enabled)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn set_context_menu_enabled(
+    enabled: bool,
+    label: Option<String>,
+) -> Result<bool, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        let exe = std::env::current_exe()
+            .map_err(|e| DriveShiftError::Other(format!("Không xác định được exe: {e}")))?;
+        let text = label.unwrap_or_else(|| "Di chuyển với DriveShift".into());
+        set_explorer_context_menu(enabled, &exe, &text)?;
+        Ok::<_, DriveShiftError>(is_explorer_context_menu_enabled())
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn take_pending_shift_paths(
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, CommandError> {
+    Ok(state.take_pending_shift_paths())
 }
 
 fn emit_job_outcome(

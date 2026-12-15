@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Plus } from "lucide-react";
+import { ScrollReveal } from "./ScrollReveal";
 
 const FAQS = [
   {
@@ -27,10 +28,10 @@ export function FaqSection() {
   return (
     <section
       id="faq"
-      className="border-t border-zinc-900/[0.07] py-24 sm:py-32 dark:border-white/[0.07]"
+      className="scroll-mt-24 border-t border-zinc-900/[0.07] py-24 sm:py-32 dark:border-white/[0.07]"
     >
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-12 px-6 lg:grid-cols-12">
-        <div className="space-y-3 lg:col-span-4 lg:sticky lg:top-24 lg:self-start">
+        <ScrollReveal className="space-y-3 lg:col-span-4 lg:sticky lg:top-24 lg:self-start">
           <p className="font-mono text-[12px] font-medium uppercase tracking-[0.14em] text-zinc-500">
             Hỏi đáp
           </p>
@@ -40,9 +41,9 @@ export function FaqSection() {
           <p className="text-[14.5px] leading-relaxed text-zinc-600 dark:text-zinc-400">
             Giải đáp nhanh những câu hỏi quan trọng nhất trước khi tải về sử dụng.
           </p>
-        </div>
+        </ScrollReveal>
 
-        <div className="lg:col-span-8">
+        <ScrollReveal delay={0.08} className="lg:col-span-8">
           <div className="divide-y divide-zinc-900/[0.08] border-y border-zinc-900/[0.08] dark:divide-white/[0.08] dark:border-white/[0.08]">
             {FAQS.map((item, idx) => {
               const isOpen = openIdx === idx;
@@ -50,14 +51,16 @@ export function FaqSection() {
                 <div key={item.q}>
                   <button
                     type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={`faq-panel-${idx}`}
                     onClick={() => setOpenIdx(isOpen ? null : idx)}
-                    className="flex w-full items-center justify-between gap-6 py-5 text-left group"
+                    className="group flex w-full cursor-pointer items-center justify-between gap-6 py-5 text-left"
                   >
                     <span className="text-[15.5px] font-semibold tracking-[-0.015em] text-zinc-950 transition group-hover:text-blue-600 dark:text-zinc-100 dark:group-hover:text-blue-400">
                       {item.q}
                     </span>
                     <Plus
-                      className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-200 ${
+                      className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-250 ${
                         isOpen ? "rotate-45 text-zinc-950 dark:text-white" : ""
                       }`}
                     />
@@ -65,10 +68,12 @@ export function FaqSection() {
                   <AnimatePresence initial={false}>
                     {isOpen && (
                       <motion.div
+                        id={`faq-panel-${idx}`}
+                        role="region"
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: "auto", opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                         className="overflow-hidden"
                       >
                         <p className="pb-6 pr-8 text-[14.5px] leading-relaxed text-zinc-600 dark:text-zinc-400">
@@ -81,7 +86,7 @@ export function FaqSection() {
               );
             })}
           </div>
-        </div>
+        </ScrollReveal>
       </div>
     </section>
   );

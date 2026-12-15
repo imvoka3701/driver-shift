@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { ArrowDownToLine, Moon, Sun } from "lucide-react";
 import { RELEASE_INFO } from "../data/release";
 
@@ -7,16 +8,45 @@ interface NavbarProps {
 }
 
 export function Navbar({ dark, onToggleTheme }: NavbarProps) {
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   return (
-    <header className="sticky top-0 z-50 border-b border-zinc-900/[0.07] bg-[#fafafa]/80 backdrop-blur-xl dark:border-white/[0.07] dark:bg-[#050608]/80">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-6">
+    <header className="sticky top-0 z-[55] isolate px-3 pt-2.5 pb-1 sm:px-6 sm:pt-3">
+      {/* Solid top canopy prevents any scrolling text from peeking above or around the floating glass pill */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-x-0 top-0 h-6 bg-[#fafafa] dark:bg-[#050608] transition-opacity duration-200 ${
+          scrolled ? "opacity-100" : "opacity-0"
+        }`}
+      />
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-x-0 top-6 h-8 bg-gradient-to-b from-[#fafafa] to-transparent dark:from-[#050608] dark:to-transparent transition-opacity duration-200 ${
+          scrolled ? "opacity-100" : "opacity-0"
+        }`}
+      />
+
+      <div
+        className={`relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 sm:gap-4 rounded-2xl px-3 sm:px-5 backdrop-blur-2xl backdrop-saturate-200 transition-all duration-250 ${
+          scrolled
+            ? "liquid-glass-nav"
+            : "border border-transparent bg-transparent backdrop-blur-none"
+        }`}
+      >
         {/* Brand */}
-        <a href="#" className="group flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-900/10 bg-zinc-950 text-white shadow-xs transition group-hover:scale-[1.03] dark:border-white/15 dark:bg-white dark:text-zinc-950">
+        <a href="#" className="group flex shrink-0 items-center gap-2 sm:gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-900/10 bg-zinc-950 text-white shadow-xs transition duration-300 group-hover:scale-[1.06] dark:border-white/20 dark:bg-white dark:text-zinc-950">
             <svg
               viewBox="0 0 24 24"
               fill="none"
-              className="h-4 w-4"
+              className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5"
               aria-hidden="true"
             >
               <path
@@ -37,7 +67,7 @@ export function Navbar({ dark, onToggleTheme }: NavbarProps) {
             </svg>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-[15px] font-bold tracking-[-0.02em] text-zinc-950 dark:text-zinc-50">
+            <span className="text-[15px] font-bold tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 whitespace-nowrap">
               DriveShift
             </span>
             <span className="hidden font-mono text-[11px] font-medium text-zinc-400 sm:inline dark:text-zinc-500">
@@ -47,40 +77,30 @@ export function Navbar({ dark, onToggleTheme }: NavbarProps) {
         </a>
 
         {/* Clean Consumer Navigation */}
-        <nav className="hidden items-center gap-7 text-[13px] font-medium text-zinc-600 md:flex dark:text-zinc-400">
-          <a
-            href="#audience"
-            className="transition hover:text-zinc-950 dark:hover:text-white"
-          >
-            Dành cho ai
-          </a>
-          <a
-            href="#features"
-            className="transition hover:text-zinc-950 dark:hover:text-white"
-          >
-            Điểm nổi bật
-          </a>
-          <a
-            href="#how-it-works"
-            className="transition hover:text-zinc-950 dark:hover:text-white"
-          >
-            Cách dùng
-          </a>
-          <a
-            href="#download"
-            className="transition hover:text-zinc-950 dark:hover:text-white"
-          >
-            Tải xuống
-          </a>
+        <nav className="hidden items-center gap-1 text-[13px] font-medium text-zinc-600 md:flex dark:text-zinc-300">
+          {[
+            { href: "#audience", label: "Dành cho ai" },
+            { href: "#features", label: "Điểm nổi bật" },
+            { href: "#how-it-works", label: "Cách dùng" },
+            { href: "#faq", label: "Hỏi đáp" },
+          ].map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              className="whitespace-nowrap rounded-lg px-3 py-1.5 transition hover:bg-zinc-900/[0.06] hover:text-zinc-950 dark:hover:bg-white/[0.08] dark:hover:text-white"
+            >
+              {link.label}
+            </a>
+          ))}
         </nav>
 
         {/* Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <a
             href={RELEASE_INFO.githubRepoUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-900/10 text-zinc-600 transition hover:bg-zinc-900/5 hover:text-zinc-950 dark:border-white/10 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
+            className="liquid-glass flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-700 hover:-translate-y-0.5 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
             title="Xem mã nguồn trên GitHub"
             aria-label="GitHub repository"
           >
@@ -97,7 +117,7 @@ export function Navbar({ dark, onToggleTheme }: NavbarProps) {
           <button
             type="button"
             onClick={onToggleTheme}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-900/10 text-zinc-600 transition hover:bg-zinc-900/5 hover:text-zinc-950 dark:border-white/10 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
+            className="liquid-glass flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-700 hover:-translate-y-0.5 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
             title={dark ? "Chuyển sang giao diện Sáng" : "Chuyển sang giao diện Tối"}
             aria-label="Chuyển giao diện Sáng / Tối"
           >
@@ -106,10 +126,11 @@ export function Navbar({ dark, onToggleTheme }: NavbarProps) {
 
           <a
             href="#download"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-zinc-950 px-3.5 text-[12.5px] font-semibold text-white transition hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200"
+            className="liquid-sheen group inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-zinc-950 px-3 sm:px-3.5 text-[12.5px] font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-100"
           >
-            <ArrowDownToLine className="h-3.5 w-3.5" />
-            <span>Tải miễn phí</span>
+            <ArrowDownToLine className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-y-0.5" />
+            <span className="sm:hidden">Tải về</span>
+            <span className="hidden sm:inline">Tải miễn phí</span>
           </a>
         </div>
       </div>

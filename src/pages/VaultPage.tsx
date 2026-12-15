@@ -3,7 +3,9 @@ import { motion } from "motion/react";
 import {
   AlertTriangle,
   ArrowRight,
+  Download,
   ExternalLink,
+  FolderSync,
   HardDriveDownload,
   Link2,
   RefreshCw,
@@ -14,9 +16,14 @@ import {
   XCircle,
 } from "lucide-react";
 import { baseName, cn, formatBytes, formatDateTimeVi } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { api, pickSingleFolder } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
-import type { HealthStatus, RelocatedItem } from "../types";
+import type {
+  HealthStatus,
+  PortableVaultInspection,
+  RelocatedItem,
+} from "../types";
 
 function HealthPill({ status }: { status: HealthStatus }) {
   if (status === "HEALTHY") {
@@ -54,7 +61,9 @@ export function VaultPage() {
   const purgeSafetyBackup = useAppStore((s) => s.purgeSafetyBackup);
   const relinkVaultItem = useAppStore((s) => s.relinkVaultItem);
   const restoreVaultItem = useAppStore((s) => s.restoreVaultItem);
+  const targetRoot = useAppStore((s) => s.targetRoot);
   const pushToast = useAppStore((s) => s.pushToast);
+  const tVault = useT().vaultPortable;
 
   useEffect(() => {
     void Promise.all([refreshVault(), refreshJobs()]);
@@ -64,6 +73,60 @@ export function VaultPage() {
     null
   );
   const [refreshing, setRefreshing] = useState(false);
+  const [showPortablePanel, setShowPortablePanel] = useState(false);
+  const [portableInspection, setPortableInspection] =
+    useState<PortableVaultInspection | null>(null);
+  const [portableBusy, setPortableBusy] = useState(false);
+
+  const handleExportManifest = async () => {
+    try {
+      const path = await api.exportPortableVaultManifest(targetRoot);
+      pushToast("success", `Đã đồng bộ Portable Manifest tại ${path}`);
+    } catch (err) {
+      pushToast("error", `Lỗi xuất manifest: ${String(err)}`);
+    }
+  };
+
+  const handleInspectPortableVault = async () => {
+    const picked = await pickSingleFolder(tVault.pickVault);
+    if (!picked) return;
+    setPortableBusy(true);
+    try {
+      const res = await api.inspectPortableVault(picked);
+      setPortableInspection(res);
+      setShowPortablePanel(true);
+    } catch (err) {
+      pushToast("error", `Lỗi kiểm tra Vault: ${String(err)}`);
+    } finally {
+      setPortableBusy(false);
+    }
+  };
+
+  const handleReattachReady = async () => {
+    if (!portableInspection) return;
+    const readyIds = portableInspection.items
+      .filter((i) => i.status === "READY_TO_REATTACH")
+      .map((i) => i.entry.id);
+    if (readyIds.length === 0) return;
+    setPortableBusy(true);
+    try {
+      const sum = await api.reattachPortableVault(
+        portableInspection.vaultRoot,
+        readyIds
+      );
+      pushToast(
+        sum.failures.length === 0 ? "success" : "warning",
+        `Đã gắn lại ${sum.reattachedCount} liên kết${sum.failures.length > 0 ? ` (${sum.failures.length} lỗi)` : ""}.`
+      );
+      const updated = await api.inspectPortableVault(portableInspection.vaultRoot);
+      setPortableInspection(updated);
+      await refreshVault();
+    } catch (err) {
+      pushToast("error", `Lỗi gắn lại Vault: ${String(err)}`);
+    } finally {
+      setPortableBusy(false);
+    }
+  };
 
   const heldBackups = jobs.filter((j) => j.status === "SAFETY_HOLD");
   const totalSaved = relocated.reduce((acc, i) => acc + i.sizeBytes, 0);
@@ -97,15 +160,128 @@ export function VaultPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handleRecheck()}
-          className="surface-card inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 transition"
-        >
-          <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
-          Kiểm tra Link Health
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleExportManifest()}
+            className="surface-card inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 transition"
+          >
+            <Download className="h-3.5 w-3.5 text-blue-500" />
+            {tVault.exportBtn}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowPortablePanel((v) => !v)}
+            className="surface-card inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40 transition"
+          >
+            <FolderSync className="h-3.5 w-3.5" />
+            {tVault.importBtn}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleRecheck()}
+            className="surface-card inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 transition"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
+            Kiểm tra Link Health
+          </button>
+        </div>
       </div>
+
+      {/* Reinstall Windows Survival Kit (Portable Vault Re-Attach) */}
+      {showPortablePanel && (
+        <section className="surface-card rounded-2xl !border-blue-400/60 p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="max-w-2xl space-y-1">
+              <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                <FolderSync className="h-4 w-4 text-blue-500" />
+                {tVault.panelTitle}
+              </h3>
+              <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                {tVault.panelDesc}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={portableBusy}
+              onClick={() => void handleInspectPortableVault()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50 transition"
+            >
+              {tVault.pickVault}
+            </button>
+          </div>
+
+          {portableInspection && (
+            <div className="space-y-3 border-t border-slate-200/70 pt-3 dark:border-slate-800">
+              {!portableInspection.manifestFound ? (
+                <p className="text-xs text-amber-600 dark:text-amber-400">
+                  {tVault.noManifest} ({portableInspection.manifestPath})
+                </p>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] text-slate-500">
+                      {portableInspection.manifestPath} ({portableInspection.items.length} mục)
+                    </span>
+                    {portableInspection.items.some(
+                      (i) => i.status === "READY_TO_REATTACH"
+                    ) && (
+                      <button
+                        type="button"
+                        disabled={portableBusy}
+                        onClick={() => void handleReattachReady()}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 transition"
+                      >
+                        <Link2 className="h-3.5 w-3.5" />
+                        {tVault.reattachAll}
+                      </button>
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    {portableInspection.items.map((it) => (
+                      <div
+                        key={it.entry.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-slate-50/70 px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/50"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold text-slate-900 dark:text-white">
+                            {it.entry.label}{" "}
+                            <span className="font-mono text-[10px] font-normal text-slate-400">
+                              ({formatBytes(it.entry.sizeBytes)})
+                            </span>
+                          </p>
+                          <p className="truncate font-mono text-[10.5px] text-slate-500">
+                            {it.entry.originalSourcePath} → {it.resolvedVaultPath}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            {it.reason}
+                          </p>
+                        </div>
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold",
+                            it.status === "READY_TO_REATTACH" &&
+                              "bg-blue-500/15 text-blue-700 dark:text-blue-300",
+                            it.status === "ALREADY_HEALTHY" &&
+                              "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+                            it.status === "CONFLICT_SOURCE_EXISTS" &&
+                              "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                            (it.status === "MISSING_VAULT_DATA" ||
+                              it.status === "BLOCKED_BY_SAFETY") &&
+                              "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                          )}
+                        >
+                          {it.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 3 Executive Summary Metrics */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
