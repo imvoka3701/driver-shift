@@ -24,16 +24,16 @@ jobs:
         with:
           node-version: 22
 
+      - name: Desktop Frontend Typecheck & Build
+        run: |
+          npm ci
+          npm run build
+
       - name: Rust Clippy (zero warnings)
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Rust Core Unit, Integration & Adversarial Tests
         run: cargo test --workspace
-
-      - name: Desktop Frontend Typecheck & Build
-        run: |
-          npm ci
-          npm run build
 
       - name: Landing Page Typecheck & Build
         working-directory: website

@@ -16,16 +16,18 @@ import {
   XCircle,
 } from "lucide-react";
 import { baseName, cn, formatBytes, formatDateTimeVi } from "../lib/format";
-import { useT } from "../lib/i18n";
+import { useLanguage, useT } from "../lib/i18n";
 import { api, pickSingleFolder } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
 import type {
   HealthStatus,
+  Language,
   PortableVaultInspection,
   RelocatedItem,
 } from "../types";
 
-function HealthPill({ status }: { status: HealthStatus }) {
+function HealthPill({ status, lang }: { status: HealthStatus; lang: Language }) {
+  const isEn = lang === "en";
   if (status === "HEALTHY") {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
@@ -33,7 +35,7 @@ function HealthPill({ status }: { status: HealthStatus }) {
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
         </span>
-        Hoạt động tốt
+        {isEn ? "Healthy" : "Hoạt động tốt"}
       </span>
     );
   }
@@ -41,19 +43,21 @@ function HealthPill({ status }: { status: HealthStatus }) {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
         <AlertTriangle className="h-3.5 w-3.5" />
-        Ổ đĩa ngắt kết nối
+        {isEn ? "Drive Offline" : "Ổ đĩa ngắt kết nối"}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
       <XCircle className="h-3.5 w-3.5" />
-      Liên kết bị hỏng
+      {isEn ? "Broken Link" : "Liên kết bị hỏng"}
     </span>
   );
 }
 
 export function VaultPage() {
+  const lang = useLanguage();
+  const isEn = lang === "en";
   const relocated = useAppStore((s) => s.relocatedItems);
   const jobs = useAppStore((s) => s.jobs);
   const refreshVault = useAppStore((s) => s.refreshVault);
@@ -81,9 +85,17 @@ export function VaultPage() {
   const handleExportManifest = async () => {
     try {
       const path = await api.exportPortableVaultManifest(targetRoot);
-      pushToast("success", `Đã đồng bộ Portable Manifest tại ${path}`);
+      pushToast(
+        "success",
+        isEn
+          ? `Synced Portable Vault manifest at ${path}`
+          : `Đã đồng bộ Portable Manifest tại ${path}`
+      );
     } catch (err) {
-      pushToast("error", `Lỗi xuất manifest: ${String(err)}`);
+      pushToast(
+        "error",
+        isEn ? `Manifest sync error: ${String(err)}` : `Lỗi xuất manifest: ${String(err)}`
+      );
     }
   };
 
@@ -96,7 +108,10 @@ export function VaultPage() {
       setPortableInspection(res);
       setShowPortablePanel(true);
     } catch (err) {
-      pushToast("error", `Lỗi kiểm tra Vault: ${String(err)}`);
+      pushToast(
+        "error",
+        isEn ? `Vault inspect error: ${String(err)}` : `Lỗi kiểm tra Vault: ${String(err)}`
+      );
     } finally {
       setPortableBusy(false);
     }
@@ -116,13 +131,18 @@ export function VaultPage() {
       );
       pushToast(
         sum.failures.length === 0 ? "success" : "warning",
-        `Đã gắn lại ${sum.reattachedCount} liên kết${sum.failures.length > 0 ? ` (${sum.failures.length} lỗi)` : ""}.`
+        isEn
+          ? `Re-attached ${sum.reattachedCount} link(s)${sum.failures.length > 0 ? ` (${sum.failures.length} failed)` : ""}.`
+          : `Đã gắn lại ${sum.reattachedCount} liên kết${sum.failures.length > 0 ? ` (${sum.failures.length} lỗi)` : ""}.`
       );
       const updated = await api.inspectPortableVault(portableInspection.vaultRoot);
       setPortableInspection(updated);
       await refreshVault();
     } catch (err) {
-      pushToast("error", `Lỗi gắn lại Vault: ${String(err)}`);
+      pushToast(
+        "error",
+        isEn ? `Vault re-attach error: ${String(err)}` : `Lỗi gắn lại Vault: ${String(err)}`
+      );
     } finally {
       setPortableBusy(false);
     }
@@ -136,12 +156,19 @@ export function VaultPage() {
     setRefreshing(true);
     await refreshVault();
     setRefreshing(false);
-    pushToast("info", "Đã xác minh sức khỏe toàn bộ liên kết trong Vault.");
+    pushToast(
+      "info",
+      isEn
+        ? "Verified health of all links in Vault."
+        : "Đã xác minh sức khỏe toàn bộ liên kết trong Vault."
+    );
   };
 
   const handleRelink = async (item: RelocatedItem) => {
     const picked = await pickSingleFolder(
-      `Chọn thư mục đích mới cho ${baseName(item.originalPath)}`
+      isEn
+        ? `Select new target folder for ${baseName(item.originalPath)}`
+        : `Chọn thư mục đích mới cho ${baseName(item.originalPath)}`
     );
     if (!picked) return;
     await relinkVaultItem(item.id, picked);
@@ -153,10 +180,12 @@ export function VaultPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Kho liên kết (Vault)
+            {isEn ? "Link Vault" : "Kho liên kết (Vault)"}
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Theo dõi sức khỏe các thư mục đã chuyển bằng NTFS Junction / Known Folder và hoàn tác 1 chạm bất kỳ lúc nào.
+            {isEn
+              ? "Monitor NTFS Junction & Known Folder health, sync Portable Vault Survival Kit, or restore in 1 click."
+              : "Theo dõi sức khỏe các thư mục đã chuyển bằng NTFS Junction / Known Folder và hoàn tác 1 chạm bất kỳ lúc nào."}
           </p>
         </div>
 
@@ -183,7 +212,7 @@ export function VaultPage() {
             className="surface-card inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 transition"
           >
             <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
-            Kiểm tra Link Health
+            {isEn ? "Check Link Health" : "Kiểm tra Link Health"}
           </button>
         </div>
       </div>
@@ -221,7 +250,8 @@ export function VaultPage() {
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-[11px] text-slate-500">
-                      {portableInspection.manifestPath} ({portableInspection.items.length} mục)
+                      {portableInspection.manifestPath} ({portableInspection.items.length}{" "}
+                      {isEn ? "items" : "mục"})
                     </span>
                     {portableInspection.items.some(
                       (i) => i.status === "READY_TO_REATTACH"
@@ -291,7 +321,7 @@ export function VaultPage() {
           </div>
           <div className="tabular-nums">
             <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Đã giải phóng trên ổ gốc
+              {isEn ? "Space Freed on Source" : "Đã giải phóng trên ổ gốc"}
             </p>
             <p className="text-xl font-bold text-slate-900 dark:text-white">
               {formatBytes(totalSaved)}
@@ -305,7 +335,7 @@ export function VaultPage() {
           </div>
           <div className="tabular-nums">
             <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Liên kết đang hoạt động tốt
+              {isEn ? "Healthy Active Links" : "Liên kết đang hoạt động tốt"}
             </p>
             <p className="text-xl font-bold text-slate-900 dark:text-white">
               {healthyCount}{" "}
@@ -322,7 +352,7 @@ export function VaultPage() {
           </div>
           <div className="tabular-nums">
             <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Dự phòng 24h chờ dọn
+              {isEn ? "24h Backups Pending" : "Dự phòng 24h chờ dọn"}
             </p>
             <p className="text-xl font-bold text-slate-900 dark:text-white">
               {heldBackups.length}
@@ -336,7 +366,9 @@ export function VaultPage() {
         <section className="space-y-2.5">
           <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
             <ShieldHalf className="h-4 w-4" />
-            Bản dự phòng 24h đang chờ xác nhận dọn ({heldBackups.length})
+            {isEn
+              ? `24h Safety Backups Awaiting Cleanup (${heldBackups.length})`
+              : `Bản dự phòng 24h đang chờ xác nhận dọn (${heldBackups.length})`}
           </h3>
           <div className="space-y-2.5">
             {heldBackups.map((job) => (
@@ -346,8 +378,10 @@ export function VaultPage() {
               >
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-slate-900 dark:text-white">
-                    {baseName(job.sourcePath)} — đang giữ{" "}
-                    <span className="tabular-nums">{formatBytes(job.totalBytes)}</span> trên ổ gốc
+                    {baseName(job.sourcePath)} —{" "}
+                    {isEn ? "holding" : "đang giữ"}{" "}
+                    <span className="tabular-nums">{formatBytes(job.totalBytes)}</span>{" "}
+                    {isEn ? "on source drive" : "trên ổ gốc"}
                   </p>
                   <p className="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
                     {job.backupTempPath || job.sourcePath}
@@ -359,7 +393,7 @@ export function VaultPage() {
                   className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-700"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Dọn bản dự phòng & giải phóng
+                  {isEn ? "Purge Backup & Free Space" : "Dọn bản dự phòng & giải phóng"}
                 </button>
               </div>
             ))}
@@ -370,16 +404,20 @@ export function VaultPage() {
       {/* Relocated Items List */}
       <section className="space-y-3">
         <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          Danh sách mục đang liên kết ({relocated.length})
+          {isEn
+            ? `Linked Vault Entries (${relocated.length})`
+            : `Danh sách mục đang liên kết (${relocated.length})`}
         </h3>
 
         {relocated.length === 0 ? (
           <div className="surface-card rounded-2xl px-6 py-14 text-center space-y-1.5">
             <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-              Kho liên kết đang trống
+              {isEn ? "Link Vault is empty" : "Kho liên kết đang trống"}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Khi bạn di chuyển ứng dụng hoặc thư mục bằng <strong>Liên kết thông minh</strong>, chúng sẽ xuất hiện tại đây để theo dõi và hoàn tác 1 chạm.
+              {isEn
+                ? "Items moved with Smart Junction or Known Folder appear here for live health monitoring and 1-click restore."
+                : "Khi bạn di chuyển ứng dụng hoặc thư mục bằng Liên kết thông minh, chúng sẽ xuất hiện tại đây để theo dõi và hoàn tác 1 chạm."}
             </p>
           </div>
         ) : (
@@ -409,11 +447,12 @@ export function VaultPage() {
                         </span>
                       </div>
                       <p className="mt-0.5 text-[11px] text-slate-400">
-                        Chuyển lúc {formatDateTimeVi(item.movedAt)}
+                        {isEn ? "Moved on" : "Chuyển lúc"}{" "}
+                        {formatDateTimeVi(item.movedAt, lang)}
                       </p>
                     </div>
                   </div>
-                  <HealthPill status={item.healthStatus} />
+                  <HealthPill status={item.healthStatus} lang={lang} />
                 </div>
 
                 {/* Source -> Target link bar */}
@@ -437,17 +476,21 @@ export function VaultPage() {
                     className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
-                    Mở thư mục đích
+                    {isEn ? "Open Target" : "Mở thư mục đích"}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => void handleRelink(item)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition"
-                    title="Dùng khi đổi ký tự ổ đĩa rời hoặc di chuyển thủ công thư mục đích"
+                    title={
+                      isEn
+                        ? "Use if a removable drive letter changed or target folder was moved manually"
+                        : "Dùng khi đổi ký tự ổ đĩa rời hoặc di chuyển thủ công thư mục đích"
+                    }
                   >
                     <Link2 className="h-3.5 w-3.5" />
-                    Cập nhật liên kết
+                    {isEn ? "Relink" : "Cập nhật liên kết"}
                   </button>
 
                   <button
@@ -457,7 +500,7 @@ export function VaultPage() {
                     className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-45 transition"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
-                    Hoàn tác về ổ cũ
+                    {isEn ? "Restore to Source" : "Hoàn tác về ổ cũ"}
                   </button>
                 </div>
               </div>
@@ -479,14 +522,33 @@ export function VaultPage() {
                 <RotateCcw className="h-5 w-5" />
               </div>
               <h4 className="text-base font-bold text-slate-900 dark:text-white">
-                Hoàn tác về vị trí ban đầu?
+                {isEn ? "Restore to original drive?" : "Hoàn tác về vị trí ban đầu?"}
               </h4>
             </div>
             <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-              DriveShift sẽ sao chép ngược an toàn{" "}
-              <strong className="tabular-nums">{formatBytes(confirmRestore.sizeBytes)}</strong> từ{" "}
-              <code className="font-mono">{confirmRestore.currentTargetPath}</code> về vùng đệm trên ổ gốc, xác minh{" "}
-              <strong>BLAKE3</strong> khớp 100% rồi mới thay thế Junction và dọn bản trên ổ phụ.
+              {isEn ? (
+                <>
+                  DriveShift will safely copy{" "}
+                  <strong className="tabular-nums">
+                    {formatBytes(confirmRestore.sizeBytes)}
+                  </strong>{" "}
+                  back from{" "}
+                  <code className="font-mono">{confirmRestore.currentTargetPath}</code>,
+                  verify <strong>BLAKE3</strong> 100%, then replace the Junction and clean
+                  up the vault copy.
+                </>
+              ) : (
+                <>
+                  DriveShift sẽ sao chép ngược an toàn{" "}
+                  <strong className="tabular-nums">
+                    {formatBytes(confirmRestore.sizeBytes)}
+                  </strong>{" "}
+                  từ{" "}
+                  <code className="font-mono">{confirmRestore.currentTargetPath}</code> về
+                  vùng đệm trên ổ gốc, xác minh <strong>BLAKE3</strong> khớp 100% rồi mới
+                  thay thế Junction và dọn bản trên ổ phụ.
+                </>
+              )}
             </p>
             <div className="flex justify-end gap-2 pt-1">
               <button
@@ -494,7 +556,7 @@ export function VaultPage() {
                 onClick={() => setConfirmRestore(null)}
                 className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                Hủy
+                {isEn ? "Cancel" : "Hủy"}
               </button>
               <button
                 type="button"
@@ -505,7 +567,7 @@ export function VaultPage() {
                 }}
                 className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
               >
-                Xác nhận hoàn tác
+                {isEn ? "Confirm Restore" : "Xác nhận hoàn tác"}
               </button>
             </div>
           </motion.div>

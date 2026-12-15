@@ -10,6 +10,7 @@ import { DriveOverviewBar } from "../components/DriveOverviewBar";
 import { DropZone } from "../components/DropZone";
 import { QueueList } from "../components/QueueList";
 import { formatBytes } from "../lib/format";
+import { useLanguage } from "../lib/i18n";
 import { pickSingleFolder } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
 
@@ -18,6 +19,7 @@ interface MovePageProps {
 }
 
 export function MovePage({ isDragOver }: MovePageProps) {
+  const isEn = useLanguage() === "en";
   const targetRoot = useAppStore((s) => s.targetRoot);
   const setTargetRoot = useAppStore((s) => s.setTargetRoot);
   const verifyLevel = useAppStore((s) => s.verifyLevel);
@@ -35,7 +37,11 @@ export function MovePage({ isDragOver }: MovePageProps) {
   const hasItems = draftQueue.length > 0;
 
   const handleBrowseTarget = async () => {
-    const picked = await pickSingleFolder("Chọn thư mục đích mặc định (Vault)");
+    const picked = await pickSingleFolder(
+      isEn
+        ? "Select default destination Vault folder"
+        : "Chọn thư mục đích mặc định (Vault)"
+    );
     if (picked) setTargetRoot(picked);
   };
 
@@ -45,17 +51,21 @@ export function MovePage({ isDragOver }: MovePageProps) {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Di chuyển & Giải phóng ổ đĩa
+            {isEn
+              ? "Relocate & Free Up Drive Space"
+              : "Di chuyển & Giải phóng ổ đĩa"}
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Kéo-thả ứng dụng, dự án code hoặc thư mục dữ liệu để chuyển sang ổ phụ mà không ảnh hưởng hoạt động.
+            {isEn
+              ? "Drag & drop apps, code projects, or data folders to move them onto another drive without breaking shortcuts or settings."
+              : "Kéo-thả ứng dụng, dự án code hoặc thư mục dữ liệu để chuyển sang ổ phụ mà không ảnh hưởng hoạt động."}
           </p>
         </div>
 
         {/* Inline Target Root Pill */}
         <div className="surface-card flex items-center gap-2 rounded-xl px-3 py-1.5">
           <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-            Kho đích:
+            {isEn ? "Vault Target:" : "Kho đích:"}
           </span>
           <input
             type="text"
@@ -70,7 +80,7 @@ export function MovePage({ isDragOver }: MovePageProps) {
             className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition"
           >
             <FolderOpen className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-            Đổi
+            {isEn ? "Change" : "Đổi"}
           </button>
         </div>
       </div>
@@ -94,10 +104,14 @@ export function MovePage({ isDragOver }: MovePageProps) {
               <ShieldCheck className="h-4 w-4" />
             </div>
             <h3 className="text-xs font-bold text-slate-900 dark:text-white">
-              Xác minh BLAKE3 hai chiều từ đĩa
+              {isEn
+                ? "BLAKE3 Disk Re-Read Verification"
+                : "Xác minh BLAKE3 hai chiều từ đĩa"}
             </h3>
             <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-              Bản gốc tuyệt đối không bị xóa cho tới khi từng byte trên ổ đích được đọc lại và đối chiếu khớp 100%.
+              {isEn
+                ? "Originals are never removed until every single byte on the destination drive is re-read from disk and verified 100%."
+                : "Bản gốc tuyệt đối không bị xóa cho tới khi từng byte trên ổ đích được đọc lại và đối chiếu khớp 100%."}
             </p>
           </div>
 
@@ -106,10 +120,14 @@ export function MovePage({ isDragOver }: MovePageProps) {
               <Link2 className="h-4 w-4" />
             </div>
             <h3 className="text-xs font-bold text-slate-900 dark:text-white">
-              Liên kết ảo NTFS trong suốt
+              {isEn
+                ? "Transparent NTFS Junction Linking"
+                : "Liên kết ảo NTFS trong suốt"}
             </h3>
             <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-              Phần mềm như Zalo, CapCut, Gradle vẫn truy cập đúng đường dẫn cũ trên C: mà dung lượng thật nằm ở ổ D:.
+              {isEn
+                ? "Apps like Steam games, Adobe, CapCut, and Gradle continue using their original C: path while data lives on D:."
+                : "Phần mềm như Zalo, CapCut, Gradle vẫn truy cập đúng đường dẫn cũ trên C: mà dung lượng thật nằm ở ổ D:."}
             </p>
           </div>
 
@@ -118,10 +136,14 @@ export function MovePage({ isDragOver }: MovePageProps) {
               <RotateCcw className="h-4 w-4" />
             </div>
             <h3 className="text-xs font-bold text-slate-900 dark:text-white">
-              Hoàn tác 1 chạm & Phục hồi mất điện
+              {isEn
+                ? "1-Click Restore & Power-Loss Recovery"
+                : "Hoàn tác 1 chạm & Phục hồi mất điện"}
             </h3>
             <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-              Nhật ký SQLite WAL (`FULL`) tự động phục hồi sau sự cố mất điện và cho phép trả nguyên vẹn về ổ gốc bất kỳ lúc nào.
+              {isEn
+                ? "SQLite WAL (synchronous=FULL) recovers cleanly after power loss and lets you restore any folder back to C: anytime."
+                : "Nhật ký SQLite WAL (FULL) tự động phục hồi sau sự cố mất điện và cho phép trả nguyên vẹn về ổ gốc bất kỳ lúc nào."}
             </p>
           </div>
         </div>
@@ -144,12 +166,18 @@ export function MovePage({ isDragOver }: MovePageProps) {
                 className="h-4 w-4 rounded accent-blue-600"
               />
               <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Xác minh toàn vẹn BLAKE3</span>
+              <span>
+                {isEn ? "BLAKE3 Integrity Verify" : "Xác minh toàn vẹn BLAKE3"}
+              </span>
             </label>
 
             <label
               className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200"
-              title="Giữ lại bản gốc tạm ._driveshift_bak để bạn mở kiểm tra app trước khi bấm Dọn giải phóng dung lượng."
+              title={
+                isEn
+                  ? "Keep a temporary ._driveshift_bak source backup until you test the app and purge it from Link Vault."
+                  : "Giữ lại bản gốc tạm ._driveshift_bak để bạn mở kiểm tra app trước khi bấm Dọn giải phóng dung lượng."
+              }
             >
               <input
                 type="checkbox"
@@ -158,7 +186,9 @@ export function MovePage({ isDragOver }: MovePageProps) {
                 className="h-4 w-4 rounded accent-amber-600"
               />
               <ShieldHalf className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-              <span>Giữ bản dự phòng 24h</span>
+              <span>
+                {isEn ? "Keep 24h Safety Backup" : "Giữ bản dự phòng 24h"}
+              </span>
             </label>
           </div>
 
@@ -169,7 +199,7 @@ export function MovePage({ isDragOver }: MovePageProps) {
             className="inline-flex items-center gap-2.5 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-600/25 hover:bg-blue-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 transition"
           >
             <Play className="h-4 w-4 fill-current" />
-            <span>Bắt đầu di chuyển</span>
+            <span>{isEn ? "Start Relocation" : "Bắt đầu di chuyển"}</span>
             {runnableItems.length > 0 && (
               <span className="rounded-lg bg-white/20 px-2 py-0.5 text-[11px] tabular-nums">
                 {runnableItems.length} • {formatBytes(totalBytes)}

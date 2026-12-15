@@ -146,6 +146,9 @@ export default function App() {
         useAppStore.getState().handleScannerCancelled(id),
       onScannerError: (e) =>
         useAppStore.getState().handleScannerError(e.scanId, e.message),
+      onShiftPathsForwarded: (paths) => {
+        void useAppStore.getState().handleForwardedShiftPaths(paths);
+      },
     }).then((fn) => {
       unlistenEvents = fn;
     });

@@ -1,7 +1,12 @@
 mod commands;
 mod state;
 
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
+use drive_core::win_api::single_instance::{acquire_single_instance, InstanceAcquisition};
 use state::AppState;
+use tauri::{Emitter, Manager};
 use tracing_subscriber::EnvFilter;
 
 fn parse_cli_shift_paths() -> Vec<String> {
@@ -28,13 +33,43 @@ pub fn run() {
         .try_init();
 
     let initial_shift_paths = parse_cli_shift_paths();
+
+    // Enforce Single-Instance per Windows user session: if DriveShift is already open,
+    // forward any `--shift` paths to the live window over Win32 Named Pipe and exit cleanly.
+    let single_instance_guard = match acquire_single_instance(&initial_shift_paths) {
+        Ok(InstanceAcquisition::ForwardedToExisting) => return,
+        Ok(InstanceAcquisition::Primary(guard)) => Some(guard),
+        Err(err) => {
+            tracing::warn!("Single-instance guard unavailable (continuing normally): {err}");
+            None
+        }
+    };
+
     let app_state = AppState::init(initial_shift_paths)
         .expect("Failed to initialize DriveShift SQLite state");
+    let ipc_shutdown = Arc::new(AtomicBool::new(false));
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(app_state)
+        .setup(move |app| {
+            if let Some(guard) = single_instance_guard {
+                let handle = app.handle().clone();
+                let shutdown_flag = ipc_shutdown.clone();
+                guard.start_listener(shutdown_flag, move |paths| {
+                    if let Some(win) = handle.get_webview_window("main") {
+                        let _ = win.unminimize();
+                        let _ = win.show();
+                        let _ = win.set_focus();
+                    }
+                    if !paths.is_empty() {
+                        let _ = handle.emit("app:shift_paths", paths);
+                    }
+                });
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
             commands::get_drives,
@@ -69,8 +104,11 @@ pub fn run() {
             commands::capture_storage_snapshot,
             commands::get_growth_diff,
             commands::get_context_menu_status,
+            commands::get_context_menu_details,
             commands::set_context_menu_enabled,
             commands::take_pending_shift_paths,
+            commands::discover_safe_caches,
+            commands::clean_safe_caches,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DriveShift application");

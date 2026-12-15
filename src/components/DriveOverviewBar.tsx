@@ -1,8 +1,9 @@
 import { useDroppable } from "@dnd-kit/core";
 import { Check, HardDrive, RefreshCw, Usb } from "lucide-react";
 import { cn, extractDriveLetter, formatBytes } from "../lib/format";
+import { useLanguage } from "../lib/i18n";
 import { useAppStore } from "../stores/useAppStore";
-import type { DriveInfo } from "../types";
+import type { DriveInfo, Language } from "../types";
 
 interface DriveCardProps {
   drive: DriveInfo;
@@ -10,6 +11,7 @@ interface DriveCardProps {
   addedBytes: number;
   keepSafetyBackup: boolean;
   isSelectedTarget: boolean;
+  lang: Language;
   onSelectTarget: (drive: DriveInfo) => void;
   droppableEnabled?: boolean;
 }
@@ -20,9 +22,11 @@ function DriveCard({
   addedBytes,
   keepSafetyBackup,
   isSelectedTarget,
+  lang,
   onSelectTarget,
   droppableEnabled,
 }: DriveCardProps) {
+  const isEn = lang === "en";
   const { isOver, setNodeRef } = useDroppable({
     id: `drive-drop-${drive.letter}`,
     data: { drive },
@@ -55,8 +59,12 @@ function DriveCard({
         : drive.driveKind === "REMOVABLE"
           ? "USB"
           : drive.driveKind === "NETWORK"
-            ? "Mạng"
-            : "Ổ đĩa";
+            ? isEn
+              ? "Network"
+              : "Mạng"
+            : isEn
+              ? "Drive"
+              : "Ổ đĩa";
 
   return (
     <button
@@ -101,11 +109,18 @@ function DriveCard({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">
-                {drive.label || (drive.isSystemDrive ? "Ổ Hệ thống" : "Ổ Dữ liệu")}
+                {drive.label ||
+                  (drive.isSystemDrive
+                    ? isEn
+                      ? "System Drive"
+                      : "Ổ Hệ thống"
+                    : isEn
+                      ? "Data Drive"
+                      : "Ổ Dữ liệu")}
               </span>
               {isSelectedTarget && (
                 <span className="shrink-0 rounded-full bg-blue-500/12 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-400/15 dark:text-blue-300">
-                  Ổ đích
+                  {isEn ? "Target" : "Ổ đích"}
                 </span>
               )}
             </div>
@@ -146,14 +161,14 @@ function DriveCard({
           <div
             className="h-full bg-emerald-500 transition-all duration-500 ease-out"
             style={{ width: `${freedPct}%` }}
-            title={`Sẽ giải phóng: ${formatBytes(immediateFreed)}`}
+            title={`${isEn ? "Will free" : "Sẽ giải phóng"}: ${formatBytes(immediateFreed)}`}
           />
         )}
         {deferredPct > 0 && (
           <div
             className="h-full bg-amber-400 transition-all duration-500 ease-out"
             style={{ width: `${deferredPct}%` }}
-            title={`Giải phóng sau khi dọn bản dự phòng 24h: ${formatBytes(deferredFreed)}`}
+            title={`${isEn ? "Frees after purging 24h backup" : "Giải phóng sau khi dọn bản dự phòng 24h"}: ${formatBytes(deferredFreed)}`}
           />
         )}
         {addedPct > 0 && (
@@ -163,7 +178,7 @@ function DriveCard({
               isOverflow ? "bg-rose-500" : "bg-blue-500"
             )}
             style={{ width: `${addedPct}%` }}
-            title={`Sẽ tăng thêm: ${formatBytes(addedBytes)}`}
+            title={`${isEn ? "Will add" : "Sẽ tăng thêm"}: ${formatBytes(addedBytes)}`}
           />
         )}
       </div>
@@ -171,7 +186,7 @@ function DriveCard({
       {/* Bottom Before -> After readout */}
       <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
         <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-          <span>Trống</span>
+          <span>{isEn ? "Free" : "Trống"}</span>
           <strong className="font-semibold text-slate-900 dark:text-slate-100">
             {formatBytes(drive.freeBytes)}
           </strong>
@@ -203,7 +218,11 @@ function DriveCard({
           {deferredFreed > 0 && (
             <span
               className="rounded-md bg-amber-500/12 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
-              title="Giải phóng sau khi bấm Dọn dự phòng 24h trong Vault"
+              title={
+                isEn
+                  ? "Frees after purging 24h backup in Link Vault"
+                  : "Giải phóng sau khi bấm Dọn dự phòng 24h trong Vault"
+              }
             >
               ⏳ +{formatBytes(deferredFreed)}
             </span>
@@ -226,7 +245,9 @@ function DriveCard({
       {isOver && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-2xl bg-blue-600/12 backdrop-blur-[1px]">
           <span className="rounded-full bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg shadow-blue-600/30">
-            Thả vào đây để chuyển sang ổ {drive.letter}:
+            {isEn
+              ? `Drop here to move to ${drive.letter}:`
+              : `Thả vào đây để chuyển sang ổ ${drive.letter}:`}
           </span>
         </div>
       )}
@@ -235,6 +256,8 @@ function DriveCard({
 }
 
 export function DriveOverviewBar({ droppableEnabled = false }: { droppableEnabled?: boolean }) {
+  const lang = useLanguage();
+  const isEn = lang === "en";
   const drives = useAppStore((s) => s.drives);
   const draftQueue = useAppStore((s) => s.draftQueue);
   const targetRoot = useAppStore((s) => s.targetRoot);
@@ -264,17 +287,23 @@ export function DriveOverviewBar({ droppableEnabled = false }: { droppableEnable
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <h2 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            {droppableEnabled ? "Thẻ Ổ đĩa Đích (Kéo mục quét thả vào đây)" : "Trạng thái Ổ đĩa"}
+            {droppableEnabled
+              ? isEn
+                ? "Target Drive Cards (Drop scanned items here)"
+                : "Thẻ Ổ đĩa Đích (Kéo mục quét thả vào đây)"
+              : isEn
+                ? "Drive Status"
+                : "Trạng thái Ổ đĩa"}
           </h2>
           {hasPreview && (
             <div className="hidden sm:flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                Sẽ giải phóng
+                {isEn ? "Will free" : "Sẽ giải phóng"}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-blue-500" />
-                Sẽ nhận thêm
+                {isEn ? "Incoming" : "Sẽ nhận thêm"}
               </span>
             </div>
           )}
@@ -284,10 +313,10 @@ export function DriveOverviewBar({ droppableEnabled = false }: { droppableEnable
           type="button"
           onClick={() => void refreshDrives()}
           className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 transition"
-          title="Cập nhật dung lượng trống thực tế"
+          title={isEn ? "Refresh real free space" : "Cập nhật dung lượng trống thực tế"}
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          Làm mới
+          {isEn ? "Refresh" : "Làm mới"}
         </button>
       </div>
 
@@ -309,6 +338,7 @@ export function DriveOverviewBar({ droppableEnabled = false }: { droppableEnable
             addedBytes={addedByDrive[drive.letter] || 0}
             keepSafetyBackup={keepSafetyBackup}
             isSelectedTarget={selectedTargetLetter === drive.letter}
+            lang={lang}
             droppableEnabled={droppableEnabled}
             onSelectTarget={(d) =>
               void retargetAllDraftItems(`${d.letter}:\\DriveShift_Vault`)

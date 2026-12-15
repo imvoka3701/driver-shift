@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import { AlertTriangle, Lock, RefreshCw, ShieldAlert, X } from "lucide-react";
+import { useLanguage } from "../lib/i18n";
 import { api } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
 import type { CloseResult } from "../types";
 
 export function LockResolveModal() {
+  const isEn = useLanguage() === "en";
   const lockModal = useAppStore((s) => s.lockModal);
   const openLockModal = useAppStore((s) => s.openLockModal);
   const handleDropLocksUpdated = useAppStore((s) => s.handleDropLocksUpdated);
@@ -23,7 +25,12 @@ export function LockResolveModal() {
       const fresh = await api.checkLocks(lockModal.sourcePath);
       handleDropLocksUpdated(lockModal.sourcePath, fresh);
       if (fresh.length === 0) {
-        pushToast("success", "Không còn tiến trình nào giữ khóa thư mục này!");
+        pushToast(
+          "success",
+          isEn
+            ? "No processes are locking this folder anymore!"
+            : "Không còn tiến trình nào giữ khóa thư mục này!"
+        );
         const jobId = lockModal.jobId;
         openLockModal(null);
         if (jobId) {
@@ -46,7 +53,12 @@ export function LockResolveModal() {
       setResults(next);
       await refreshLocks();
     } catch (err) {
-      pushToast("error", `Không thể đóng tiến trình: ${String(err)}`);
+      pushToast(
+        "error",
+        isEn
+          ? `Unable to close process: ${String(err)}`
+          : `Không thể đóng tiến trình: ${String(err)}`
+      );
     } finally {
       setBusy(false);
     }
@@ -71,7 +83,9 @@ export function LockResolveModal() {
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Tiến trình đang giữ khóa thư mục
+                {isEn
+                  ? "Processes Locking This Folder"
+                  : "Tiến trình đang giữ khóa thư mục"}
               </h3>
               <p className="truncate max-w-sm font-mono text-[11px] text-slate-500 dark:text-slate-400">
                 {lockModal.sourcePath}
@@ -116,7 +130,7 @@ export function LockResolveModal() {
                       onClick={() => void handleClose([proc.pid], false)}
                       className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
-                      Đóng mềm
+                      {isEn ? "Close" : "Đóng mềm"}
                     </button>
                     {r?.outcome === "STILL_RUNNING" && (
                       <button
@@ -125,7 +139,7 @@ export function LockResolveModal() {
                         onClick={() => void handleClose([proc.pid], true)}
                         className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-700"
                       >
-                        Đóng cưỡng bức
+                        {isEn ? "Force Close" : "Đóng cưỡng bức"}
                       </button>
                     )}
                   </div>
@@ -149,7 +163,7 @@ export function LockResolveModal() {
             className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />
-            Kiểm tra lại
+            {isEn ? "Recheck" : "Kiểm tra lại"}
           </button>
 
           <div className="flex items-center gap-2">
@@ -161,7 +175,7 @@ export function LockResolveModal() {
                 className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
               >
                 <ShieldAlert className="h-3.5 w-3.5" />
-                Đóng cưỡng bức tất cả
+                {isEn ? "Force Close All" : "Đóng cưỡng bức tất cả"}
               </button>
             )}
             <button
@@ -175,7 +189,7 @@ export function LockResolveModal() {
               }
               className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-blue-600/25 hover:bg-blue-700 disabled:opacity-50"
             >
-              Đóng an toàn & Tiếp tục
+              {isEn ? "Close Gracefully & Continue" : "Đóng an toàn & Tiếp tục"}
             </button>
           </div>
         </div>

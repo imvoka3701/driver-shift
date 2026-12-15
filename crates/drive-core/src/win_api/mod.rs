@@ -8,6 +8,7 @@ pub mod known_folder;
 pub mod locks;
 pub mod registry;
 pub mod reparse;
+pub mod single_instance;
 
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;

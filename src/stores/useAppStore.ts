@@ -4,6 +4,8 @@ import type {
   ActiveTab,
   AppBootstrapInfo,
   AppSettings,
+  CacheCleanResult,
+  ContextMenuDetails,
   DetectedPreset,
   DraftQueueItem,
   DriveInfo,
@@ -14,6 +16,7 @@ import type {
   MoveMode,
   RecoveryAction,
   RelocatedItem,
+  SafeCacheCandidate,
   SafetySeverity,
   ScannedCandidate,
   StorageGrowthReport,
@@ -75,6 +78,10 @@ interface AppStoreState {
   growthReport: StorageGrowthReport | null;
   growthCapturing: boolean;
   contextMenuEnabled: boolean;
+  contextMenuDetails: ContextMenuDetails | null;
+  safeCaches: SafeCacheCandidate[];
+  safeCachesLoading: boolean;
+  safeCachesCleaning: boolean;
 
   // Toast feedback
   toasts: ToastMessage[];
@@ -123,6 +130,12 @@ interface AppStoreState {
   captureGrowthSnapshot: (scanRoot: string, minFolderMb?: number) => Promise<void>;
   loadGrowthDiff: (scanRoot: string) => Promise<void>;
   toggleExplorerContextMenu: (enabled: boolean) => Promise<void>;
+  loadSafeCaches: () => Promise<void>;
+  runCleanSafeCaches: (
+    cacheIds: string[],
+    useRecycleBin: boolean
+  ) => Promise<CacheCleanResult | null>;
+  handleForwardedShiftPaths: (paths: string[]) => Promise<void>;
 
   // Event handlers
   handleDropSizeUpdated: (sourcePath: string, sizeBytes: number, fileCount: number) => void;
@@ -190,6 +203,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   growthReport: null,
   growthCapturing: false,
   contextMenuEnabled: false,
+  contextMenuDetails: null,
+  safeCaches: [],
+  safeCachesLoading: false,
+  safeCachesCleaning: false,
 
   toasts: [],
 
@@ -214,14 +231,18 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   bootstrapApp: async () => {
     try {
-      const [info, drives, relocated, jobs, interrupted, ctxEnabled, pendingShift] =
+      const [info, drives, relocated, jobs, interrupted, ctxDetails, pendingShift] =
         await Promise.all([
           api.getAppInfo(),
           api.getDrives(),
           api.listRelocated(),
           api.listJobs(),
           api.getInterruptedJobs(),
-          api.getContextMenuStatus().catch(() => false),
+          api.getContextMenuDetails().catch(() => ({
+            enabled: false,
+            isEphemeralExe: false,
+            exePath: "",
+          })),
           api.takePendingShiftPaths().catch(() => [] as string[]),
         ]);
       set({
@@ -235,7 +256,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         verifyLevel: info.settings.defaultVerifyLevel,
         keepSafetyBackup: info.settings.defaultKeepSafetyBackup,
         scanRoot: info.userProfilePath,
-        contextMenuEnabled: ctxEnabled,
+        contextMenuEnabled: ctxDetails.enabled,
+        contextMenuDetails: ctxDetails,
       });
 
       // If launched via Windows Explorer right-click ("--shift <path>"), auto-enqueue!
@@ -301,7 +323,11 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       const label =
         lang === "en" ? "Move with DriveShift" : "Di chuyển với DriveShift";
       const next = await api.setContextMenuEnabled(enabled, label);
-      set({ contextMenuEnabled: next });
+      const details = await api.getContextMenuDetails().catch(() => null);
+      set({
+        contextMenuEnabled: next,
+        contextMenuDetails: details ?? get().contextMenuDetails,
+      });
       get().pushToast(
         "success",
         next
@@ -313,8 +339,73 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
             : "Đã gỡ DriveShift khỏi menu chuột phải Windows Explorer."
       );
     } catch (err) {
-      get().pushToast("error", `Không thể cập nhật menu chuột phải: ${String(err)}`);
+      const lang = get().bootstrap?.settings.language ?? "vi";
+      get().pushToast(
+        "error",
+        lang === "en"
+          ? `Failed to update Explorer context menu: ${String(err)}`
+          : `Không thể cập nhật menu chuột phải: ${String(err)}`
+      );
     }
+  },
+
+  loadSafeCaches: async () => {
+    set({ safeCachesLoading: true });
+    try {
+      const safeCaches = await api.discoverSafeCaches();
+      set({ safeCaches, safeCachesLoading: false });
+    } catch (err) {
+      set({ safeCachesLoading: false });
+      const lang = get().bootstrap?.settings.language ?? "vi";
+      get().pushToast(
+        "error",
+        lang === "en"
+          ? `Failed to scan safe caches: ${String(err)}`
+          : `Lỗi quét cache an toàn: ${String(err)}`
+      );
+    }
+  },
+
+  runCleanSafeCaches: async (cacheIds, useRecycleBin) => {
+    if (cacheIds.length === 0) return null;
+    set({ safeCachesCleaning: true });
+    try {
+      const res = await api.cleanSafeCaches(cacheIds, useRecycleBin);
+      const lang = get().bootstrap?.settings.language ?? "vi";
+      const mb = (res.cleanedBytes / (1024 * 1024)).toFixed(1);
+      get().pushToast(
+        res.failures.length === 0 ? "success" : "warning",
+        lang === "en"
+          ? `Cleaned ${mb} MB (${res.deletedEntries} items${res.skippedLocked > 0 ? `, ${res.skippedLocked} in-use skipped` : ""}).`
+          : `Đã dọn ${mb} MB (${res.deletedEntries} mục${res.skippedLocked > 0 ? `, bỏ qua ${res.skippedLocked} tệp đang dùng` : ""}).`
+      );
+      await Promise.all([get().loadSafeCaches(), get().refreshDrives()]);
+      set({ safeCachesCleaning: false });
+      return res;
+    } catch (err) {
+      set({ safeCachesCleaning: false });
+      const lang = get().bootstrap?.settings.language ?? "vi";
+      get().pushToast(
+        "error",
+        lang === "en"
+          ? `Cache cleanup error: ${String(err)}`
+          : `Lỗi dọn cache an toàn: ${String(err)}`
+      );
+      return null;
+    }
+  },
+
+  handleForwardedShiftPaths: async (paths) => {
+    if (paths.length === 0) return;
+    set({ activeTab: "move" });
+    await get().addDroppedPaths(paths);
+    const lang = get().bootstrap?.settings.language ?? "vi";
+    get().pushToast(
+      "info",
+      lang === "en"
+        ? `Received ${paths.length} folder(s) from Windows Explorer.`
+        : `Đã nhận ${paths.length} thư mục từ menu chuột phải Explorer.`
+    );
   },
 
   refreshDrives: async () => {
@@ -768,20 +859,32 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   handleTransferCompleted: (job) => {
+    const isEn = get().bootstrap?.settings.language === "en";
     set({
       activeJobId: job.id,
       activeStage: job.status,
       activeStageMessage:
         job.status === "SAFETY_HOLD"
-          ? "Đã chuyển xong & đang giữ bản dự phòng 24h."
-          : "Hoàn tất di chuyển và xác minh toàn vẹn!",
+          ? isEn
+            ? "Relocation complete — 24h safety backup kept on source."
+            : "Đã chuyển xong & đang giữ bản dự phòng 24h."
+          : isEn
+            ? "Relocation & BLAKE3 disk verification completed!"
+            : "Hoàn tất di chuyển và xác minh toàn vẹn!",
     });
     if (job.status === "COMPLETED") {
-      get().pushToast("success", `Đã di chuyển xong "${job.sourcePath}".`);
+      get().pushToast(
+        "success",
+        isEn
+          ? `Successfully relocated "${job.sourcePath}".`
+          : `Đã di chuyển xong "${job.sourcePath}".`
+      );
     } else if (job.status === "SAFETY_HOLD") {
       get().pushToast(
         "info",
-        "Hoàn tất chuyển đổi! Mở tab Đã chuyển để dọn bản dự phòng sau khi kiểm tra app."
+        isEn
+          ? "Relocation complete! Open Link Vault to purge the 24h backup once verified."
+          : "Hoàn tất chuyển đổi! Mở tab Kho liên kết để dọn bản dự phòng sau khi kiểm tra app."
       );
     }
     void Promise.all([
@@ -792,12 +895,18 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   handleTransferFailed: (jobId, message) => {
+    const isEn = get().bootstrap?.settings.language === "en";
     set({
       activeJobId: jobId,
       activeStage: "FAILED_VERIFY",
       activeStageMessage: message,
     });
-    get().pushToast("error", `Tác vụ dừng an toàn (giữ nguyên bản gốc): ${message}`);
+    get().pushToast(
+      "error",
+      isEn
+        ? `Job safely halted (original data untouched): ${message}`
+        : `Tác vụ dừng an toàn (giữ nguyên bản gốc): ${message}`
+    );
     void get().refreshJobs();
   },
 
@@ -812,6 +921,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   handleScannerCompleted: (scanId, scanRoot, candidates) => {
     if (get().activeScanId && get().activeScanId !== scanId) return;
+    const isEn = get().bootstrap?.settings.language === "en";
     set({
       isScanning: false,
       activeScanId: null,
@@ -820,7 +930,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     });
     get().pushToast(
       "success",
-      `Quét xong: tìm thấy ${candidates.length} mục lớn có thể giải phóng.`
+      isEn
+        ? `Scan finished: found ${candidates.length} large items.`
+        : `Quét xong: tìm thấy ${candidates.length} mục lớn có thể giải phóng.`
     );
   },
 
@@ -834,6 +946,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     if (get().activeScanId === scanId) {
       set({ isScanning: false, activeScanId: null });
     }
-    get().pushToast("error", `Lỗi quét ổ đĩa: ${message}`);
+    const isEn = get().bootstrap?.settings.language === "en";
+    get().pushToast(
+      "error",
+      isEn ? `Drive scan error: ${message}` : `Lỗi quét ổ đĩa: ${message}`
+    );
   },
 }));

@@ -15,9 +15,9 @@ Ready-to-use high-resolution marketing visuals are located in `docs/marketing/` 
 - **Smart App & Ecosystem Presets (`crates/drive-core/src/presets`)**: Offline auto-discovery for **Steam** (`libraryfolders.vdf` + `appmanifest_*.acf`), **Epic Games**, **Riot Games**, **WSL2**, **Docker Desktop**, **Local AI Models** (`Ollama`, `HuggingFace`, `LM Studio`, `PyTorch`), **Apple iPhone/iPad Backups**, **Adobe / CapCut / Blender**, **Developer Caches** (`.gradle`, `.android`, `Android\Sdk`, `.m2`, `.cargo`, `.nuget`, `npm-cache`, `pnpm`, `pip`, `uv`), **Messaging** (`Zalo`, `Telegram`), and **Windows Known Folders** — with one-click relocation and OneDrive cloud-reparse protection.
 - **3-Stage BLAKE3 Deduplicator & Atomic NTFS Hardlink (`crates/drive-core/src/dedup`)**: Finds exact duplicate files via `size → 8KB head+tail BLAKE3 → full BLAKE3` (with `GetFileInformationByHandle` hardlink identity checks), then safely reclaims space via **atomic NTFS Hardlinks** (same-volume rename-to-temp → `CreateHardLinkW` → identity verification → automatic rollback) or **Windows Recycle Bin** (`SHFileOperationW` + `FOF_ALLOWUNDO`), with Zero-TOCTOU full re-hashing before any disk mutation.
 - **Reinstall Windows Survival Kit — Portable Vault (`crates/drive-core/src/vault_portable.rs`)**: Automatically maintains an atomic `.driveshift-vault.json` manifest inside every Vault root on move/relink/restore, allowing instant inspection and safe bulk Junction re-attachment after a fresh Windows reinstall (strictly refusing to overwrite existing files or accept path traversal).
-- **Drive Growth Timeline (`crates/drive-core/src/growth`)**: Captures point-in-time SQLite snapshots of drive usage and top directories to show exact **Top Growers** and **Top Shrinkers** over time.
-- **Windows Explorer Right-Click Context Menu (`crates/drive-core/src/win_api/context_menu.rs`)**: Per-user `HKCU\Software\Classes\Directory\shell\DriveShift` integration (`asInvoker`, no Admin required) launching directly into Move view via `--shift "%1"`.
-- **Bilingual UI (Vietnamese / English) & GitHub Actions CI**: Full live VI/EN toggle across all 7 Fluent 2 tabs (`Move`, `Presets`, `Scanner`, `Dedup`, `Vault`, `History`, `Settings`) plus automated Windows CI & Release workflow (`.github/workflows/ci-release.yml`).
+- **Storage Cockpit (`crates/drive-core/src/growth`, `crates/drive-core/src/cleaner`, `src/components/StorageTreemap.tsx`)**: Interactive **Squarified Treemap** + **Drive Growth Timeline** (Top Growers / Shrinkers via SQLite snapshots) + **Zero-Data-Loss Safe Cache Cleaner** (Temp >24h, CrashDumps, GPU Shader & package caches sent safely to Windows Recycle Bin, strictly refusing Junction traversal or protected system/personal roots).
+- **Windows Explorer Right-Click Context Menu & Single-Instance IPC (`crates/drive-core/src/win_api/context_menu.rs`, `single_instance.rs`)**: Per-user `HKCU\Software\Classes\Directory\shell\DriveShift` integration (`asInvoker`, no Admin required) + Win32 Named Mutex/Pipe single-instance forwarding so right-clicking a folder pushes `--shift "%1"` directly into your already-open DriveShift window and focuses it.
+- **100% Bilingual UI (Vietnamese / English) & GitHub Actions CI**: Full live VI/EN toggle across every tab, modal, progress drawer, and toast notification plus automated Windows CI & Release workflow (`.github/workflows/ci-release.yml`).
 
 ## Core Zero-Data-Loss Architecture
 - **True Disk Re-Read BLAKE3 SIMD Verification** (`2.24 GB/s` measured on NVMe SSD) before any source byte is ever removed.
@@ -29,7 +29,7 @@ Ready-to-use high-resolution marketing visuals are located in `docs/marketing/` 
 - **Landing Page (`website/`)**: Static React 19 + Tailwind CSS v4 marketing & download site featuring iOS 27 Liquid Glass surfaces, smooth scroll/hover animations, custom floating scrollbar, interactive Windows 11 simulator, crash-recovery & BLAKE3 bit-flip demos, and verified `SHA-256` checksums.
 
 ## Repository Structure
-- `crates/drive-core`: Pure Rust relocation engine, Win32 APIs, Smart Presets, BLAKE3 Dedup/Hardlink, Portable Vault, Growth Timeline, Explorer Context Menu, SQLite WAL persistence, and **46 unit, integration & adversarial safety tests**.
+- `crates/drive-core`: Pure Rust relocation engine, Win32 APIs, Smart Presets, BLAKE3 Dedup/Hardlink, Portable Vault, Growth Timeline, Safe Cache Cleaner, Single-Instance Named Pipe, Explorer Context Menu, SQLite WAL persistence, and **51 unit, integration & adversarial safety tests**.
 - `src-tauri`: Tauri v2 desktop host, `--shift` CLI handler, and IPC command layer.
 - `src`: Windows 11 Fluent 2 React 19 frontend (`MovePage`, `PresetsPage`, `ScannerPage`, `DedupPage`, `VaultPage`, `HistoryPage`, `SettingsPage`) with VI/EN i18n.
 - `website`: Static landing page and download center (deployable directly to Cloudflare Pages, Vercel, or GitHub Pages).
@@ -38,7 +38,7 @@ Ready-to-use high-resolution marketing visuals are located in `docs/marketing/` 
 ## Development & Build
 
 ```powershell
-# Run all 46 Rust core unit, integration & adversarial safety tests
+# Run all 51 Rust core unit, integration & adversarial safety tests
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 

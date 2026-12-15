@@ -343,7 +343,7 @@ export function PresetsPage() {
                           {presetCategoryLabel(item.category, lang)}
                         </span>
                         <span className="rounded-md bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300">
-                          {modeLabel(item.recommendedMode)}
+                          {modeLabel(item.recommendedMode, lang)}
                         </span>
                         <span
                           className={cn(

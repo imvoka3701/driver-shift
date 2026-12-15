@@ -16,39 +16,52 @@ import {
   Folder,
   FolderSearch,
   GripVertical,
+  LayoutGrid,
+  List,
   Loader2,
   Plus,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   StopCircle,
+  Trash2,
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
 import { DriveOverviewBar } from "../components/DriveOverviewBar";
+import { StorageTreemap } from "../components/StorageTreemap";
 import { categoryLabel, cn, formatBytes, modeLabel } from "../lib/format";
-import { useT } from "../lib/i18n";
+import { useLanguage, useT } from "../lib/i18n";
 import { pickSingleFolder } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
-import type { DriveInfo, ScanCategory, ScannedCandidate } from "../types";
+import type {
+  DriveInfo,
+  Language,
+  ScanCategory,
+  ScannedCandidate,
+} from "../types";
 
-const CATEGORIES: { key: "ALL" | ScanCategory; label: string }[] = [
-  { key: "ALL", label: "Tất cả" },
-  { key: "PERSONAL_KNOWN_FOLDER", label: "Cá nhân & Tải về" },
-  { key: "SAFE_APP_DATA", label: "Dữ liệu App" },
-  { key: "DEV_PROJECT_OR_TOOL", label: "Dự án Code & Dev" },
-  { key: "LARGE_STANDALONE_FILE", label: "Tệp lớn" },
+const CATEGORY_KEYS: ("ALL" | ScanCategory)[] = [
+  "ALL",
+  "PERSONAL_KNOWN_FOLDER",
+  "SAFE_APP_DATA",
+  "DEV_PROJECT_OR_TOOL",
+  "LARGE_STANDALONE_FILE",
 ];
 
 function DraggableCandidateRow({
   item,
   maxBytes,
   checked,
+  lang,
   onToggle,
   onAddSingle,
 }: {
   item: ScannedCandidate;
   maxBytes: number;
   checked: boolean;
+  lang: Language;
   onToggle: () => void;
   onAddSingle: () => void;
 }) {
@@ -57,7 +70,8 @@ function DraggableCandidateRow({
     data: { candidate: item },
   });
 
-  const barPct = maxBytes > 0 ? Math.max(3, Math.round((item.sizeBytes / maxBytes) * 100)) : 0;
+  const barPct =
+    maxBytes > 0 ? Math.max(3, Math.round((item.sizeBytes / maxBytes) * 100)) : 0;
 
   return (
     <div
@@ -69,7 +83,7 @@ function DraggableCandidateRow({
           : "hover:border-slate-300 dark:hover:border-slate-600"
       )}
     >
-      {/* Subtle proportional size bar background (WizTree / CleanMyMac visual cue) */}
+      {/* Subtle proportional size bar background */}
       <div
         className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-blue-500/[0.065] via-cyan-500/[0.04] to-transparent dark:from-blue-400/[0.09] dark:via-cyan-400/[0.04]"
         style={{ width: `${barPct}%` }}
@@ -81,7 +95,11 @@ function DraggableCandidateRow({
           {...listeners}
           {...attributes}
           className="cursor-grab touch-none rounded-lg p-1 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 active:cursor-grabbing dark:hover:bg-slate-800 dark:hover:text-slate-200"
-          title="Kéo thả mục này trực tiếp vào thẻ Ổ đĩa Đích phía trên"
+          title={
+            lang === "en"
+              ? "Drag directly onto a target drive card above"
+              : "Kéo thả mục này trực tiếp vào thẻ Ổ đĩa Đích phía trên"
+          }
         >
           <GripVertical className="h-4 w-4" />
         </button>
@@ -107,10 +125,10 @@ function DraggableCandidateRow({
               {item.name}
             </span>
             <span className="rounded-md bg-slate-100/90 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              {categoryLabel(item.category)}
+              {categoryLabel(item.category, lang)}
             </span>
             <span className="rounded-md bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-400/15 dark:text-blue-300">
-              {modeLabel(item.recommendedMode)}
+              {modeLabel(item.recommendedMode, lang)}
             </span>
           </div>
           <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
@@ -123,7 +141,7 @@ function DraggableCandidateRow({
             {formatBytes(item.sizeBytes)}
           </p>
           <p className="text-[10px] text-slate-400">
-            {item.fileCount.toLocaleString()} tệp
+            {item.fileCount.toLocaleString()} {lang === "en" ? "files" : "tệp"}
           </p>
         </div>
 
@@ -133,7 +151,7 @@ function DraggableCandidateRow({
           className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-200 dark:hover:border-blue-500 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 transition"
         >
           <Plus className="h-3.5 w-3.5" />
-          Thêm
+          {lang === "en" ? "Queue" : "Thêm"}
         </button>
       </div>
     </div>
@@ -141,6 +159,8 @@ function DraggableCandidateRow({
 }
 
 export function ScannerPage() {
+  const lang = useLanguage();
+  const isEn = lang === "en";
   const bootstrap = useAppStore((s) => s.bootstrap);
   const drives = useAppStore((s) => s.drives);
   const scanRoot = useAppStore((s) => s.scanRoot);
@@ -156,6 +176,11 @@ export function ScannerPage() {
   const growthReport = useAppStore((s) => s.growthReport);
   const growthCapturing = useAppStore((s) => s.growthCapturing);
   const captureGrowthSnapshot = useAppStore((s) => s.captureGrowthSnapshot);
+  const safeCaches = useAppStore((s) => s.safeCaches);
+  const safeCachesLoading = useAppStore((s) => s.safeCachesLoading);
+  const safeCachesCleaning = useAppStore((s) => s.safeCachesCleaning);
+  const loadSafeCaches = useAppStore((s) => s.loadSafeCaches);
+  const runCleanSafeCaches = useAppStore((s) => s.runCleanSafeCaches);
   const tGrowth = useT().growth;
 
   const [customRoot, setCustomRoot] = useState(
@@ -166,6 +191,12 @@ export function ScannerPage() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [draggingItem, setDraggingItem] = useState<ScannedCandidate | null>(null);
+  const [showTreemap, setShowTreemap] = useState(true);
+
+  // Safe Cache Cleaner UI state
+  const [showCleaner, setShowCleaner] = useState(false);
+  const [selectedCacheIds, setSelectedCacheIds] = useState<Set<string>>(new Set());
+  const [cacheUseRecycleBin, setCacheUseRecycleBin] = useState(true);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
@@ -188,6 +219,30 @@ export function ScannerPage() {
     .filter((c) => selected.has(c.path))
     .reduce((s, c) => s + c.sizeBytes, 0);
 
+  const selectedCacheBytes = safeCaches
+    .filter((c) => selectedCacheIds.has(c.id))
+    .reduce((s, c) => s + c.sizeBytes, 0);
+
+  const handleOpenAndScanCleaner = async () => {
+    const nextOpen = !showCleaner;
+    setShowCleaner(nextOpen);
+    if (nextOpen && safeCaches.length === 0 && !safeCachesLoading) {
+      await loadSafeCaches();
+      const latest = useAppStore.getState().safeCaches;
+      setSelectedCacheIds(
+        new Set(latest.filter((c) => c.recommendedDefault).map((c) => c.id))
+      );
+    }
+  };
+
+  const handleRescanCaches = async () => {
+    await loadSafeCaches();
+    const latest = useAppStore.getState().safeCaches;
+    setSelectedCacheIds(
+      new Set(latest.filter((c) => c.recommendedDefault).map((c) => c.id))
+    );
+  };
+
   const handleDragStart = (event: DragStartEvent) => {
     const data = event.active.data.current as { candidate?: ScannedCandidate } | undefined;
     setDraggingItem(data?.candidate ?? null);
@@ -205,12 +260,16 @@ export function ScannerPage() {
     await addDroppedPaths([dragData.candidate.path], targetDriveRoot);
     pushToast(
       "success",
-      `Đã đưa "${dragData.candidate.name}" vào hàng đợi chuyển sang ổ ${overData.drive.letter}:`
+      isEn
+        ? `Queued "${dragData.candidate.name}" for move to drive ${overData.drive.letter}:`
+        : `Đã đưa "${dragData.candidate.name}" vào hàng đợi chuyển sang ổ ${overData.drive.letter}:`
     );
   };
 
   const handleBrowseRoot = async () => {
-    const picked = await pickSingleFolder("Chọn thư mục hoặc ổ đĩa cần quét");
+    const picked = await pickSingleFolder(
+      isEn ? "Select folder or drive to scan" : "Chọn thư mục hoặc ổ đĩa cần quét"
+    );
     if (picked) {
       setCustomRoot(picked);
       await startScan(picked, minMb);
@@ -225,14 +284,34 @@ export function ScannerPage() {
     setActiveTab("move");
   };
 
+  const togglePathSelected = (path: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  };
+
+  const queueSingleItem = (item: ScannedCandidate) => {
+    void addDroppedPaths([item.path]).then(() => {
+      pushToast(
+        "success",
+        isEn
+          ? `Added "${item.name}" to Move Queue.`
+          : `Đã thêm "${item.name}" vào hàng đợi.`
+      );
+    });
+  };
+
   const presets = [
     {
-      label: "Hồ sơ cá nhân",
-      hint: "Dự án, .android, .gradle, venv...",
+      label: isEn ? "User Profile" : "Hồ sơ cá nhân",
+      hint: isEn ? "Projects, .android, .gradle, venv..." : "Dự án, .android, .gradle, venv...",
       path: bootstrap?.userProfilePath,
     },
     {
-      label: "Ứng dụng đã cài",
+      label: isEn ? "Installed Apps" : "Ứng dụng đã cài",
       hint: "AppData\\Local\\Programs",
       path: bootstrap?.localAppDataPath
         ? `${bootstrap.localAppDataPath}\\Programs`
@@ -240,12 +319,12 @@ export function ScannerPage() {
     },
     {
       label: "AppData\\Local",
-      hint: "Cache game, trình duyệt, IDE",
+      hint: isEn ? "Game caches, browsers, IDEs" : "Cache game, trình duyệt, IDE",
       path: bootstrap?.localAppDataPath,
     },
     {
       label: "AppData\\Roaming",
-      hint: "Dữ liệu ứng dụng người dùng",
+      hint: isEn ? "User app configs & data" : "Dữ liệu ứng dụng người dùng",
       path: bootstrap?.roamingAppDataPath,
     },
   ].filter(
@@ -259,14 +338,171 @@ export function ScannerPage() {
       onDragEnd={(e) => void handleDragEnd(e)}
     >
       <div className="space-y-6">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Quét thông minh ổ đĩa
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Quét tốc độ cao bằng Win32 native, tự bỏ qua vùng cấm hệ thống & liên kết sẵn có để tránh đếm trùng.
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+              {isEn ? "Storage Cockpit & Smart Scanner" : "Storage Cockpit & Quét thông minh"}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              {isEn
+                ? "Native Win32 parallel scanner with interactive Treemap, Growth Timeline, and Zero-Data-Loss Safe Cache Cleaner."
+                : "Quét Win32 song song kèm bản đồ khối Treemap, theo dõi biến động dung lượng và dọn Cache tái tạo an toàn."}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleOpenAndScanCleaner()}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition",
+              showCleaner
+                ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/25"
+                : "surface-card text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/40"
+            )}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {isEn ? "Safe Cache Cleaner" : "Dọn Cache an toàn"}
+          </button>
         </div>
+
+        {/* Safe Reconstructible Cache Cleaner Panel (Dual-Action: Relocate vs Safe Clean) */}
+        {showCleaner && (
+          <section className="surface-card rounded-2xl !border-emerald-500/45 p-4 space-y-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-0.5">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                  <ShieldCheck className="h-4 w-4 text-emerald-500" />
+                  {isEn
+                    ? "Safe Reconstructible Cache Cleaner (Zero-Data-Loss)"
+                    : "Dọn bộ đệm tái tạo an toàn (Zero-Data-Loss)"}
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {isEn
+                    ? "Strictly targets reconstructible Windows Temp (>24h), CrashDumps, GPU Shaders & package caches. Never traverses NTFS Junctions or user files."
+                    : "Chỉ quét bộ đệm tái tạo được (Temp > 24h, CrashDumps, Shader GPU, cache gói). Chặn tuyệt đối đi xuyên Junction hay đụng dữ liệu cá nhân."}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={safeCachesLoading || safeCachesCleaning}
+                onClick={() => void handleRescanCaches()}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 disabled:opacity-50"
+              >
+                {safeCachesLoading
+                  ? isEn
+                    ? "Scanning..."
+                    : "Đang quét..."
+                  : isEn
+                    ? "Rescan Caches"
+                    : "Quét lại Cache"}
+              </button>
+            </div>
+
+            {safeCachesLoading ? (
+              <div className="flex items-center justify-center gap-2 py-6 text-xs text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-500" />
+                <span>
+                  {isEn
+                    ? "Inspecting safe Windows & toolchain caches..."
+                    : "Đang kiểm tra các bộ đệm tạm an toàn trên máy..."}
+                </span>
+              </div>
+            ) : safeCaches.length === 0 ? (
+              <p className="rounded-xl bg-emerald-500/8 px-3.5 py-3 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                {isEn
+                  ? "Your system caches are already clean — no reclaimable cache entries found."
+                  : "Các bộ đệm hệ thống hiện đã sạch sẽ — không có mục rác tạm nào đáng kể."}
+              </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                  {safeCaches.map((cache) => {
+                    const checked = selectedCacheIds.has(cache.id);
+                    return (
+                      <label
+                        key={cache.id}
+                        className={cn(
+                          "flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition",
+                          checked
+                            ? "border-emerald-500/60 bg-emerald-500/[0.06]"
+                            : "border-slate-200/80 bg-slate-50/60 hover:bg-slate-100/70 dark:border-slate-800 dark:bg-slate-900/50"
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            setSelectedCacheIds((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(cache.id)) next.delete(cache.id);
+                              else next.add(cache.id);
+                              return next;
+                            });
+                          }}
+                          className="mt-0.5 h-4 w-4 rounded accent-emerald-600"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                              {isEn ? cache.nameEn : cache.nameVi}
+                            </span>
+                            <span className="shrink-0 font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                              {formatBytes(cache.sizeBytes)}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            {isEn ? cache.descriptionEn : cache.descriptionVi}
+                          </p>
+                          <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">
+                            {cache.path} ({cache.entryCount.toLocaleString()}{" "}
+                            {isEn ? "items" : "mục"})
+                          </p>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-800">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={cacheUseRecycleBin}
+                      onChange={(e) => setCacheUseRecycleBin(e.target.checked)}
+                      className="h-4 w-4 rounded accent-emerald-600"
+                    />
+                    <span>
+                      {isEn
+                        ? "Send to Windows Recycle Bin (Recommended — reversible)"
+                        : "Đưa vào Thùng rác Windows (Khuyên dùng — có thể khôi phục)"}
+                    </span>
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={selectedCacheIds.size === 0 || safeCachesCleaning}
+                    onClick={() =>
+                      void runCleanSafeCaches(
+                        Array.from(selectedCacheIds),
+                        cacheUseRecycleBin
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-45 transition"
+                  >
+                    {safeCachesCleaning ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                    {isEn
+                      ? `Clean ${selectedCacheIds.size} Selected (${formatBytes(selectedCacheBytes)})`
+                      : `Dọn ${selectedCacheIds.size} mục (${formatBytes(selectedCacheBytes)})`}
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        )}
 
         {/* Drive Growth Timeline ("Why did C: fill up?") */}
         <section className="surface-card rounded-2xl p-4 space-y-3">
@@ -395,7 +631,7 @@ export function ScannerPage() {
           {drives.length >= 2 && (
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                Quét gốc ổ đĩa:
+                {isEn ? "Scan drive root:" : "Quét gốc ổ đĩa:"}
               </span>
               {drives.map((d) => (
                 <button
@@ -413,7 +649,8 @@ export function ScannerPage() {
                       : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-[#131823] dark:text-slate-300"
                   )}
                 >
-                  Ổ {d.letter}: {d.label ? `(${d.label})` : ""}
+                  {isEn ? `Drive ${d.letter}:` : `Ổ ${d.letter}:`}{" "}
+                  {d.label ? `(${d.label})` : ""}
                 </button>
               ))}
             </div>
@@ -438,7 +675,7 @@ export function ScannerPage() {
             onClick={() => void handleBrowseRoot()}
             className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 transition"
           >
-            Chọn thư mục...
+            {isEn ? "Browse..." : "Chọn thư mục..."}
           </button>
 
           <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-900/70">
@@ -448,10 +685,10 @@ export function ScannerPage() {
               onChange={(e) => setMinMb(Number(e.target.value))}
               className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200"
             >
-              <option value={50}>Từ 50 MB</option>
-              <option value={200}>Từ 200 MB</option>
-              <option value={500}>Từ 500 MB</option>
-              <option value={1024}>Từ 1 GB</option>
+              <option value={50}>{isEn ? "Min 50 MB" : "Từ 50 MB"}</option>
+              <option value={200}>{isEn ? "Min 200 MB" : "Từ 200 MB"}</option>
+              <option value={500}>{isEn ? "Min 500 MB" : "Từ 500 MB"}</option>
+              <option value={1024}>{isEn ? "Min 1 GB" : "Từ 1 GB"}</option>
             </select>
           </div>
 
@@ -462,7 +699,7 @@ export function ScannerPage() {
               className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
             >
               <StopCircle className="h-4 w-4" />
-              Dừng quét
+              {isEn ? "Stop Scan" : "Dừng quét"}
             </button>
           ) : (
             <button
@@ -471,49 +708,86 @@ export function ScannerPage() {
               className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-blue-600/25 hover:bg-blue-700"
             >
               <Search className="h-4 w-4" />
-              Quét ngay
+              {isEn ? "Scan Now" : "Quét ngay"}
             </button>
           )}
         </div>
 
-        {/* Category Filter Tabs + Search + Bulk CTA */}
+        {/* Category Filter Tabs + View Switch + Search + Bulk CTA */}
         {scanResults.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-900/80">
-              {CATEGORIES.map((c) => {
+              {CATEGORY_KEYS.map((key) => {
                 const count =
-                  c.key === "ALL"
+                  key === "ALL"
                     ? scanResults.length
-                    : scanResults.filter((r) => r.category === c.key).length;
-                if (c.key !== "ALL" && count === 0) return null;
+                    : scanResults.filter((r) => r.category === key).length;
+                if (key !== "ALL" && count === 0) return null;
+                const label =
+                  key === "ALL"
+                    ? isEn
+                      ? "All"
+                      : "Tất cả"
+                    : categoryLabel(key, lang);
                 return (
                   <button
-                    key={c.key}
+                    key={key}
                     type="button"
-                    onClick={() => setActiveCategory(c.key)}
+                    onClick={() => setActiveCategory(key)}
                     className={cn(
                       "rounded-lg px-2.5 py-1 text-xs font-semibold transition",
-                      activeCategory === c.key
+                      activeCategory === key
                         ? "bg-white text-blue-700 shadow-xs dark:bg-[#1e2636] dark:text-blue-300"
                         : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                     )}
                   >
-                    {c.label}{" "}
+                    {label}{" "}
                     <span className="ml-0.5 opacity-60 tabular-nums">{count}</span>
                   </button>
                 );
               })}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-[#131823]">
+                <button
+                  type="button"
+                  onClick={() => setShowTreemap(true)}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition",
+                    showTreemap
+                      ? "bg-blue-600 text-white"
+                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                  )}
+                  title="Treemap + List"
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                  Treemap
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowTreemap(false)}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition",
+                    !showTreemap
+                      ? "bg-blue-600 text-white"
+                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                  )}
+                  title="List Only"
+                >
+                  <List className="h-3.5 w-3.5" />
+                  {isEn ? "List" : "Danh sách"}
+                </button>
+              </div>
+
               <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-[#131823]">
                 <Search className="h-3.5 w-3.5 text-slate-400" />
                 <input
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Lọc theo tên..."
-                  className="w-36 bg-transparent text-xs text-slate-800 focus:outline-none dark:text-slate-200"
+                  placeholder={isEn ? "Filter by name..." : "Lọc theo tên..."}
+                  className="w-32 bg-transparent text-xs text-slate-800 focus:outline-none dark:text-slate-200"
                 />
               </div>
 
@@ -524,8 +798,9 @@ export function ScannerPage() {
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700"
                 >
                   <span>
-                    Chuyển {selected.size} mục ({formatBytes(selectedBytes)}) →{" "}
-                    {targetRoot.slice(0, 2)}
+                    {isEn
+                      ? `Move ${selected.size} (${formatBytes(selectedBytes)}) → ${targetRoot.slice(0, 2)}`
+                      : `Chuyển ${selected.size} mục (${formatBytes(selectedBytes)}) → ${targetRoot.slice(0, 2)}`}
                   </span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
@@ -534,31 +809,51 @@ export function ScannerPage() {
           </div>
         )}
 
+        {/* Interactive Squarified Treemap */}
+        {!isScanning && showTreemap && filtered.length > 0 && (
+          <StorageTreemap
+            items={filtered}
+            selectedPaths={selected}
+            onToggleSelect={togglePathSelected}
+            onAddSingle={queueSingleItem}
+          />
+        )}
+
         {/* Results List */}
         {isScanning ? (
           <div className="surface-card flex flex-col items-center justify-center gap-3 rounded-2xl py-16">
             <Loader2 className="h-7 w-7 animate-spin text-blue-600 dark:text-blue-400" />
             <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-              Đang quét song song bằng Win32 FindFirstFileExW...
+              {isEn
+                ? "Parallel scanning with Win32 FindFirstFileExW..."
+                : "Đang quét song song bằng Win32 FindFirstFileExW..."}
             </p>
             <p className="font-mono text-xs text-slate-400">{customRoot}</p>
           </div>
         ) : filtered.length === 0 ? (
           <div className="surface-card rounded-2xl px-6 py-14 text-center space-y-1.5">
             <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-              Chưa có mục nào hiển thị
+              {isEn ? "No items displayed yet" : "Chưa có mục nào hiển thị"}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Chọn một thẻ <strong>Quét nhanh</strong> phía trên hoặc bấm <strong>Quét ngay</strong> để khám phá dung lượng chiếm dụng.
+              {isEn
+                ? "Choose a Quick Scan card above or click Scan Now to visualize storage usage."
+                : "Chọn một thẻ Quét nhanh phía trên hoặc bấm Quét ngay để khám phá dung lượng chiếm dụng."}
             </p>
           </div>
         ) : (
           <div className="space-y-2">
             <div className="flex items-center justify-between px-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
               <span>
-                Hiển thị {filtered.length} mục lớn • Tổng {formatBytes(totalFoundBytes)}
+                {isEn
+                  ? `Showing ${filtered.length} large items • Total ${formatBytes(totalFoundBytes)}`
+                  : `Hiển thị ${filtered.length} mục lớn • Tổng ${formatBytes(totalFoundBytes)}`}
               </span>
-              <span>Mẹo: Kéo biểu tượng ⋮⋮ thả thẳng lên thẻ ổ D: phía trên</span>
+              <span>
+                {isEn
+                  ? "Tip: Drag the ⋮⋮ handle straight onto a drive card above"
+                  : "Mẹo: Kéo biểu tượng ⋮⋮ thả thẳng lên thẻ ổ đích phía trên"}
+              </span>
             </div>
             {filtered.map((item) => (
               <DraggableCandidateRow
@@ -566,17 +861,9 @@ export function ScannerPage() {
                 item={item}
                 maxBytes={maxBytes}
                 checked={selected.has(item.path)}
-                onToggle={() => {
-                  const next = new Set(selected);
-                  if (next.has(item.path)) next.delete(item.path);
-                  else next.add(item.path);
-                  setSelected(next);
-                }}
-                onAddSingle={() => {
-                  void addDroppedPaths([item.path]).then(() => {
-                    pushToast("success", `Đã thêm "${item.name}" vào hàng đợi.`);
-                  });
-                }}
+                lang={lang}
+                onToggle={() => togglePathSelected(item.path)}
+                onAddSingle={() => queueSingleItem(item)}
               />
             ))}
           </div>

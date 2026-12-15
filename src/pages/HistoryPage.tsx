@@ -16,6 +16,7 @@ import {
   jobStatusLabel,
   modeLabel,
 } from "../lib/format";
+import { useLanguage } from "../lib/i18n";
 import { useAppStore } from "../stores/useAppStore";
 import type { JobStatus } from "../types";
 
@@ -40,6 +41,8 @@ function statusTone(status: JobStatus): string {
 }
 
 export function HistoryPage() {
+  const lang = useLanguage();
+  const isEn = lang === "en";
   const jobs = useAppStore((s) => s.jobs);
   const refreshJobs = useAppStore((s) => s.refreshJobs);
   const [filter, setFilter] = useState<FilterKey>("ALL");
@@ -69,10 +72,12 @@ export function HistoryPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Lịch sử & Nhật ký giao dịch
+            {isEn ? "History & Transaction Audit Log" : "Lịch sử & Nhật ký giao dịch"}
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Mọi thao tác sao chép, xác minh BLAKE3 và hoàn tác đều được ghi kiểm toán bền vững trong SQLite WAL.
+            {isEn
+              ? "Every copy, BLAKE3 verification, and restore is durably logged in SQLite WAL."
+              : "Mọi thao tác sao chép, xác minh BLAKE3 và hoàn tác đều được ghi kiểm toán bền vững trong SQLite WAL."}
           </p>
         </div>
 
@@ -82,7 +87,7 @@ export function HistoryPage() {
           className="surface-card inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 transition"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          Làm mới
+          {isEn ? "Refresh" : "Làm mới"}
         </button>
       </div>
 
@@ -90,10 +95,10 @@ export function HistoryPage() {
       <div className="inline-flex items-center gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-900/80">
         {(
           [
-            { key: "ALL", label: "Tất cả" },
-            { key: "COMPLETED", label: "Hoàn tất" },
-            { key: "REVERTED", label: "Hoàn tác / Hủy" },
-            { key: "ISSUES", label: "Bị chặn / Lỗi" },
+            { key: "ALL", label: isEn ? "All" : "Tất cả" },
+            { key: "COMPLETED", label: isEn ? "Completed" : "Hoàn tất" },
+            { key: "REVERTED", label: isEn ? "Reverted / Cancelled" : "Hoàn tác / Hủy" },
+            { key: "ISSUES", label: isEn ? "Blocked / Failed" : "Bị chặn / Lỗi" },
           ] as const
         ).map((tab) => (
           <button
@@ -115,10 +120,12 @@ export function HistoryPage() {
       {sorted.length === 0 ? (
         <div className="surface-card rounded-2xl px-6 py-14 text-center space-y-1.5">
           <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-            Chưa có giao dịch nào trong mục này
+            {isEn ? "No transactions in this filter" : "Chưa có giao dịch nào trong mục này"}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Nhật ký chi tiết sẽ tự động xuất hiện sau khi bạn thực hiện di chuyển hoặc hoàn tác.
+            {isEn
+              ? "Detailed audit entries appear automatically once you relocate or restore folders."
+              : "Nhật ký chi tiết sẽ tự động xuất hiện sau khi bạn thực hiện di chuyển hoặc hoàn tác."}
           </p>
         </div>
       ) : (
@@ -147,7 +154,7 @@ export function HistoryPage() {
                   </span>
 
                   <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    {modeLabel(job.mode)}
+                    {modeLabel(job.mode, lang)}
                   </span>
 
                   {job.verifyLevel === "BLAKE3" && (
@@ -161,7 +168,7 @@ export function HistoryPage() {
                 <div className="flex items-center gap-2.5">
                   <span className="text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200">
                     {formatBytes(job.totalBytes)} •{" "}
-                    {job.totalFiles.toLocaleString()} tệp
+                    {job.totalFiles.toLocaleString()} {isEn ? "files" : "tệp"}
                   </span>
                   <span
                     className={cn(
@@ -169,7 +176,7 @@ export function HistoryPage() {
                       statusTone(job.status)
                     )}
                   >
-                    {jobStatusLabel(job.status)}
+                    {jobStatusLabel(job.status, lang)}
                   </span>
                 </div>
               </div>
@@ -181,7 +188,7 @@ export function HistoryPage() {
                   <span className="truncate max-w-64">{job.targetPath}</span>
                 </div>
                 <span className="shrink-0 tabular-nums">
-                  {formatDateTimeVi(job.updatedAt)}
+                  {formatDateTimeVi(job.updatedAt, lang)}
                 </span>
               </div>
 

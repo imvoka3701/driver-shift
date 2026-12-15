@@ -378,6 +378,48 @@ export interface StorageGrowthReport {
   topShrinkers: FolderGrowthDelta[];
 }
 
+export type SafeCacheCategory =
+  | "WINDOWS_TEMP"
+  | "CRASH_DUMPS"
+  | "GPU_SHADER_CACHE"
+  | "PACKAGE_CACHE"
+  | "THUMBNAIL_CACHE";
+
+export interface SafeCacheCandidate {
+  id: string;
+  category: SafeCacheCategory;
+  nameVi: string;
+  nameEn: string;
+  descriptionVi: string;
+  descriptionEn: string;
+  path: string;
+  sizeBytes: number;
+  entryCount: number;
+  minAgeHours: number | null;
+  recommendedDefault: boolean;
+}
+
+export interface CacheCleanFailure {
+  id: string;
+  path: string;
+  reason: string;
+}
+
+export interface CacheCleanResult {
+  cleanedBytes: number;
+  deletedEntries: number;
+  skippedLocked: number;
+  skippedReparse: number;
+  usedRecycleBin: boolean;
+  failures: CacheCleanFailure[];
+}
+
+export interface ContextMenuDetails {
+  enabled: boolean;
+  isEphemeralExe: boolean;
+  exePath: string;
+}
+
 export type ActiveTab =
   | "move"
   | "presets"

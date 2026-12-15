@@ -3,6 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use drive_core::cleaner::{
+    clean_safe_caches as core_clean_safe_caches, discover_safe_caches as core_discover_safe_caches,
+    CacheCleanResult, SafeCacheCandidate,
+};
 use drive_core::dedup::{
     resolve_duplicates as core_resolve_duplicates, scan_duplicates as core_scan_duplicates,
     DedupResolutionRequest, DedupResolutionResult, DuplicateScanReport,
@@ -30,7 +34,7 @@ use drive_core::vault_portable::{
     ReattachSummary,
 };
 use drive_core::win_api::context_menu::{
-    is_explorer_context_menu_enabled, set_explorer_context_menu,
+    is_ephemeral_exe_path, is_explorer_context_menu_enabled, set_explorer_context_menu,
 };
 use drive_core::win_api::drives::{get_drive_info_for_path, list_drives};
 use drive_core::win_api::extended_path::{normalize_for_compare, strip_extended_prefix};
@@ -842,11 +846,55 @@ pub async fn get_growth_diff(
         .map_err(CommandError::from)
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextMenuDetails {
+    pub enabled: bool,
+    pub is_ephemeral_exe: bool,
+    pub exe_path: String,
+}
+
 #[tauri::command]
 pub async fn get_context_menu_status() -> Result<bool, CommandError> {
     tokio::task::spawn_blocking(is_explorer_context_menu_enabled)
         .await
         .map_err(|e| CommandError::from(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn get_context_menu_details() -> Result<ContextMenuDetails, CommandError> {
+    tokio::task::spawn_blocking(|| {
+        let exe = std::env::current_exe().unwrap_or_default();
+        ContextMenuDetails {
+            enabled: is_explorer_context_menu_enabled(),
+            is_ephemeral_exe: is_ephemeral_exe_path(&exe),
+            exe_path: exe.to_string_lossy().into_owned(),
+        }
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn discover_safe_caches() -> Result<Vec<SafeCacheCandidate>, CommandError> {
+    tokio::task::spawn_blocking(|| {
+        let cancel = Arc::new(AtomicBool::new(false));
+        core_discover_safe_caches(&cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn clean_safe_caches(
+    cache_ids: Vec<String>,
+    use_recycle_bin: bool,
+) -> Result<CacheCleanResult, CommandError> {
+    tokio::task::spawn_blocking(move || core_clean_safe_caches(&cache_ids, use_recycle_bin))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
 }
 
 #[tauri::command]

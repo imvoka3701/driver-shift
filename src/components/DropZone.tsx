@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { FilePlus2, FolderInput, FolderPlus, Radar } from "lucide-react";
 import { cn } from "../lib/format";
+import { useLanguage } from "../lib/i18n";
 import { pickFiles, pickFolders } from "../lib/tauri";
 
 interface DropZoneProps {
@@ -16,6 +17,8 @@ export function DropZone({
   onPathsSelected,
   onOpenScanner,
 }: DropZoneProps) {
+  const isEn = useLanguage() === "en";
+
   const handlePickFolders = async () => {
     const paths = await pickFolders();
     if (paths.length > 0) onPathsSelected(paths);
@@ -69,12 +72,27 @@ export function DropZone({
             )}
           >
             {isDragOver
-              ? "Thả tệp hoặc thư mục ngay bây giờ"
-              : "Kéo & Thả tệp hoặc thư mục từ Windows Explorer vào đây"}
+              ? isEn
+                ? "Release to add files or folders"
+                : "Thả tệp hoặc thư mục ngay bây giờ"
+              : isEn
+                ? "Drag & Drop files or folders from Windows Explorer here"
+                : "Kéo & Thả tệp hoặc thư mục từ Windows Explorer vào đây"}
           </p>
           <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-            DriveShift tự phân tích chế độ tối ưu (<strong>Liên kết thông minh</strong> /{" "}
-            <strong>Thư mục Hệ thống</strong>), chặn vùng cấm Windows & OneDrive và kiểm tra khóa tiến trình.
+            {isEn ? (
+              <>
+                DriveShift auto-selects the safest mode (<strong>Smart Junction</strong> /{" "}
+                <strong>Known Folder</strong>), blocks protected Windows &amp; OneDrive paths,
+                and checks active file locks.
+              </>
+            ) : (
+              <>
+                DriveShift tự phân tích chế độ tối ưu (<strong>Liên kết thông minh</strong> /{" "}
+                <strong>Thư mục Hệ thống</strong>), chặn vùng cấm Windows &amp; OneDrive và
+                kiểm tra khóa tiến trình.
+              </>
+            )}
           </p>
         </div>
 
@@ -85,7 +103,7 @@ export function DropZone({
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-slate-800 active:scale-[0.99] dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100 transition"
           >
             <FolderPlus className="h-3.5 w-3.5" />
-            Chọn Thư mục
+            {isEn ? "Add Folders" : "Chọn Thư mục"}
           </button>
           <button
             type="button"
@@ -93,7 +111,7 @@ export function DropZone({
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 active:scale-[0.99] dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800 transition"
           >
             <FilePlus2 className="h-3.5 w-3.5 text-indigo-500" />
-            Chọn Tệp
+            {isEn ? "Add Files" : "Chọn Tệp"}
           </button>
           <button
             type="button"
@@ -101,7 +119,7 @@ export function DropZone({
             className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/70 px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100/70 active:scale-[0.99] dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-950/70 transition"
           >
             <Radar className="h-3.5 w-3.5" />
-            Quét nhanh tìm mục nặng
+            {isEn ? "Quick Storage Scan" : "Quét nhanh tìm mục nặng"}
           </button>
         </div>
       </div>

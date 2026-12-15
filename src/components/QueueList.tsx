@@ -23,6 +23,7 @@ import {
   modeShortHint,
   parentPath,
 } from "../lib/format";
+import { useLanguage } from "../lib/i18n";
 import { pickSingleFolder } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
 import type { DraftQueueItem, MoveMode } from "../types";
@@ -57,6 +58,8 @@ function ItemEmblem({ item }: { item: DraftQueueItem }) {
 }
 
 export function QueueList() {
+  const lang = useLanguage();
+  const isEn = lang === "en";
   const drives = useAppStore((s) => s.drives);
   const draftQueue = useAppStore((s) => s.draftQueue);
   const removeDraftItem = useAppStore((s) => s.removeDraftItem);
@@ -74,7 +77,9 @@ export function QueueList() {
 
   const handleBrowseItemTarget = async (item: DraftQueueItem) => {
     const picked = await pickSingleFolder(
-      `Chọn thư mục cha đích cho ${baseName(item.sourcePath)}`
+      isEn
+        ? `Choose destination parent folder for ${baseName(item.sourcePath)}`
+        : `Chọn thư mục cha đích cho ${baseName(item.sourcePath)}`
     );
     if (!picked) return;
     const sep = picked.endsWith("\\") ? "" : "\\";
@@ -90,10 +95,10 @@ export function QueueList() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Hàng đợi di chuyển
+            {isEn ? "Relocation Queue" : "Hàng đợi di chuyển"}
           </h3>
           <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-            {draftQueue.length} mục • {formatBytes(totalRunnableBytes)}
+            {draftQueue.length} {isEn ? "items" : "mục"} • {formatBytes(totalRunnableBytes)}
           </span>
         </div>
 
@@ -103,7 +108,7 @@ export function QueueList() {
           className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 transition"
         >
           <Trash2 className="h-3.5 w-3.5" />
-          Xóa tất cả
+          {isEn ? "Clear All" : "Xóa tất cả"}
         </button>
       </div>
 
@@ -154,13 +159,13 @@ export function QueueList() {
                         {item.sizeCalculating ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                             <Loader2 className="h-3 w-3 animate-spin" />
-                            Đang quét dung lượng...
+                            {isEn ? "Calculating size..." : "Đang quét dung lượng..."}
                           </span>
                         ) : (
                           <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                             {formatBytes(item.sizeBytes ?? 0)}
                             {item.fileCount !== null && item.isDir
-                              ? ` • ${item.fileCount.toLocaleString()} tệp`
+                              ? ` • ${item.fileCount.toLocaleString()} ${isEn ? "files" : "tệp"}`
                               : ""}
                           </span>
                         )}
@@ -180,7 +185,8 @@ export function QueueList() {
                             className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-500/25 dark:text-amber-300 transition"
                           >
                             <Lock className="h-3.5 w-3.5" />
-                            {item.lockingProcesses[0].name} đang khóa
+                            {item.lockingProcesses[0].name}{" "}
+                            {isEn ? "locking" : "đang khóa"}
                             {item.lockingProcesses.length > 1
                               ? ` (+${item.lockingProcesses.length - 1})`
                               : ""}
@@ -188,12 +194,12 @@ export function QueueList() {
                         ) : isBlocked ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
                             <Ban className="h-3 w-3" />
-                            Đã chặn bảo vệ
+                            {isEn ? "Safety Blocked" : "Đã chặn bảo vệ"}
                           </span>
                         ) : !isWarning ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                            Sẵn sàng
+                            {isEn ? "Ready" : "Sẵn sàng"}
                           </span>
                         ) : null}
 
@@ -201,14 +207,14 @@ export function QueueList() {
                           type="button"
                           onClick={() => removeDraftItem(item.id)}
                           className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition"
-                          title="Gỡ khỏi hàng đợi"
+                          title={isEn ? "Remove from queue" : "Gỡ khỏi hàng đợi"}
                         >
                           <X className="h-4 w-4" />
                         </button>
                       </div>
                     </div>
 
-                    {/* Row 2: Visual Path Route + Quick Multi-Drive Target Switcher (for 3+ drives!) */}
+                    {/* Row 2: Visual Path Route + Quick Multi-Drive Target Switcher */}
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50/90 px-3 py-2 text-xs dark:bg-slate-900/60">
                       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                         <span
@@ -225,7 +231,11 @@ export function QueueList() {
                           type="button"
                           onClick={() => void handleBrowseItemTarget(item)}
                           className="group/dst inline-flex min-w-0 max-w-[48%] items-center gap-1.5 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium text-blue-700 hover:bg-blue-500/10 dark:text-blue-300 transition"
-                          title="Bấm để đổi đường dẫn đích riêng cho mục này"
+                          title={
+                            isEn
+                              ? "Click to customize target path for this item"
+                              : "Bấm để đổi đường dẫn đích riêng cho mục này"
+                          }
                         >
                           <span className="truncate">{item.targetPath}</span>
                           <Pencil className="h-3 w-3 shrink-0 opacity-45 group-hover/dst:opacity-100" />
@@ -258,7 +268,11 @@ export function QueueList() {
                                       ? "bg-blue-600 text-white"
                                       : "bg-slate-200/80 text-slate-600 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                                   )}
-                                  title={`Đặt đích nhanh sang ổ ${d.letter}: (${formatBytes(d.freeBytes)} trống)`}
+                                  title={
+                                    isEn
+                                      ? `Target drive ${d.letter}: (${formatBytes(d.freeBytes)} free)`
+                                      : `Đặt đích nhanh sang ổ ${d.letter}: (${formatBytes(d.freeBytes)} trống)`
+                                  }
                                 >
                                   {d.letter}:
                                 </button>
@@ -268,7 +282,7 @@ export function QueueList() {
                       )}
                     </div>
 
-                    {/* Row 3: Visual Segmented Mode Selector + Plain-Vietnamese Hint */}
+                    {/* Row 3: Visual Segmented Mode Selector + Localized Hint */}
                     {!isBlocked && (
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                         <div className="inline-flex items-center gap-1 rounded-xl bg-slate-100/90 p-1 dark:bg-slate-900/80">
@@ -286,13 +300,13 @@ export function QueueList() {
                                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                                 )}
                               >
-                                {modeLabel(m)}
+                                {modeLabel(m, lang)}
                               </button>
                             );
                           })}
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {modeShortHint(item.mode)}
+                          {modeShortHint(item.mode, lang)}
                         </p>
                       </div>
                     )}
@@ -334,7 +348,9 @@ export function QueueList() {
                               onChange={() => acknowledgeDraftWarning(item.id)}
                               className="h-3.5 w-3.5 rounded accent-amber-600"
                             />
-                            Tôi đã hiểu cảnh báo và xác nhận vẫn di chuyển mục này
+                            {isEn
+                              ? "I understand this warning and still want to relocate this item"
+                              : "Tôi đã hiểu cảnh báo và xác nhận vẫn di chuyển mục này"}
                           </label>
                         )}
                       </div>

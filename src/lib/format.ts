@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import type { JobStatus, MoveMode, ScanCategory } from "../types";
+import type { JobStatus, Language, MoveMode, ScanCategory } from "../types";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -24,21 +24,21 @@ export function formatSpeed(bytesPerSec: number): string {
   return `${mb >= 10 ? mb.toFixed(1) : mb.toFixed(2)} MB/s`;
 }
 
-export function formatEta(seconds: number | null): string {
+export function formatEta(seconds: number | null, lang: Language = "vi"): string {
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return "—";
   const s = Math.ceil(seconds);
   if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);
   const rem = s % 60;
-  if (m < 60) return `${m}p ${rem}s`;
+  if (m < 60) return lang === "en" ? `${m}m ${rem}s` : `${m}p ${rem}s`;
   const h = Math.floor(m / 60);
-  return `${h}g ${m % 60}p`;
+  return lang === "en" ? `${h}h ${m % 60}m` : `${h}g ${m % 60}p`;
 }
 
-export function formatDateTimeVi(iso: string): string {
+export function formatDateTimeVi(iso: string, lang: Language = "vi"): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("vi-VN", {
+  return d.toLocaleString(lang === "en" ? "en-US" : "vi-VN", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -64,7 +64,17 @@ export function parentPath(path: string): string {
   return idx > 0 ? cleaned.slice(0, idx) : cleaned;
 }
 
-export function modeLabel(mode: MoveMode): string {
+export function modeLabel(mode: MoveMode, lang: Language = "vi"): string {
+  if (lang === "en") {
+    switch (mode) {
+      case "JUNCTION":
+        return "Smart Junction";
+      case "KNOWN_FOLDER":
+        return "Known Folder";
+      case "STANDARD":
+        return "Standard Move";
+    }
+  }
   switch (mode) {
     case "JUNCTION":
       return "Liên kết thông minh";
@@ -75,7 +85,17 @@ export function modeLabel(mode: MoveMode): string {
   }
 }
 
-export function modeShortHint(mode: MoveMode): string {
+export function modeShortHint(mode: MoveMode, lang: Language = "vi"): string {
+  if (lang === "en") {
+    switch (mode) {
+      case "JUNCTION":
+        return "Keeps the original C: path via NTFS Junction — apps run seamlessly as if never moved.";
+      case "KNOWN_FOLDER":
+        return "Updates Windows Known Folder API natively — Quick Access points straight to the new drive.";
+      case "STANDARD":
+        return "Copies, verifies every byte from disk, then cleans the source — ideal for media & standalone files.";
+    }
+  }
   switch (mode) {
     case "JUNCTION":
       return "Giữ nguyên đường dẫn cũ trên C: bằng NTFS Junction — ứng dụng chạy như chưa từng di chuyển.";
@@ -86,11 +106,25 @@ export function modeShortHint(mode: MoveMode): string {
   }
 }
 
-export function modeTooltip(mode: MoveMode): string {
-  return modeShortHint(mode);
+export function modeTooltip(mode: MoveMode, lang: Language = "vi"): string {
+  return modeShortHint(mode, lang);
 }
 
-export function categoryLabel(cat: ScanCategory): string {
+export function categoryLabel(cat: ScanCategory, lang: Language = "vi"): string {
+  if (lang === "en") {
+    switch (cat) {
+      case "PERSONAL_KNOWN_FOLDER":
+        return "Personal & Downloads";
+      case "SAFE_APP_DATA":
+        return "App Data";
+      case "DEV_PROJECT_OR_TOOL":
+        return "Code & Dev";
+      case "LARGE_STANDALONE_FILE":
+        return "Large File";
+      case "OTHER_FOLDER":
+        return "Other Folder";
+    }
+  }
   switch (cat) {
     case "PERSONAL_KNOWN_FOLDER":
       return "Cá nhân & Tải về";
@@ -105,7 +139,41 @@ export function categoryLabel(cat: ScanCategory): string {
   }
 }
 
-export function jobStatusLabel(status: JobStatus): string {
+export function jobStatusLabel(status: JobStatus, lang: Language = "vi"): string {
+  if (lang === "en") {
+    switch (status) {
+      case "QUEUED":
+        return "Queued";
+      case "PREFLIGHT":
+        return "Safety Preflight";
+      case "BLOCKED":
+        return "Blocked";
+      case "COPYING":
+        return "Copying";
+      case "PAUSED":
+        return "Paused";
+      case "VERIFYING":
+        return "Verifying BLAKE3";
+      case "SWAPPING":
+        return "Swapping Link";
+      case "ROLLING_BACK":
+        return "Rolling Back";
+      case "REVERTED":
+        return "Reverted";
+      case "CLEANING":
+        return "Cleaning Temp";
+      case "SAFETY_HOLD":
+        return "24h Safety Hold";
+      case "COMPLETED":
+        return "Completed";
+      case "FAILED_COPY":
+        return "Copy Failed";
+      case "FAILED_VERIFY":
+        return "Verify Mismatch";
+      case "CANCELLED":
+        return "Safely Cancelled";
+    }
+  }
   switch (status) {
     case "QUEUED":
       return "Đang chờ";

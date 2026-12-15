@@ -239,7 +239,7 @@ fn test_real_os_exclusive_file_lock_triggers_blocked_with_exact_pid_and_resumes(
     );
 
     let mut child = Command::new("powershell")
-        .args(["-NoProfile", "-Command", &ps_script])
+        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", &ps_script])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -247,9 +247,9 @@ fn test_real_os_exclusive_file_lock_triggers_blocked_with_exact_pid_and_resumes(
 
     let child_pid = child.id();
 
-    // Wait up to 8s for child process to acquire exclusive file lock
+    // Wait up to 25s for child process to acquire exclusive file lock (resilient under heavy CI load)
     let mut ready = false;
-    for _ in 0..80 {
+    for _ in 0..250 {
         if signal_file.exists() {
             ready = true;
             break;

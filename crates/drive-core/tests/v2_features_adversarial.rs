@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
+use drive_core::cleaner::clean_directory_contents_safely;
 use drive_core::db::Database;
 use drive_core::dedup::{resolve_duplicates, scan_duplicates, DedupAction, DedupResolutionRequest};
 use drive_core::engine::executor::EngineConfig;
@@ -17,10 +18,15 @@ use drive_core::vault_portable::{
     inspect_portable_vault, reattach_portable_vault, PortableVaultEntry, PortableVaultManifest,
     ReattachStatus, VAULT_MANIFEST_FILENAME,
 };
-use drive_core::win_api::context_menu::{is_context_menu_enabled_at, set_context_menu_at};
+use drive_core::win_api::context_menu::{
+    is_context_menu_enabled_at, is_ephemeral_exe_path, set_context_menu_at,
+};
 use drive_core::win_api::file_identity::{create_hard_link, get_file_identity};
-use drive_core::win_api::junction::{is_junction, remove_junction};
+use drive_core::win_api::junction::{create_junction, is_junction, remove_junction};
 use drive_core::win_api::registry::read_hkcu_string;
+use drive_core::win_api::single_instance::{
+    acquire_single_instance_at, wake_pipe_for_shutdown, InstanceAcquisition,
+};
 use tempfile::tempdir;
 
 fn make_deterministic_bytes(size: usize, seed: u8) -> Vec<u8> {
@@ -475,4 +481,134 @@ fn file_identity_distinguishes_files_and_matches_hardlinks() {
     assert_eq!(id_a.volume_serial, id_link.volume_serial);
     assert_eq!(id_a.file_index, id_link.file_index);
     assert!(id_link.link_count >= 2);
+}
+
+#[test]
+fn single_instance_named_pipe_forwards_shift_paths_and_blocks_duplicate_primary() {
+    let tag = &uuid::Uuid::new_v4().simple().to_string()[..10];
+    let mutex_name = format!(r"Local\DriveShift_TestMutex_{tag}");
+    let pipe_name = format!(r"\\.\pipe\DriveShift_TestPipe_{tag}");
+
+    let primary = match acquire_single_instance_at(&mutex_name, &pipe_name, &[]).unwrap() {
+        InstanceAcquisition::Primary(guard) => guard,
+        InstanceAcquisition::ForwardedToExisting => panic!("First instance must be Primary"),
+    };
+
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<String>>();
+    let shutdown = Arc::new(AtomicBool::new(false));
+    primary.start_listener(shutdown.clone(), move |paths| {
+        let _ = tx.send(paths);
+    });
+
+    // Simulate a second process launched by Windows Explorer right-click with Unicode path!
+    let expected = vec![
+        r"C:\Games\Cyberpunk 2077".to_string(),
+        r"C:\Users\Đức\Dự án tiếng Việt".to_string(),
+    ];
+    let second = acquire_single_instance_at(&mutex_name, &pipe_name, &expected).unwrap();
+    assert!(
+        matches!(second, InstanceAcquisition::ForwardedToExisting),
+        "Second instance must detect mutex and forward to Primary"
+    );
+
+    let received = rx
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .expect("Primary listener must receive forwarded --shift paths");
+    assert_eq!(received, expected);
+
+    shutdown.store(true, std::sync::atomic::Ordering::Release);
+    wake_pipe_for_shutdown(&pipe_name);
+}
+
+#[test]
+fn cleaner_refuses_protected_system_and_personal_roots() {
+    for bad in [Path::new(r"C:\"), Path::new(r"C:\Windows")] {
+        let res = clean_directory_contents_safely(bad, None, None, true);
+        assert!(res.is_err(), "Cleaner MUST refuse protected path {}", bad.display());
+    }
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        let docs = Path::new(&profile).join("Documents");
+        if docs.is_dir() {
+            assert!(clean_directory_contents_safely(&docs, None, None, true).is_err());
+        }
+    }
+}
+
+#[test]
+fn cleaner_never_deletes_through_junction_or_nested_reparse() {
+    let tmp = tempdir().unwrap();
+    let cache_dir = tmp.path().join("mock_cache");
+    let valuable_direct = tmp.path().join("valuable_direct");
+    let valuable_nested = tmp.path().join("valuable_nested");
+    fs::create_dir_all(&cache_dir).unwrap();
+    fs::create_dir_all(&valuable_direct).unwrap();
+    fs::create_dir_all(&valuable_nested).unwrap();
+
+    fs::write(valuable_direct.join("important.doc"), b"DO NOT TOUCH DIRECT").unwrap();
+    fs::write(valuable_nested.join("secret.key"), b"DO NOT TOUCH NESTED").unwrap();
+    fs::write(cache_dir.join("stale.tmp"), vec![0xAA; 16 * 1024]).unwrap();
+
+    // Direct junction inside cache_dir
+    let j1 = cache_dir.join("link_to_direct");
+    create_junction(&j1, &valuable_direct).unwrap();
+
+    // Nested subdirectory containing a junction
+    let nested_parent = cache_dir.join("sub_folder");
+    fs::create_dir_all(&nested_parent).unwrap();
+    let j2 = nested_parent.join("link_to_nested");
+    create_junction(&j2, &valuable_nested).unwrap();
+
+    let res = clean_directory_contents_safely(&cache_dir, None, None, false).unwrap();
+    assert_eq!(res.deleted_entries, 1, "Only stale.tmp should be removed");
+    assert_eq!(res.skipped_reparse, 2, "Both direct & nested-junction folders must be skipped");
+    assert!(!cache_dir.join("stale.tmp").exists());
+    assert_eq!(
+        fs::read(valuable_direct.join("important.doc")).unwrap(),
+        b"DO NOT TOUCH DIRECT"
+    );
+    assert_eq!(
+        fs::read(valuable_nested.join("secret.key")).unwrap(),
+        b"DO NOT TOUCH NESTED"
+    );
+
+    // Clean up junctions before tempdir drop
+    let _ = remove_junction(&j1);
+    let _ = remove_junction(&j2);
+}
+
+#[test]
+fn cleaner_respects_prefix_filter_age_filter_and_recycle_bin() {
+    let tmp = tempdir().unwrap();
+    let dir = tmp.path().join("explorer_cache");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("thumbcache_256.db"), vec![1u8; 8192]).unwrap();
+    fs::write(dir.join("keep_settings.dat"), b"KEEP ME").unwrap();
+    fs::write(dir.join("driveshift_active.log"), b"OWN LOG").unwrap();
+
+    // 24h age filter must skip freshly created files completely!
+    let age_res = clean_directory_contents_safely(&dir, Some(24), None, true).unwrap();
+    assert_eq!(age_res.deleted_entries, 0);
+    assert!(dir.join("thumbcache_256.db").exists());
+
+    // Prefix filter + Recycle Bin must delete ONLY thumbcache_256.db
+    let pref_res =
+        clean_directory_contents_safely(&dir, None, Some("thumbcache_"), true).unwrap();
+    assert_eq!(pref_res.deleted_entries, 1);
+    assert!(pref_res.used_recycle_bin);
+    assert!(!dir.join("thumbcache_256.db").exists());
+    assert!(dir.join("keep_settings.dat").exists());
+    assert!(dir.join("driveshift_active.log").exists());
+}
+
+#[test]
+fn context_menu_ephemeral_exe_path_detection() {
+    assert!(is_ephemeral_exe_path(Path::new(
+        r"C:\Users\ductr\Downloads\DriveShift_2.0.0_x64-standalone.exe"
+    )));
+    assert!(is_ephemeral_exe_path(Path::new(
+        r"C:\Users\ductr\AppData\Local\Temp\DriveShift.exe"
+    )));
+    assert!(!is_ephemeral_exe_path(Path::new(
+        r"C:\Users\ductr\AppData\Local\Programs\DriveShift\DriveShift.exe"
+    )));
 }

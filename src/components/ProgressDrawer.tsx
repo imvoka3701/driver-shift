@@ -9,15 +9,9 @@ import {
   XCircle,
 } from "lucide-react";
 import { cn, formatBytes, formatEta, formatSpeed } from "../lib/format";
+import { useLanguage } from "../lib/i18n";
 import { useAppStore } from "../stores/useAppStore";
 import type { JobStatus } from "../types";
-
-const STEPS = [
-  { key: "copy", label: "Sao chép" },
-  { key: "verify", label: "Xác minh BLAKE3" },
-  { key: "swap", label: "Hoán đổi liên kết" },
-  { key: "done", label: "Hoàn tất" },
-];
 
 function stageToStepIndex(stage: JobStatus | null): number {
   switch (stage) {
@@ -42,6 +36,8 @@ function stageToStepIndex(stage: JobStatus | null): number {
 }
 
 export function ProgressDrawer() {
+  const lang = useLanguage();
+  const isEn = lang === "en";
   const visible = useAppStore((s) => s.drawerVisible);
   const setVisible = useAppStore((s) => s.setDrawerVisible);
   const isRunning = useAppStore((s) => s.isQueueRunning);
@@ -51,6 +47,20 @@ export function ProgressDrawer() {
   const pauseActiveJob = useAppStore((s) => s.pauseActiveJob);
   const resumeActiveJob = useAppStore((s) => s.resumeActiveJob);
   const cancelActiveJob = useAppStore((s) => s.cancelActiveJob);
+
+  const steps = isEn
+    ? [
+        { key: "copy", label: "Copying" },
+        { key: "verify", label: "BLAKE3 Verify" },
+        { key: "swap", label: "Link Swap" },
+        { key: "done", label: "Done" },
+      ]
+    : [
+        { key: "copy", label: "Sao chép" },
+        { key: "verify", label: "Xác minh BLAKE3" },
+        { key: "swap", label: "Hoán đổi liên kết" },
+        { key: "done", label: "Hoàn tất" },
+      ];
 
   const activeIdx = stageToStepIndex(stage);
   const isFinished =
@@ -110,7 +120,10 @@ export function ProgressDrawer() {
 
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
-                    {message || "Đang thực thi giao dịch nguyên tử..."}
+                    {message ||
+                      (isEn
+                        ? "Executing atomic relocation..."
+                        : "Đang thực thi giao dịch nguyên tử...")}
                   </p>
                   {progress?.currentFile && !isFinished && (
                     <p className="truncate max-w-lg font-mono text-[11px] text-slate-500 dark:text-slate-400">
@@ -128,7 +141,7 @@ export function ProgressDrawer() {
                     className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 transition"
                   >
                     <Pause className="h-3.5 w-3.5" />
-                    Tạm dừng
+                    {isEn ? "Pause" : "Tạm dừng"}
                   </button>
                 )}
                 {isPaused && (
@@ -138,7 +151,7 @@ export function ProgressDrawer() {
                     className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition"
                   >
                     <Play className="h-3.5 w-3.5" />
-                    Tiếp tục
+                    {isEn ? "Resume" : "Tiếp tục"}
                   </button>
                 )}
                 {!isFinished && (
@@ -147,14 +160,14 @@ export function ProgressDrawer() {
                     onClick={() => void cancelActiveJob(true)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-100 dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-400 transition"
                   >
-                    Hủy an toàn
+                    {isEn ? "Safe Cancel" : "Hủy an toàn"}
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setVisible(false)}
                   className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition"
-                  title="Thu gọn"
+                  title={isEn ? "Collapse" : "Thu gọn"}
                 >
                   <ChevronDown className="h-4 w-4" />
                 </button>
@@ -163,7 +176,7 @@ export function ProgressDrawer() {
 
             {/* 4-Step Pipeline */}
             <div className="grid grid-cols-4 gap-2">
-              {STEPS.map((step, i) => {
+              {steps.map((step, i) => {
                 const done = i < activeIdx || isSuccess;
                 const current = i === activeIdx && !done;
                 return (
@@ -226,14 +239,16 @@ export function ProgressDrawer() {
                     ? ` • ${(stage === "VERIFYING"
                         ? progress.verifiedFiles
                         : progress.copiedFiles
-                      ).toLocaleString()} / ${progress.totalFiles.toLocaleString()} tệp`
+                      ).toLocaleString()} / ${progress.totalFiles.toLocaleString()} ${isEn ? "files" : "tệp"}`
                     : ""}
                 </span>
                 {progress && !isFinished && (
                   <div className="flex items-center gap-3 font-semibold text-slate-700 dark:text-slate-300">
                     <span>{formatSpeed(progress.speedBytesPerSec)}</span>
                     <span className="text-slate-400">•</span>
-                    <span>Còn {formatEta(progress.etaSeconds)}</span>
+                    <span>
+                      {isEn ? "ETA" : "Còn"} {formatEta(progress.etaSeconds, lang)}
+                    </span>
                   </div>
                 )}
               </div>

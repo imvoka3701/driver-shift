@@ -5,7 +5,9 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type {
   AppBootstrapInfo,
   AppSettings,
+  CacheCleanResult,
   CloseResult,
+  ContextMenuDetails,
   DedupResolutionRequest,
   DedupResolutionResult,
   DetectedPreset,
@@ -21,6 +23,7 @@ import type {
   ReattachSummary,
   RecoveryAction,
   RelocatedItem,
+  SafeCacheCandidate,
   SafetyIssue,
   ScannedCandidate,
   StorageGrowthReport,
@@ -138,10 +141,19 @@ export const api = {
 
   getContextMenuStatus: () => invoke<boolean>("get_context_menu_status"),
 
+  getContextMenuDetails: () =>
+    invoke<ContextMenuDetails>("get_context_menu_details"),
+
   setContextMenuEnabled: (enabled: boolean, label?: string) =>
     invoke<boolean>("set_context_menu_enabled", { enabled, label }),
 
   takePendingShiftPaths: () => invoke<string[]>("take_pending_shift_paths"),
+
+  discoverSafeCaches: () =>
+    invoke<SafeCacheCandidate[]>("discover_safe_caches"),
+
+  cleanSafeCaches: (cacheIds: string[], useRecycleBin: boolean) =>
+    invoke<CacheCleanResult>("clean_safe_caches", { cacheIds, useRecycleBin }),
 };
 
 export async function pickFolders(): Promise<string[]> {
@@ -228,6 +240,7 @@ export interface EventHandlers {
   }) => void;
   onScannerCancelled: (scanId: string) => void;
   onScannerError: (e: { scanId: string; message: string }) => void;
+  onShiftPathsForwarded?: (paths: string[]) => void;
 }
 
 export async function subscribeCoreEvents(
@@ -276,6 +289,9 @@ export async function subscribeCoreEvents(
     ),
     listen<{ scanId: string; message: string }>("scanner:error", (ev) =>
       h.onScannerError(ev.payload)
+    ),
+    listen<string[]>("app:shift_paths", (ev) =>
+      h.onShiftPathsForwarded?.(ev.payload)
     ),
   ]);
 

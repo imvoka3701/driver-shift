@@ -19,6 +19,13 @@ pub fn is_context_menu_enabled_at(base_key: &str) -> bool {
     hkcu_key_exists(base_key) && read_hkcu_string(&cmd_key, None).is_some()
 }
 
+/// Returns `true` if `exe_path` resides in an ephemeral location (`Downloads` or `Temp`),
+/// where enabling the Explorer Context Menu from a portable binary might break if moved later.
+pub fn is_ephemeral_exe_path(exe_path: &Path) -> bool {
+    let lower = exe_path.to_string_lossy().to_ascii_lowercase();
+    lower.contains(r"\downloads\") || lower.contains(r"\temp\") || lower.contains(r"\tmp\")
+}
+
 /// Enables or disables the per-user Explorer right-click context menu entry for folders.
 /// Works strictly under standard user (`asInvoker`) without Administrator UAC.
 pub fn set_explorer_context_menu(enabled: bool, exe_path: &Path, label: &str) -> Result<()> {
