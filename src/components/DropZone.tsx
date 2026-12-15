@@ -20,12 +20,16 @@ export function DropZone({
   const isEn = useLanguage() === "en";
 
   const handlePickFolders = async () => {
-    const paths = await pickFolders();
+    const paths = await pickFolders(
+      isEn ? "Select folders to relocate" : "Chọn thư mục cần di chuyển"
+    );
     if (paths.length > 0) onPathsSelected(paths);
   };
 
   const handlePickFiles = async () => {
-    const paths = await pickFiles();
+    const paths = await pickFiles(
+      isEn ? "Select files to relocate" : "Chọn tệp cần di chuyển"
+    );
     if (paths.length > 0) onPathsSelected(paths);
   };
 

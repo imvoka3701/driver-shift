@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CopyCheck,
   FolderSearch,
@@ -19,17 +19,24 @@ export function DedupPage() {
   const t = useT().dedup;
 
   const bootstrap = useAppStore((s) => s.bootstrap);
+  const drives = useAppStore((s) => s.drives);
   const dedupReport = useAppStore((s) => s.dedupReport);
   const dedupScanning = useAppStore((s) => s.dedupScanning);
   const runDuplicateScan = useAppStore((s) => s.runDuplicateScan);
   const pushToast = useAppStore((s) => s.pushToast);
 
   const [rootPath, setRootPath] = useState<string>(
-    bootstrap?.userProfilePath ? `${bootstrap.userProfilePath}\\Downloads` : "C:\\Users"
+    bootstrap?.userProfilePath || "C:\\Users"
   );
   const [minSizeMb, setMinSizeMb] = useState<number>(5);
   const [keepers, setKeepers] = useState<Record<string, string>>({});
   const [resolvingHash, setResolvingHash] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (rootPath === "C:\\Users" && bootstrap?.userProfilePath) {
+      setRootPath(bootstrap.userProfilePath);
+    }
+  }, [bootstrap?.userProfilePath, rootPath]);
 
   const handleBrowse = async () => {
     const picked = await pickSingleFolder(t.pickFolder);
@@ -128,6 +135,33 @@ export function DedupPage() {
             )}
             {dedupScanning ? t.scanning : t.scanBtn}
           </button>
+        </div>
+
+        {/* Quick-pick root chips */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            {lang === "en" ? "Quick select:" : "Chọn nhanh:"}
+          </span>
+          {bootstrap?.userProfilePath && (
+            <button
+              type="button"
+              onClick={() => setRootPath(bootstrap.userProfilePath)}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-blue-400 hover:text-blue-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 transition"
+            >
+              {lang === "en" ? "User Profile" : "Hồ sơ cá nhân"}
+            </button>
+          )}
+          {drives.map((d) => (
+            <button
+              key={d.letter}
+              type="button"
+              onClick={() => setRootPath(d.rootPath)}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-blue-400 hover:text-blue-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 transition"
+            >
+              {lang === "en" ? `Drive ${d.letter}:` : `Ổ ${d.letter}:`}{" "}
+              {d.label ? `(${d.label})` : ""}
+            </button>
+          ))}
         </div>
 
         <p className="flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400">

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Database,
@@ -36,6 +36,13 @@ export function SettingsPage() {
   };
 
   const [form, setForm] = useState<AppSettings>(initial);
+
+  // Keep form synchronized when bootstrap finishes loading or sidebar quick toggles change theme/language
+  useEffect(() => {
+    if (bootstrap?.settings) {
+      setForm(bootstrap.settings);
+    }
+  }, [bootstrap?.settings]);
 
   const handleBrowse = async () => {
     const picked = await pickSingleFolder(

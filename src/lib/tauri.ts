@@ -156,21 +156,21 @@ export const api = {
     invoke<CacheCleanResult>("clean_safe_caches", { cacheIds, useRecycleBin }),
 };
 
-export async function pickFolders(): Promise<string[]> {
+export async function pickFolders(title?: string): Promise<string[]> {
   const res = await open({
     directory: true,
     multiple: true,
-    title: "Chọn thư mục cần di chuyển",
+    title: title ?? "Chọn thư mục cần di chuyển",
   });
   if (!res) return [];
   return Array.isArray(res) ? res : [res];
 }
 
-export async function pickFiles(): Promise<string[]> {
+export async function pickFiles(title?: string): Promise<string[]> {
   const res = await open({
     directory: false,
     multiple: true,
-    title: "Chọn tệp cần di chuyển",
+    title: title ?? "Chọn tệp cần di chuyển",
   });
   if (!res) return [];
   return Array.isArray(res) ? res : [res];

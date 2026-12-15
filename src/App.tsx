@@ -74,9 +74,19 @@ export default function App() {
   const dismissToast = useAppStore((s) => s.dismissToast);
   const saveSettings = useAppStore((s) => s.saveSettings);
   const drawerVisible = useAppStore((s) => s.drawerVisible);
-  const presetsActionableCount = useAppStore(
-    (s) => s.presets.filter((p) => !p.alreadyRelocated).length
-  );
+  const presetsActionableCount = useAppStore((s) => {
+    const sysDrive = s.drives.find((d) => d.isSystemDrive);
+    const sysLetter = sysDrive ? `${sysDrive.letter.toUpperCase()}:` : "C:";
+    const targetLetter = s.targetRoot.trim().charAt(0)
+      ? `${s.targetRoot.trim().charAt(0).toUpperCase()}:`
+      : "D:";
+    return s.presets.filter(
+      (p) =>
+        !p.alreadyRelocated &&
+        p.driveLetter.toUpperCase() === sysLetter &&
+        p.driveLetter.toUpperCase() !== targetLetter
+    ).length;
+  });
   const dedupGroupsCount = useAppStore((s) => s.dedupReport?.groups.length ?? 0);
   const lang = useLanguage();
   const t = useT();
@@ -174,18 +184,24 @@ export default function App() {
   const toggleQuickTheme = () => {
     const isDark = document.documentElement.classList.contains("dark");
     if (!bootstrap) return;
-    void saveSettings({
-      ...bootstrap.settings,
-      theme: isDark ? "light" : "dark",
-    });
+    void saveSettings(
+      {
+        ...bootstrap.settings,
+        theme: isDark ? "light" : "dark",
+      },
+      { silent: true }
+    );
   };
 
   const toggleQuickLanguage = () => {
     if (!bootstrap) return;
-    void saveSettings({
-      ...bootstrap.settings,
-      language: lang === "vi" ? "en" : "vi",
-    });
+    void saveSettings(
+      {
+        ...bootstrap.settings,
+        language: lang === "vi" ? "en" : "vi",
+      },
+      { silent: true }
+    );
   };
 
   const navItems: {
@@ -243,7 +259,9 @@ export default function App() {
             className="mb-3 flex items-center gap-2 rounded-xl border border-amber-300/80 bg-amber-500/12 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-500/20 dark:border-amber-700/70 dark:text-amber-300 transition"
           >
             <AlertOctagon className="h-4 w-4 shrink-0" />
-            <span>{interruptedCount} tác vụ dở dang</span>
+            <span>
+              {interruptedCount} {t.sidebar.interruptedJobs}
+            </span>
           </button>
         )}
 
@@ -338,7 +356,7 @@ export default function App() {
                 type="button"
                 onClick={toggleQuickTheme}
                 className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800 transition"
-                title="Chuyển nhanh Sáng / Tối"
+                title={lang === "en" ? "Toggle Light / Dark theme" : "Chuyển nhanh Sáng / Tối"}
               >
                 <Sun className="h-3.5 w-3.5 hidden dark:block text-amber-400" />
                 <Moon className="h-3.5 w-3.5 block dark:hidden text-indigo-600" />

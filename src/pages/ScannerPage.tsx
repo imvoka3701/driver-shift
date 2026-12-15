@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -197,6 +197,21 @@ export function ScannerPage() {
   const [showCleaner, setShowCleaner] = useState(false);
   const [selectedCacheIds, setSelectedCacheIds] = useState<Set<string>>(new Set());
   const [cacheUseRecycleBin, setCacheUseRecycleBin] = useState(true);
+
+  useEffect(() => {
+    if (customRoot === "C:\\Users" && bootstrap?.userProfilePath) {
+      setCustomRoot(bootstrap.userProfilePath);
+    }
+  }, [bootstrap?.userProfilePath, customRoot]);
+
+  // Prune stale selected cache IDs whenever safeCaches refreshes after cleanup
+  useEffect(() => {
+    const valid = new Set(safeCaches.map((c) => c.id));
+    setSelectedCacheIds((prev) => {
+      const filteredSet = new Set(Array.from(prev).filter((id) => valid.has(id)));
+      return filteredSet.size === prev.size ? prev : filteredSet;
+    });
+  }, [safeCaches]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } })

@@ -122,7 +122,10 @@ interface AppStoreState {
 
   startScan: (root: string, minSizeMb: number) => Promise<void>;
   cancelActiveScan: () => Promise<void>;
-  saveSettings: (settings: AppSettings) => Promise<void>;
+  saveSettings: (
+    settings: AppSettings,
+    options?: { silent?: boolean }
+  ) => Promise<void>;
 
   // v2.0 Actions
   loadPresets: (minSizeMb?: number) => Promise<void>;
@@ -269,7 +272,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       // Load initial growth timeline for user profile silently
       void get().loadGrowthDiff(info.userProfilePath);
     } catch (err) {
-      get().pushToast("error", `Không thể khởi tạo dữ liệu hệ thống: ${String(err)}`);
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "error",
+        isEn
+          ? `Failed to initialize system data: ${String(err)}`
+          : `Không thể khởi tạo dữ liệu hệ thống: ${String(err)}`
+      );
     }
   },
 
@@ -280,7 +289,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       set({ presets, presetsLoading: false, presetsLoadedOnce: true });
     } catch (err) {
       set({ presetsLoading: false });
-      get().pushToast("error", `Lỗi quét gợi ý ứng dụng: ${String(err)}`);
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "error",
+        isEn
+          ? `Preset discovery error: ${String(err)}`
+          : `Lỗi quét gợi ý ứng dụng: ${String(err)}`
+      );
     }
   },
 
@@ -291,7 +306,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       set({ dedupReport: report, dedupScanning: false });
     } catch (err) {
       set({ dedupScanning: false });
-      get().pushToast("error", `Lỗi quét tệp trùng lặp: ${String(err)}`);
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "error",
+        isEn
+          ? `Duplicate scan error: ${String(err)}`
+          : `Lỗi quét tệp trùng lặp: ${String(err)}`
+      );
     }
   },
 
@@ -301,10 +322,22 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       await api.captureStorageSnapshot(scanRoot, minFolderMb);
       const diff = await api.getGrowthDiff(scanRoot);
       set({ growthReport: diff, growthCapturing: false });
-      get().pushToast("success", "Đã chụp mốc dung lượng mới vào SQLite.");
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "success",
+        isEn
+          ? "Captured new storage snapshot into SQLite."
+          : "Đã chụp mốc dung lượng mới vào SQLite."
+      );
     } catch (err) {
       set({ growthCapturing: false });
-      get().pushToast("error", `Lỗi chụp mốc dung lượng: ${String(err)}`);
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "error",
+        isEn
+          ? `Snapshot capture error: ${String(err)}`
+          : `Lỗi chụp mốc dung lượng: ${String(err)}`
+      );
     }
   },
 
@@ -451,7 +484,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     );
     const freshPaths = paths.filter((p) => !existingSources.has(normalizeWin(p)));
     if (freshPaths.length === 0) {
-      state.pushToast("info", "Các mục này đã có sẵn trong hàng đợi.");
+      const isEn = state.bootstrap?.settings.language === "en";
+      state.pushToast(
+        "info",
+        isEn
+          ? "Selected item(s) are already in the queue."
+          : "Các mục này đã có sẵn trong hàng đợi."
+      );
       return;
     }
 
@@ -481,13 +520,22 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       set((s) => ({ draftQueue: [...s.draftQueue, ...newItems] }));
       const blockedCount = newItems.filter((i) => i.safetyStatus === "BLOCKED").length;
       if (blockedCount > 0) {
+        const isEn = get().bootstrap?.settings.language === "en";
         get().pushToast(
           "warning",
-          `${blockedCount} mục bị bộ bảo vệ chặn do nằm trong vùng cấm an toàn.`
+          isEn
+            ? `${blockedCount} item(s) blocked by safety rules (protected zone).`
+            : `${blockedCount} mục bị bộ bảo vệ chặn do nằm trong vùng cấm an toàn.`
         );
       }
     } catch (err) {
-      get().pushToast("error", `Không thể kiểm tra đường dẫn: ${String(err)}`);
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "error",
+        isEn
+          ? `Failed to inspect path: ${String(err)}`
+          : `Không thể kiểm tra đường dẫn: ${String(err)}`
+      );
     }
   },
 
@@ -516,7 +564,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         ),
       }));
     } catch (err) {
-      get().pushToast("error", `Lỗi kiểm tra chế độ: ${String(err)}`);
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "error",
+        isEn
+          ? `Failed to evaluate mode: ${String(err)}`
+          : `Lỗi kiểm tra chế độ: ${String(err)}`
+      );
     }
   },
 
@@ -540,7 +594,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         ),
       }));
     } catch (err) {
-      get().pushToast("error", `Lỗi kiểm tra đích mới: ${String(err)}`);
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "error",
+        isEn
+          ? `Failed to validate new target: ${String(err)}`
+          : `Lỗi kiểm tra đích mới: ${String(err)}`
+      );
     }
   },
 
@@ -583,9 +643,12 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     );
 
     set({ draftQueue: updated });
+    const isEn = get().bootstrap?.settings.language === "en";
     get().pushToast(
       "info",
-      `Đã chuyển đích hàng đợi sang ${cleanRoot}`
+      isEn
+        ? `Retargeted queue destination to ${cleanRoot}`
+        : `Đã chuyển đích hàng đợi sang ${cleanRoot}`
     );
   },
 
@@ -598,9 +661,15 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   startTransferQueue: async () => {
     const state = get();
+    const isEn = state.bootstrap?.settings.language === "en";
     const runnable = state.draftQueue.filter((i) => i.safetyStatus !== "BLOCKED");
     if (runnable.length === 0) {
-      state.pushToast("warning", "Không có mục hợp lệ nào trong hàng đợi để di chuyển.");
+      state.pushToast(
+        "warning",
+        isEn
+          ? "No valid items in the queue to relocate."
+          : "Không có mục hợp lệ nào trong hàng đợi để di chuyển."
+      );
       return;
     }
 
@@ -610,7 +679,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     if (unacked.length > 0) {
       state.pushToast(
         "warning",
-        `Vui lòng xác nhận cảnh báo an toàn cho ${unacked.length} mục màu vàng trước khi chạy.`
+        isEn
+          ? `Please acknowledge the amber warning on ${unacked.length} item(s) before starting.`
+          : `Vui lòng xác nhận cảnh báo an toàn cho ${unacked.length} mục màu vàng trước khi chạy.`
       );
       return;
     }
@@ -631,7 +702,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         drawerVisible: true,
         activeJobId: created[0]?.id ?? null,
         activeStage: "PREFLIGHT",
-        activeStageMessage: "Đang khởi chạy hàng đợi di chuyển...",
+        activeStageMessage: isEn
+          ? "Starting relocation queue..."
+          : "Đang khởi chạy hàng đợi di chuyển...",
         activeProgress: null,
       }));
       await api.startQueue();
@@ -649,7 +722,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     const id = get().activeJobId;
     if (!id) return;
     await api.pauseJob(id);
-    get().pushToast("info", "Đang tạm dừng và lưu checkpoint...");
+    const isEn = get().bootstrap?.settings.language === "en";
+    get().pushToast(
+      "info",
+      isEn
+        ? "Pausing and saving SQLite checkpoint..."
+        : "Đang tạm dừng và lưu checkpoint..."
+    );
   },
 
   resumeActiveJob: async () => {
@@ -663,16 +742,25 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     const id = get().activeJobId;
     if (!id) return;
     await api.cancelJob(id, cleanupPartial);
+    const isEn = get().bootstrap?.settings.language === "en";
     set({
       isQueueRunning: false,
       activeStage: "CANCELLED",
-      activeStageMessage: "Đã hủy an toàn — bản gốc còn nguyên vẹn.",
+      activeStageMessage: isEn
+        ? "Safely cancelled — original data untouched."
+        : "Đã hủy an toàn — bản gốc còn nguyên vẹn.",
     });
-    get().pushToast("info", "Đã hủy an toàn. Dữ liệu gốc không bị ảnh hưởng.");
+    get().pushToast(
+      "info",
+      isEn
+        ? "Safely cancelled. Original data was not modified."
+        : "Đã hủy an toàn. Dữ liệu gốc không bị ảnh hưởng."
+    );
     await Promise.all([get().refreshJobs(), get().refreshDrives()]);
   },
 
   recoverInterrupted: async (jobId, action) => {
+    const isEn = get().bootstrap?.settings.language === "en";
     try {
       set({
         drawerVisible: true,
@@ -680,15 +768,23 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         activeStage: action === "RESUME" ? "COPYING" : "ROLLING_BACK",
         activeStageMessage:
           action === "RESUME"
-            ? "Đang tiếp tục tác vụ bị gián đoạn..."
-            : "Đang hoàn tác an toàn về bản gốc...",
+            ? isEn
+              ? "Resuming interrupted job..."
+              : "Đang tiếp tục tác vụ bị gián đoạn..."
+            : isEn
+              ? "Rolling back safely to source..."
+              : "Đang hoàn tác an toàn về bản gốc...",
       });
       await api.recoverInterruptedJob(jobId, action);
       get().pushToast(
         "success",
         action === "RESUME"
-          ? "Đã phục hồi và hoàn tất tác vụ bị gián đoạn."
-          : "Đã hoàn tác sạch sẽ về trạng thái gốc."
+          ? isEn
+            ? "Recovered and completed interrupted job."
+            : "Đã phục hồi và hoàn tất tác vụ bị gián đoạn."
+          : isEn
+            ? "Cleanly rolled back to original state."
+            : "Đã hoàn tác sạch sẽ về trạng thái gốc."
       );
       await Promise.all([
         get().refreshInterrupted(),
@@ -704,16 +800,22 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         typeof err === "object" && err && "message" in err
           ? String((err as { message: unknown }).message)
           : String(err);
-      get().pushToast("error", `Phục hồi thất bại: ${msg}`);
+      get().pushToast(
+        "error",
+        isEn ? `Recovery failed: ${msg}` : `Phục hồi thất bại: ${msg}`
+      );
     }
   },
 
   purgeSafetyBackup: async (jobId) => {
+    const isEn = get().bootstrap?.settings.language === "en";
     try {
       const freed = await api.purgeSafetyBackup(jobId);
       get().pushToast(
         "success",
-        `Đã dọn bản dự phòng 24h và giải phóng ${(freed / 1048576).toFixed(1)} MB.`
+        isEn
+          ? `Purged 24h backup and freed ${(freed / 1048576).toFixed(1)} MB.`
+          : `Đã dọn bản dự phòng 24h và giải phóng ${(freed / 1048576).toFixed(1)} MB.`
       );
       await Promise.all([get().refreshJobs(), get().refreshDrives()]);
     } catch (err: unknown) {
@@ -721,40 +823,62 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         typeof err === "object" && err && "message" in err
           ? String((err as { message: unknown }).message)
           : String(err);
-      get().pushToast("error", `Không thể dọn bản dự phòng: ${msg}`);
+      get().pushToast(
+        "error",
+        isEn ? `Failed to purge backup: ${msg}` : `Không thể dọn bản dự phòng: ${msg}`
+      );
     }
   },
 
   relinkVaultItem: async (relocatedId, newTarget) => {
+    const isEn = get().bootstrap?.settings.language === "en";
     try {
       await api.relinkRelocatedItem(relocatedId, newTarget);
-      get().pushToast("success", "Đã cập nhật liên kết trỏ tới vị trí mới thành công.");
+      get().pushToast(
+        "success",
+        isEn
+          ? "Successfully relinked to the new target location."
+          : "Đã cập nhật liên kết trỏ tới vị trí mới thành công."
+      );
       await get().refreshVault();
     } catch (err: unknown) {
       const msg =
         typeof err === "object" && err && "message" in err
           ? String((err as { message: unknown }).message)
           : String(err);
-      get().pushToast("error", `Cập nhật liên kết thất bại: ${msg}`);
+      get().pushToast(
+        "error",
+        isEn ? `Relink failed: ${msg}` : `Cập nhật liên kết thất bại: ${msg}`
+      );
     }
   },
 
   restoreVaultItem: async (relocatedId) => {
+    const isEn = get().bootstrap?.settings.language === "en";
     try {
       set({
         drawerVisible: true,
         isQueueRunning: true,
         activeStage: "COPYING",
-        activeStageMessage: "Đang hoàn tác dữ liệu về ổ gốc kèm xác minh BLAKE3...",
+        activeStageMessage: isEn
+          ? "Restoring data back to source with BLAKE3 verification..."
+          : "Đang hoàn tác dữ liệu về ổ gốc kèm xác minh BLAKE3...",
         activeProgress: null,
       });
       await api.restoreItem(relocatedId);
       set({
         isQueueRunning: false,
         activeStage: "COMPLETED",
-        activeStageMessage: "Hoàn tác 100% về vị trí ban đầu thành công!",
+        activeStageMessage: isEn
+          ? "100% atomic restore to original drive completed!"
+          : "Hoàn tác 100% về vị trí ban đầu thành công!",
       });
-      get().pushToast("success", "Đã hoàn tác nguyên vẹn về ổ đĩa ban đầu.");
+      get().pushToast(
+        "success",
+        isEn
+          ? "Restored intact back to the original drive."
+          : "Đã hoàn tác nguyên vẹn về ổ đĩa ban đầu."
+      );
       await Promise.all([
         get().refreshVault(),
         get().refreshDrives(),
@@ -766,7 +890,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         typeof err === "object" && err && "message" in err
           ? String((err as { message: unknown }).message)
           : String(err);
-      get().pushToast("error", `Hoàn tác thất bại: ${msg}`);
+      get().pushToast(
+        "error",
+        isEn ? `Restore failed: ${msg}` : `Hoàn tác thất bại: ${msg}`
+      );
     }
   },
 
@@ -782,7 +909,11 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       set({ activeScanId: scanId });
     } catch (err) {
       set({ isScanning: false });
-      get().pushToast("error", `Không thể quét ổ đĩa: ${String(err)}`);
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "error",
+        isEn ? `Unable to scan drive: ${String(err)}` : `Không thể quét ổ đĩa: ${String(err)}`
+      );
     }
   },
 
@@ -794,18 +925,41 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     set({ isScanning: false, activeScanId: null });
   },
 
-  saveSettings: async (settings) => {
+  saveSettings: async (settings, options) => {
     try {
+      const prev = get().bootstrap?.settings;
       const updated = await api.updateSettings(settings);
       set((s) => ({
-        targetRoot: updated.defaultTargetRoot,
-        verifyLevel: updated.defaultVerifyLevel,
-        keepSafetyBackup: updated.defaultKeepSafetyBackup,
+        targetRoot:
+          prev && updated.defaultTargetRoot !== prev.defaultTargetRoot
+            ? updated.defaultTargetRoot
+            : s.targetRoot,
+        verifyLevel:
+          prev && updated.defaultVerifyLevel !== prev.defaultVerifyLevel
+            ? updated.defaultVerifyLevel
+            : s.verifyLevel,
+        keepSafetyBackup:
+          prev &&
+          updated.defaultKeepSafetyBackup !== prev.defaultKeepSafetyBackup
+            ? updated.defaultKeepSafetyBackup
+            : s.keepSafetyBackup,
         bootstrap: s.bootstrap ? { ...s.bootstrap, settings: updated } : null,
       }));
-      get().pushToast("success", "Đã lưu cài đặt vào SQLite.");
+      if (!options?.silent) {
+        const isEn = updated.language === "en";
+        get().pushToast(
+          "success",
+          isEn ? "Settings saved." : "Đã lưu cài đặt vào SQLite."
+        );
+      }
     } catch (err) {
-      get().pushToast("error", `Lỗi lưu cài đặt: ${String(err)}`);
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "error",
+        isEn
+          ? `Failed to save settings: ${String(err)}`
+          : `Lỗi lưu cài đặt: ${String(err)}`
+      );
     }
   },
 
