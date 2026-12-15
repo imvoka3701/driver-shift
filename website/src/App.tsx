@@ -62,7 +62,7 @@ export default function App() {
                 Ổ C: đầy đỏ?
                 <br />
                 <span className="text-zinc-400 dark:text-zinc-500">
-                  Giải phóng hàng chục GB chỉ trong 1 chạm.
+                  Giải phóng chục GB trong 1 chạm.
                 </span>
               </h1>
 
