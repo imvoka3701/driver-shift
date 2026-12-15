@@ -1,0 +1,680 @@
+use std::path::Path;
+use std::str::FromStr;
+use std::sync::{Arc, Mutex};
+
+use chrono::{DateTime, Utc};
+use rusqlite::{params, Connection, OptionalExtension};
+
+use crate::error::{DriveShiftError, Result};
+use crate::models::{
+    FileEntryKind, HealthStatus, JobEvent, JobFileRecord, JobFileStatus, JobRequest, JobStatus,
+    LinkType, MoveMode, RelocatedItem, TransferJob, VerifyLevel,
+};
+
+const SCHEMA_SQL: &str = r#"
+CREATE TABLE IF NOT EXISTS transfer_jobs (
+    id                 TEXT PRIMARY KEY NOT NULL,
+    source_path        TEXT NOT NULL,
+    target_path        TEXT NOT NULL,
+    mode               TEXT NOT NULL,
+    verify_level       TEXT NOT NULL,
+    keep_safety_backup INTEGER NOT NULL DEFAULT 0,
+    status             TEXT NOT NULL,
+    total_files        INTEGER NOT NULL DEFAULT 0,
+    total_bytes        INTEGER NOT NULL DEFAULT 0,
+    copied_files       INTEGER NOT NULL DEFAULT 0,
+    copied_bytes       INTEGER NOT NULL DEFAULT 0,
+    verified_files     INTEGER NOT NULL DEFAULT 0,
+    verified_bytes     INTEGER NOT NULL DEFAULT 0,
+    target_created     INTEGER NOT NULL DEFAULT 0,
+    backup_temp_path   TEXT,
+    known_folder_guid  TEXT,
+    error_code         TEXT,
+    error_message      TEXT,
+    created_at         TEXT NOT NULL,
+    updated_at         TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS job_files (
+    job_id          TEXT NOT NULL,
+    relative_path   TEXT NOT NULL,
+    entry_kind      TEXT NOT NULL,
+    size_bytes      INTEGER NOT NULL DEFAULT 0,
+    mtime_secs      INTEGER NOT NULL DEFAULT 0,
+    file_attributes INTEGER NOT NULL DEFAULT 0,
+    source_blake3   TEXT,
+    target_blake3   TEXT,
+    reparse_target  TEXT,
+    status          TEXT NOT NULL,
+    PRIMARY KEY (job_id, relative_path),
+    FOREIGN KEY (job_id) REFERENCES transfer_jobs(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_job_files_status ON job_files(job_id, status);
+
+CREATE TABLE IF NOT EXISTS relocated_items (
+    id                  TEXT PRIMARY KEY NOT NULL,
+    job_id              TEXT NOT NULL,
+    original_path       TEXT NOT NULL,
+    current_target_path TEXT NOT NULL,
+    link_type           TEXT NOT NULL,
+    known_folder_guid   TEXT,
+    size_bytes          INTEGER NOT NULL DEFAULT 0,
+    health_status       TEXT NOT NULL,
+    moved_at            TEXT NOT NULL,
+    FOREIGN KEY (job_id) REFERENCES transfer_jobs(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS job_events (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id    TEXT NOT NULL,
+    level     TEXT NOT NULL,
+    stage     TEXT NOT NULL,
+    message   TEXT NOT NULL,
+    timestamp TEXT NOT NULL,
+    FOREIGN KEY (job_id) REFERENCES transfer_jobs(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_job_events_job ON job_events(job_id, id);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+    key        TEXT PRIMARY KEY NOT NULL,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+"#;
+
+#[derive(Clone)]
+pub struct Database {
+    conn: Arc<Mutex<Connection>>,
+}
+
+impl Database {
+    /// Opens (or creates) the SQLite database with WAL + `synchronous = FULL` for power-loss safety.
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref();
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|e| DriveShiftError::io(parent, e))?;
+            }
+        }
+        let conn = Connection::open(path)?;
+        Self::configure_and_migrate(conn)
+    }
+
+    /// Opens an in-memory SQLite database (ideal for fast unit tests).
+    pub fn open_in_memory() -> Result<Self> {
+        let conn = Connection::open_in_memory()?;
+        Self::configure_and_migrate(conn)
+    }
+
+    fn configure_and_migrate(conn: Connection) -> Result<Self> {
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = FULL;
+             PRAGMA foreign_keys = ON;
+             PRAGMA busy_timeout = 5000;",
+        )?;
+        conn.execute_batch(SCHEMA_SQL)?;
+        // Idempotent migration for existing state.db files created prior to target_created tracking
+        let _ = conn.execute(
+            "ALTER TABLE transfer_jobs ADD COLUMN target_created INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
+        Ok(Self {
+            conn: Arc::new(Mutex::new(conn)),
+        })
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
+        self.conn.lock().expect("SQLite mutex poisoned")
+    }
+
+    pub fn create_job(&self, req: &JobRequest) -> Result<TransferJob> {
+        let now = Utc::now();
+        let job = TransferJob {
+            id: uuid::Uuid::new_v4().to_string(),
+            source_path: req.source_path.clone(),
+            target_path: req.target_path.clone(),
+            mode: req.mode,
+            verify_level: req.verify_level,
+            keep_safety_backup: req.keep_safety_backup,
+            status: JobStatus::Queued,
+            total_files: 0,
+            total_bytes: 0,
+            copied_files: 0,
+            copied_bytes: 0,
+            verified_files: 0,
+            verified_bytes: 0,
+            target_created_by_job: false,
+            backup_temp_path: None,
+            known_folder_guid: req.known_folder_guid.clone(),
+            error_code: None,
+            error_message: None,
+            created_at: now,
+            updated_at: now,
+        };
+
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO transfer_jobs (
+                id, source_path, target_path, mode, verify_level, keep_safety_backup,
+                status, total_files, total_bytes, copied_files, copied_bytes,
+                verified_files, verified_bytes, target_created, backup_temp_path, known_folder_guid,
+                error_code, error_message, created_at, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, 0, 0, 0, 0, 0, 0, NULL, ?8, NULL, NULL, ?9, ?10)",
+            params![
+                job.id,
+                job.source_path,
+                job.target_path,
+                job.mode.as_str(),
+                job.verify_level.as_str(),
+                job.keep_safety_backup as i64,
+                job.status.as_str(),
+                job.known_folder_guid,
+                job.created_at.to_rfc3339(),
+                job.updated_at.to_rfc3339(),
+            ],
+        )?;
+        Ok(job)
+    }
+
+    pub fn get_job(&self, job_id: &str) -> Result<TransferJob> {
+        let conn = self.lock();
+        conn.query_row(
+            "SELECT id, source_path, target_path, mode, verify_level, keep_safety_backup,
+                    status, total_files, total_bytes, copied_files, copied_bytes,
+                    verified_files, verified_bytes, target_created, backup_temp_path, known_folder_guid,
+                    error_code, error_message, created_at, updated_at
+             FROM transfer_jobs WHERE id = ?1",
+            params![job_id],
+            row_to_job,
+        )
+        .optional()?
+        .ok_or_else(|| DriveShiftError::NotFound(format!("Job {job_id}")))
+    }
+
+    pub fn list_jobs(&self) -> Result<Vec<TransferJob>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, source_path, target_path, mode, verify_level, keep_safety_backup,
+                    status, total_files, total_bytes, copied_files, copied_bytes,
+                    verified_files, verified_bytes, target_created, backup_temp_path, known_folder_guid,
+                    error_code, error_message, created_at, updated_at
+             FROM transfer_jobs ORDER BY created_at ASC",
+        )?;
+        let rows = stmt.query_map([], row_to_job)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn list_queued_jobs(&self) -> Result<Vec<TransferJob>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, source_path, target_path, mode, verify_level, keep_safety_backup,
+                    status, total_files, total_bytes, copied_files, copied_bytes,
+                    verified_files, verified_bytes, target_created, backup_temp_path, known_folder_guid,
+                    error_code, error_message, created_at, updated_at
+             FROM transfer_jobs WHERE status = 'QUEUED' ORDER BY created_at ASC",
+        )?;
+        let rows = stmt.query_map([], row_to_job)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn list_interrupted_jobs(&self) -> Result<Vec<TransferJob>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, source_path, target_path, mode, verify_level, keep_safety_backup,
+                    status, total_files, total_bytes, copied_files, copied_bytes,
+                    verified_files, verified_bytes, target_created, backup_temp_path, known_folder_guid,
+                    error_code, error_message, created_at, updated_at
+             FROM transfer_jobs
+             WHERE status IN ('PREFLIGHT', 'COPYING', 'PAUSED', 'VERIFYING', 'SWAPPING', 'ROLLING_BACK', 'CLEANING')
+             ORDER BY updated_at DESC",
+        )?;
+        let rows = stmt.query_map([], row_to_job)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn delete_queued_job(&self, job_id: &str) -> Result<bool> {
+        let conn = self.lock();
+        let affected = conn.execute(
+            "DELETE FROM transfer_jobs WHERE id = ?1 AND status IN ('QUEUED', 'BLOCKED')",
+            params![job_id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn update_job_status(
+        &self,
+        job_id: &str,
+        status: JobStatus,
+        error_code: Option<&str>,
+        error_message: Option<&str>,
+    ) -> Result<()> {
+        let now = Utc::now().to_rfc3339();
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE transfer_jobs
+             SET status = ?1, error_code = ?2, error_message = ?3, updated_at = ?4
+             WHERE id = ?5",
+            params![status.as_str(), error_code, error_message, now, job_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_job_totals(&self, job_id: &str, total_files: u64, total_bytes: u64) -> Result<()> {
+        let now = Utc::now().to_rfc3339();
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE transfer_jobs SET total_files = ?1, total_bytes = ?2, updated_at = ?3 WHERE id = ?4",
+            params![total_files as i64, total_bytes as i64, now, job_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_job_progress(
+        &self,
+        job_id: &str,
+        copied_files: u64,
+        copied_bytes: u64,
+        verified_files: u64,
+        verified_bytes: u64,
+    ) -> Result<()> {
+        let now = Utc::now().to_rfc3339();
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE transfer_jobs
+             SET copied_files = ?1, copied_bytes = ?2, verified_files = ?3, verified_bytes = ?4, updated_at = ?5
+             WHERE id = ?6",
+            params![
+                copied_files as i64,
+                copied_bytes as i64,
+                verified_files as i64,
+                verified_bytes as i64,
+                now,
+                job_id
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_target_created_by_job(&self, job_id: &str, created: bool) -> Result<()> {
+        let now = Utc::now().to_rfc3339();
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE transfer_jobs SET target_created = ?1, updated_at = ?2 WHERE id = ?3",
+            params![created as i64, now, job_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_backup_temp_path(&self, job_id: &str, backup_path: Option<&str>) -> Result<()> {
+        let now = Utc::now().to_rfc3339();
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE transfer_jobs SET backup_temp_path = ?1, updated_at = ?2 WHERE id = ?3",
+            params![backup_path, now, job_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn upsert_job_files_batch(&self, files: &[JobFileRecord]) -> Result<()> {
+        if files.is_empty() {
+            return Ok(());
+        }
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        {
+            let mut stmt = tx.prepare(
+                "INSERT INTO job_files (
+                    job_id, relative_path, entry_kind, size_bytes, mtime_secs,
+                    file_attributes, source_blake3, target_blake3, reparse_target, status
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                 ON CONFLICT(job_id, relative_path) DO UPDATE SET
+                    entry_kind = excluded.entry_kind,
+                    size_bytes = excluded.size_bytes,
+                    mtime_secs = excluded.mtime_secs,
+                    file_attributes = excluded.file_attributes,
+                    source_blake3 = COALESCE(excluded.source_blake3, job_files.source_blake3),
+                    target_blake3 = COALESCE(excluded.target_blake3, job_files.target_blake3),
+                    reparse_target = excluded.reparse_target,
+                    status = excluded.status",
+            )?;
+            for f in files {
+                stmt.execute(params![
+                    f.job_id,
+                    f.relative_path,
+                    f.entry_kind.as_str(),
+                    f.size_bytes as i64,
+                    f.mtime_nanos,
+                    f.file_attributes as i64,
+                    f.source_blake3,
+                    f.target_blake3,
+                    f.reparse_target,
+                    f.status.as_str(),
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn update_job_file_status(
+        &self,
+        job_id: &str,
+        relative_path: &str,
+        status: JobFileStatus,
+        source_blake3: Option<&str>,
+        target_blake3: Option<&str>,
+    ) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE job_files
+             SET status = ?1,
+                 source_blake3 = COALESCE(?2, source_blake3),
+                 target_blake3 = COALESCE(?3, target_blake3)
+             WHERE job_id = ?4 AND relative_path = ?5",
+            params![
+                status.as_str(),
+                source_blake3,
+                target_blake3,
+                job_id,
+                relative_path
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Commits a batch of file status updates in a SINGLE SQLite WAL transaction (`synchronous = FULL`),
+    /// reducing 100,000+ per-file fsyncs down to ~400 batched commits on massive 50k+ file trees.
+    pub fn update_job_files_status_batch(
+        &self,
+        job_id: &str,
+        updates: &[(String, JobFileStatus, Option<String>, Option<String>)],
+    ) -> Result<()> {
+        if updates.is_empty() {
+            return Ok(());
+        }
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "UPDATE job_files
+                 SET status = ?1,
+                     source_blake3 = COALESCE(?2, source_blake3),
+                     target_blake3 = COALESCE(?3, target_blake3)
+                 WHERE job_id = ?4 AND relative_path = ?5",
+            )?;
+            for (rel, status, src_h, dst_h) in updates {
+                stmt.execute(params![
+                    status.as_str(),
+                    src_h.as_deref(),
+                    dst_h.as_deref(),
+                    job_id,
+                    rel
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn get_job_files(&self, job_id: &str) -> Result<Vec<JobFileRecord>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT job_id, relative_path, entry_kind, size_bytes, mtime_secs,
+                    file_attributes, source_blake3, target_blake3, reparse_target, status
+             FROM job_files WHERE job_id = ?1 ORDER BY relative_path ASC",
+        )?;
+        let rows = stmt.query_map(params![job_id], row_to_job_file)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn delete_job_file(&self, job_id: &str, relative_path: &str) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "DELETE FROM job_files WHERE job_id = ?1 AND relative_path = ?2",
+            params![job_id, relative_path],
+        )?;
+        Ok(())
+    }
+
+    pub fn record_event(
+        &self,
+        job_id: &str,
+        level: &str,
+        stage: &str,
+        message: &str,
+    ) -> Result<()> {
+        let now = Utc::now().to_rfc3339();
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO job_events (job_id, level, stage, message, timestamp)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![job_id, level, stage, message, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_job_events(&self, job_id: &str) -> Result<Vec<JobEvent>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, job_id, level, stage, message, timestamp
+             FROM job_events WHERE job_id = ?1 ORDER BY id ASC",
+        )?;
+        let rows = stmt.query_map(params![job_id], |row| {
+            let ts_str: String = row.get(5)?;
+            let timestamp = parse_rfc3339(&ts_str);
+            Ok(JobEvent {
+                id: row.get(0)?,
+                job_id: row.get(1)?,
+                level: row.get(2)?,
+                stage: row.get(3)?,
+                message: row.get(4)?,
+                timestamp,
+            })
+        })?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn insert_relocated_item(&self, item: &RelocatedItem) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO relocated_items (
+                id, job_id, original_path, current_target_path, link_type,
+                known_folder_guid, size_bytes, health_status, moved_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                item.id,
+                item.job_id,
+                item.original_path,
+                item.current_target_path,
+                item.link_type.as_str(),
+                item.known_folder_guid,
+                item.size_bytes as i64,
+                item.health_status.as_str(),
+                item.moved_at.to_rfc3339(),
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_relocated_items(&self) -> Result<Vec<RelocatedItem>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, job_id, original_path, current_target_path, link_type,
+                    known_folder_guid, size_bytes, health_status, moved_at
+             FROM relocated_items ORDER BY moved_at DESC",
+        )?;
+        let rows = stmt.query_map([], row_to_relocated)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn get_relocated_item(&self, id: &str) -> Result<RelocatedItem> {
+        let conn = self.lock();
+        conn.query_row(
+            "SELECT id, job_id, original_path, current_target_path, link_type,
+                    known_folder_guid, size_bytes, health_status, moved_at
+             FROM relocated_items WHERE id = ?1",
+            params![id],
+            row_to_relocated,
+        )
+        .optional()?
+        .ok_or_else(|| DriveShiftError::NotFound(format!("RelocatedItem {id}")))
+    }
+
+    pub fn update_relocated_health(&self, id: &str, health: HealthStatus) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE relocated_items SET health_status = ?1 WHERE id = ?2",
+            params![health.as_str(), id],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_relocated_target(&self, id: &str, new_target_path: &str) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE relocated_items SET current_target_path = ?1 WHERE id = ?2",
+            params![new_target_path, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_relocated_item(&self, id: &str) -> Result<()> {
+        let conn = self.lock();
+        conn.execute("DELETE FROM relocated_items WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        let now = Utc::now().to_rfc3339();
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO app_settings (key, value, updated_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            params![key, value, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
+        let conn = self.lock();
+        let val = conn
+            .query_row(
+                "SELECT value FROM app_settings WHERE key = ?1",
+                params![key],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+        Ok(val)
+    }
+
+    pub fn get_pragma_string(&self, pragma: &str) -> Result<String> {
+        let conn = self.lock();
+        let sql = format!("PRAGMA {pragma};");
+        let val: rusqlite::types::Value = conn.query_row(&sql, [], |row| row.get(0))?;
+        Ok(match val {
+            rusqlite::types::Value::Integer(i) => i.to_string(),
+            rusqlite::types::Value::Text(s) => s,
+            other => format!("{other:?}"),
+        })
+    }
+}
+
+fn parse_rfc3339(s: &str) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(s)
+        .map(|dt| dt.with_timezone(&Utc))
+        .unwrap_or_else(|_| Utc::now())
+}
+
+fn row_to_job(row: &rusqlite::Row<'_>) -> rusqlite::Result<TransferJob> {
+    let mode_s: String = row.get(3)?;
+    let verify_s: String = row.get(4)?;
+    let keep_i: i64 = row.get(5)?;
+    let status_s: String = row.get(6)?;
+    let target_created_i: i64 = row.get(13)?;
+    let created_s: String = row.get(18)?;
+    let updated_s: String = row.get(19)?;
+
+    Ok(TransferJob {
+        id: row.get(0)?,
+        source_path: row.get(1)?,
+        target_path: row.get(2)?,
+        mode: MoveMode::from_str(&mode_s).unwrap_or(MoveMode::Standard),
+        verify_level: VerifyLevel::from_str(&verify_s).unwrap_or(VerifyLevel::Blake3),
+        keep_safety_backup: keep_i != 0,
+        status: JobStatus::from_str(&status_s).unwrap_or(JobStatus::Queued),
+        total_files: row.get::<_, i64>(7)?.max(0) as u64,
+        total_bytes: row.get::<_, i64>(8)?.max(0) as u64,
+        copied_files: row.get::<_, i64>(9)?.max(0) as u64,
+        copied_bytes: row.get::<_, i64>(10)?.max(0) as u64,
+        verified_files: row.get::<_, i64>(11)?.max(0) as u64,
+        verified_bytes: row.get::<_, i64>(12)?.max(0) as u64,
+        target_created_by_job: target_created_i != 0,
+        backup_temp_path: row.get(14)?,
+        known_folder_guid: row.get(15)?,
+        error_code: row.get(16)?,
+        error_message: row.get(17)?,
+        created_at: parse_rfc3339(&created_s),
+        updated_at: parse_rfc3339(&updated_s),
+    })
+}
+
+fn row_to_job_file(row: &rusqlite::Row<'_>) -> rusqlite::Result<JobFileRecord> {
+    let kind_s: String = row.get(2)?;
+    let status_s: String = row.get(9)?;
+    Ok(JobFileRecord {
+        job_id: row.get(0)?,
+        relative_path: row.get(1)?,
+        entry_kind: FileEntryKind::from_str(&kind_s).unwrap_or(FileEntryKind::File),
+        size_bytes: row.get::<_, i64>(3)?.max(0) as u64,
+        mtime_nanos: row.get(4)?,
+        file_attributes: row.get::<_, i64>(5)?.max(0) as u32,
+        source_blake3: row.get(6)?,
+        target_blake3: row.get(7)?,
+        reparse_target: row.get(8)?,
+        status: JobFileStatus::from_str(&status_s).unwrap_or(JobFileStatus::Pending),
+    })
+}
+
+fn row_to_relocated(row: &rusqlite::Row<'_>) -> rusqlite::Result<RelocatedItem> {
+    let link_s: String = row.get(4)?;
+    let health_s: String = row.get(7)?;
+    let moved_s: String = row.get(8)?;
+    Ok(RelocatedItem {
+        id: row.get(0)?,
+        job_id: row.get(1)?,
+        original_path: row.get(2)?,
+        current_target_path: row.get(3)?,
+        link_type: LinkType::from_str(&link_s).unwrap_or(LinkType::Junction),
+        known_folder_guid: row.get(5)?,
+        size_bytes: row.get::<_, i64>(6)?.max(0) as u64,
+        health_status: HealthStatus::from_str(&health_s).unwrap_or(HealthStatus::Broken),
+        moved_at: parse_rfc3339(&moved_s),
+    })
+}

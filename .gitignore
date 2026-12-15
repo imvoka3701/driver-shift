@@ -1,0 +1,31 @@
+# Rust / Cargo
+/target
+**/target
+Cargo.lock
+
+# Node / Frontend / Website
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+dist-ssr/
+*.local
+
+# Release staging duplicates (binaries for website live under website/public/downloads)
+/release/
+
+# Secrets & Environment
+.env
+.env.*
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+# SQLite local/test DBs
+*.db
+*.db-shm
+*.db-wal

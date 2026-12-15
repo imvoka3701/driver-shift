@@ -1,0 +1,340 @@
+import { useEffect, useState } from "react";
+import { motion } from "motion/react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  ExternalLink,
+  HardDriveDownload,
+  Link2,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  ShieldHalf,
+  Trash2,
+  XCircle,
+} from "lucide-react";
+import { baseName, cn, formatBytes, formatDateTimeVi } from "../lib/format";
+import { api, pickSingleFolder } from "../lib/tauri";
+import { useAppStore } from "../stores/useAppStore";
+import type { HealthStatus, RelocatedItem } from "../types";
+
+function HealthPill({ status }: { status: HealthStatus }) {
+  if (status === "HEALTHY") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+        <span className="relative flex h-2 w-2">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+        </span>
+        Hoạt động tốt
+      </span>
+    );
+  }
+  if (status === "DRIVE_OFFLINE") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+        <AlertTriangle className="h-3.5 w-3.5" />
+        Ổ đĩa ngắt kết nối
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+      <XCircle className="h-3.5 w-3.5" />
+      Liên kết bị hỏng
+    </span>
+  );
+}
+
+export function VaultPage() {
+  const relocated = useAppStore((s) => s.relocatedItems);
+  const jobs = useAppStore((s) => s.jobs);
+  const refreshVault = useAppStore((s) => s.refreshVault);
+  const refreshJobs = useAppStore((s) => s.refreshJobs);
+  const purgeSafetyBackup = useAppStore((s) => s.purgeSafetyBackup);
+  const relinkVaultItem = useAppStore((s) => s.relinkVaultItem);
+  const restoreVaultItem = useAppStore((s) => s.restoreVaultItem);
+  const pushToast = useAppStore((s) => s.pushToast);
+
+  useEffect(() => {
+    void Promise.all([refreshVault(), refreshJobs()]);
+  }, [refreshVault, refreshJobs]);
+
+  const [confirmRestore, setConfirmRestore] = useState<RelocatedItem | null>(
+    null
+  );
+  const [refreshing, setRefreshing] = useState(false);
+
+  const heldBackups = jobs.filter((j) => j.status === "SAFETY_HOLD");
+  const totalSaved = relocated.reduce((acc, i) => acc + i.sizeBytes, 0);
+  const healthyCount = relocated.filter((i) => i.healthStatus === "HEALTHY").length;
+
+  const handleRecheck = async () => {
+    setRefreshing(true);
+    await refreshVault();
+    setRefreshing(false);
+    pushToast("info", "Đã xác minh sức khỏe toàn bộ liên kết trong Vault.");
+  };
+
+  const handleRelink = async (item: RelocatedItem) => {
+    const picked = await pickSingleFolder(
+      `Chọn thư mục đích mới cho ${baseName(item.originalPath)}`
+    );
+    if (!picked) return;
+    await relinkVaultItem(item.id, picked);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Page Title */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Kho liên kết (Vault)
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            Theo dõi sức khỏe các thư mục đã chuyển bằng NTFS Junction / Known Folder và hoàn tác 1 chạm bất kỳ lúc nào.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void handleRecheck()}
+          className="surface-card inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 transition"
+        >
+          <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
+          Kiểm tra Link Health
+        </button>
+      </div>
+
+      {/* 3 Executive Summary Metrics */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="surface-card flex items-center gap-3.5 rounded-2xl p-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+            <HardDriveDownload className="h-5 w-5" />
+          </div>
+          <div className="tabular-nums">
+            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Đã giải phóng trên ổ gốc
+            </p>
+            <p className="text-xl font-bold text-slate-900 dark:text-white">
+              {formatBytes(totalSaved)}
+            </p>
+          </div>
+        </div>
+
+        <div className="surface-card flex items-center gap-3.5 rounded-2xl p-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/12 text-blue-600 dark:text-blue-400">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <div className="tabular-nums">
+            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Liên kết đang hoạt động tốt
+            </p>
+            <p className="text-xl font-bold text-slate-900 dark:text-white">
+              {healthyCount}{" "}
+              <span className="text-sm font-medium text-slate-400">
+                / {relocated.length}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <div className="surface-card flex items-center gap-3.5 rounded-2xl p-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400">
+            <ShieldHalf className="h-5 w-5" />
+          </div>
+          <div className="tabular-nums">
+            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Dự phòng 24h chờ dọn
+            </p>
+            <p className="text-xl font-bold text-slate-900 dark:text-white">
+              {heldBackups.length}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Safety Net 24h Backups waiting for cleanup */}
+      {heldBackups.length > 0 && (
+        <section className="space-y-2.5">
+          <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+            <ShieldHalf className="h-4 w-4" />
+            Bản dự phòng 24h đang chờ xác nhận dọn ({heldBackups.length})
+          </h3>
+          <div className="space-y-2.5">
+            {heldBackups.map((job) => (
+              <div
+                key={job.id}
+                className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl !border-amber-300/80 !bg-amber-50/45 p-4 dark:!border-amber-700/60 dark:!bg-amber-950/20"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    {baseName(job.sourcePath)} — đang giữ{" "}
+                    <span className="tabular-nums">{formatBytes(job.totalBytes)}</span> trên ổ gốc
+                  </p>
+                  <p className="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                    {job.backupTempPath || job.sourcePath}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void purgeSafetyBackup(job.id)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Dọn bản dự phòng & giải phóng
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Relocated Items List */}
+      <section className="space-y-3">
+        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          Danh sách mục đang liên kết ({relocated.length})
+        </h3>
+
+        {relocated.length === 0 ? (
+          <div className="surface-card rounded-2xl px-6 py-14 text-center space-y-1.5">
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+              Kho liên kết đang trống
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Khi bạn di chuyển ứng dụng hoặc thư mục bằng <strong>Liên kết thông minh</strong>, chúng sẽ xuất hiện tại đây để theo dõi và hoàn tác 1 chạm.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {relocated.map((item) => (
+              <div
+                key={item.id}
+                className="surface-card rounded-2xl p-4 space-y-3 transition-all hover:border-slate-300 dark:hover:border-slate-600"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/12 text-blue-600 dark:bg-blue-400/15 dark:text-blue-300">
+                      <Link2 className="h-4.5 w-4.5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                          {baseName(item.originalPath)}
+                        </span>
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          {item.linkType === "JUNCTION"
+                            ? "NTFS Junction"
+                            : "Known Folder"}
+                        </span>
+                        <span className="rounded-md bg-emerald-500/12 px-2 py-0.5 text-[11px] font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                          {formatBytes(item.sizeBytes)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        Chuyển lúc {formatDateTimeVi(item.movedAt)}
+                      </p>
+                    </div>
+                  </div>
+                  <HealthPill status={item.healthStatus} />
+                </div>
+
+                {/* Source -> Target link bar */}
+                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50/90 px-3 py-2 font-mono text-[11px] text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">
+                  <span className="truncate max-w-[46%]" title={item.originalPath}>
+                    {item.originalPath}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+                  <span
+                    className="truncate max-w-[46%] font-semibold text-blue-700 dark:text-blue-300"
+                    title={item.currentTargetPath}
+                  >
+                    {item.currentTargetPath}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void api.openPathInExplorer(item.currentTargetPath)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Mở thư mục đích
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleRelink(item)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition"
+                    title="Dùng khi đổi ký tự ổ đĩa rời hoặc di chuyển thủ công thư mục đích"
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                    Cập nhật liên kết
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={item.healthStatus !== "HEALTHY"}
+                    onClick={() => setConfirmRestore(item)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-45 transition"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Hoàn tác về ổ cũ
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Restore Confirmation Dialog */}
+      {confirmRestore && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            className="surface-card w-full max-w-md rounded-2xl p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
+                <RotateCcw className="h-5 w-5" />
+              </div>
+              <h4 className="text-base font-bold text-slate-900 dark:text-white">
+                Hoàn tác về vị trí ban đầu?
+              </h4>
+            </div>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              DriveShift sẽ sao chép ngược an toàn{" "}
+              <strong className="tabular-nums">{formatBytes(confirmRestore.sizeBytes)}</strong> từ{" "}
+              <code className="font-mono">{confirmRestore.currentTargetPath}</code> về vùng đệm trên ổ gốc, xác minh{" "}
+              <strong>BLAKE3</strong> khớp 100% rồi mới thay thế Junction và dọn bản trên ổ phụ.
+            </p>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmRestore(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = confirmRestore;
+                  setConfirmRestore(null);
+                  void restoreVaultItem(target.id);
+                }}
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                Xác nhận hoàn tác
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </div>
+  );
+}

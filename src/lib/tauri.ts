@@ -1,0 +1,238 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { open } from "@tauri-apps/plugin-dialog";
+import type {
+  AppBootstrapInfo,
+  AppSettings,
+  CloseResult,
+  DriveInfo,
+  DropInspection,
+  InterruptedJobInfo,
+  JobRequest,
+  JobStatus,
+  LockingProcess,
+  MoveMode,
+  RecoveryAction,
+  RelocatedItem,
+  SafetyIssue,
+  ScannedCandidate,
+  TransferJob,
+  TransferProgress,
+} from "../types";
+
+export const api = {
+  getAppInfo: () => invoke<AppBootstrapInfo>("get_app_info"),
+  getDrives: () => invoke<DriveInfo[]>("get_drives"),
+
+  inspectDropFast: (
+    paths: string[],
+    targetRoot: string,
+    existingTargets: string[]
+  ) =>
+    invoke<DropInspection[]>("inspect_drop_fast", {
+      paths,
+      targetRoot,
+      existingTargets,
+    }),
+
+  reEvaluateItem: (sourcePath: string, targetPath: string, mode: MoveMode) =>
+    invoke<SafetyIssue[]>("re_evaluate_item", {
+      sourcePath,
+      targetPath,
+      mode,
+    }),
+
+  checkLocks: (path: string) => invoke<LockingProcess[]>("check_locks", { path }),
+
+  closeLockingApps: (pids: number[], force: boolean) =>
+    invoke<CloseResult[]>("close_locking_apps", { pids, force }),
+
+  enqueueJobs: (items: JobRequest[]) =>
+    invoke<TransferJob[]>("enqueue_jobs", { items }),
+
+  listJobs: () => invoke<TransferJob[]>("list_jobs"),
+
+  removeJob: (jobId: string) => invoke<boolean>("remove_job", { jobId }),
+
+  startQueue: () => invoke<void>("start_queue"),
+
+  pauseJob: (jobId: string) => invoke<void>("pause_job", { jobId }),
+
+  resumeJob: (jobId: string) => invoke<void>("resume_job", { jobId }),
+
+  cancelJob: (jobId: string, cleanupPartial: boolean) =>
+    invoke<void>("cancel_job", { jobId, cleanupPartial }),
+
+  getInterruptedJobs: () => invoke<InterruptedJobInfo[]>("get_interrupted_jobs"),
+
+  recoverInterruptedJob: (jobId: string, action: RecoveryAction) =>
+    invoke<TransferJob>("recover_interrupted_job", { jobId, action }),
+
+  purgeSafetyBackup: (jobId: string) =>
+    invoke<number>("purge_safety_backup", { jobId }),
+
+  listRelocated: () => invoke<RelocatedItem[]>("list_relocated"),
+
+  relinkRelocatedItem: (relocatedId: string, newTargetPath: string) =>
+    invoke<RelocatedItem>("relink_relocated_item", {
+      relocatedId,
+      newTargetPath,
+    }),
+
+  restoreItem: (relocatedId: string) =>
+    invoke<TransferJob>("restore_item", { relocatedId }),
+
+  scanDrive: (scanRoot: string, minSizeMb: number) =>
+    invoke<string>("scan_drive", { scanRoot, minSizeMb }),
+
+  cancelScan: (scanId: string) => invoke<void>("cancel_scan", { scanId }),
+
+  getSettings: () => invoke<AppSettings>("get_settings"),
+
+  updateSettings: (settings: AppSettings) =>
+    invoke<AppSettings>("update_settings", { settings }),
+
+  openPathInExplorer: (path: string) =>
+    invoke<void>("open_path_in_explorer", { path }),
+};
+
+export async function pickFolders(): Promise<string[]> {
+  const res = await open({
+    directory: true,
+    multiple: true,
+    title: "Chọn thư mục cần di chuyển",
+  });
+  if (!res) return [];
+  return Array.isArray(res) ? res : [res];
+}
+
+export async function pickFiles(): Promise<string[]> {
+  const res = await open({
+    directory: false,
+    multiple: true,
+    title: "Chọn tệp cần di chuyển",
+  });
+  if (!res) return [];
+  return Array.isArray(res) ? res : [res];
+}
+
+export async function pickSingleFolder(title: string): Promise<string | null> {
+  const res = await open({
+    directory: true,
+    multiple: false,
+    title,
+  });
+  if (!res || Array.isArray(res)) return null;
+  return res;
+}
+
+export function onNativeDragDrop(handlers: {
+  onEnter?: () => void;
+  onLeave?: () => void;
+  onDrop: (paths: string[]) => void;
+}): Promise<UnlistenFn> {
+  return getCurrentWebview().onDragDropEvent((event) => {
+    const payload = event.payload;
+    if (payload.type === "enter" || payload.type === "over") {
+      handlers.onEnter?.();
+    } else if (payload.type === "leave") {
+      handlers.onLeave?.();
+    } else if (payload.type === "drop") {
+      handlers.onLeave?.();
+      if (payload.paths.length > 0) {
+        handlers.onDrop(payload.paths);
+      }
+    }
+  });
+}
+
+export interface EventHandlers {
+  onDropSizeUpdated: (e: {
+    sourcePath: string;
+    sizeBytes: number;
+    fileCount: number;
+  }) => void;
+  onDropLocksUpdated: (e: {
+    sourcePath: string;
+    lockingProcesses: LockingProcess[];
+  }) => void;
+  onStageChanged: (e: {
+    jobId: string;
+    fromStage: JobStatus;
+    toStage: JobStatus;
+    message: string;
+  }) => void;
+  onProgress: (e: TransferProgress) => void;
+  onBlocked: (e: {
+    jobId: string;
+    sourcePath: string;
+    code: string;
+    reason: string;
+    lockingProcesses: LockingProcess[];
+  }) => void;
+  onCompleted: (e: { job: TransferJob }) => void;
+  onFailed: (e: { jobId: string; code: string; message: string }) => void;
+  onQueueFinished: () => void;
+  onScannerCompleted: (e: {
+    scanId: string;
+    scanRoot: string;
+    candidates: ScannedCandidate[];
+  }) => void;
+  onScannerCancelled: (scanId: string) => void;
+  onScannerError: (e: { scanId: string; message: string }) => void;
+}
+
+export async function subscribeCoreEvents(
+  h: EventHandlers
+): Promise<UnlistenFn> {
+  const unlisteners = await Promise.all([
+    listen<{ sourcePath: string; sizeBytes: number; fileCount: number }>(
+      "drop:size_updated",
+      (ev) => h.onDropSizeUpdated(ev.payload)
+    ),
+    listen<{ sourcePath: string; lockingProcesses: LockingProcess[] }>(
+      "drop:locks_updated",
+      (ev) => h.onDropLocksUpdated(ev.payload)
+    ),
+    listen<{
+      jobId: string;
+      fromStage: JobStatus;
+      toStage: JobStatus;
+      message: string;
+    }>("transfer:stage_changed", (ev) => h.onStageChanged(ev.payload)),
+    listen<TransferProgress>("transfer:progress", (ev) =>
+      h.onProgress(ev.payload)
+    ),
+    listen<{
+      jobId: string;
+      sourcePath: string;
+      code: string;
+      reason: string;
+      lockingProcesses: LockingProcess[];
+    }>("transfer:blocked", (ev) => h.onBlocked(ev.payload)),
+    listen<{ job: TransferJob }>("transfer:completed", (ev) =>
+      h.onCompleted(ev.payload)
+    ),
+    listen<{ jobId: string; code: string; message: string }>(
+      "transfer:failed",
+      (ev) => h.onFailed(ev.payload)
+    ),
+    listen("queue:finished", () => h.onQueueFinished()),
+    listen<{
+      scanId: string;
+      scanRoot: string;
+      candidates: ScannedCandidate[];
+    }>("scanner:completed", (ev) => h.onScannerCompleted(ev.payload)),
+    listen<string>("scanner:cancelled", (ev) =>
+      h.onScannerCancelled(ev.payload)
+    ),
+    listen<{ scanId: string; message: string }>("scanner:error", (ev) =>
+      h.onScannerError(ev.payload)
+    ),
+  ]);
+
+  return () => {
+    for (const u of unlisteners) u();
+  };
+}

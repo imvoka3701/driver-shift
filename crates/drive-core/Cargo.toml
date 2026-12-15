@@ -1,0 +1,24 @@
+[package]
+name = "drive-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Core zero-data-loss file/folder relocation engine for DriveShift (Windows 10/11)"
+
+[dependencies]
+blake3.workspace = true
+chrono.workspace = true
+junction.workspace = true
+rayon.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

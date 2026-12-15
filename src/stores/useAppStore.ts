@@ -1,0 +1,731 @@
+import { create } from "zustand";
+import { api } from "../lib/tauri";
+import type {
+  ActiveTab,
+  AppBootstrapInfo,
+  AppSettings,
+  DraftQueueItem,
+  DriveInfo,
+  InterruptedJobInfo,
+  JobStatus,
+  LockingProcess,
+  MoveMode,
+  RecoveryAction,
+  RelocatedItem,
+  SafetySeverity,
+  ScannedCandidate,
+  TransferJob,
+  TransferProgress,
+  VerifyLevel,
+} from "../types";
+
+export interface LockModalState {
+  sourcePath: string;
+  jobId: string | null;
+  processes: LockingProcess[];
+}
+
+export interface ToastMessage {
+  id: string;
+  tone: "info" | "success" | "warning" | "error";
+  text: string;
+}
+
+interface AppStoreState {
+  activeTab: ActiveTab;
+  bootstrap: AppBootstrapInfo | null;
+  drives: DriveInfo[];
+  targetRoot: string;
+  verifyLevel: VerifyLevel;
+  keepSafetyBackup: boolean;
+
+  draftQueue: DraftQueueItem[];
+  jobs: TransferJob[];
+  relocatedItems: RelocatedItem[];
+  interruptedJobs: InterruptedJobInfo[];
+  showCrashModal: boolean;
+
+  // Live transfer drawer
+  isQueueRunning: boolean;
+  activeJobId: string | null;
+  activeStage: JobStatus | null;
+  activeStageMessage: string;
+  activeProgress: TransferProgress | null;
+  drawerVisible: boolean;
+
+  // Lock resolution modal
+  lockModal: LockModalState | null;
+
+  // Smart Disk Scanner
+  activeScanId: string | null;
+  isScanning: boolean;
+  scanRoot: string;
+  scanMinSizeMb: number;
+  scanResults: ScannedCandidate[];
+
+  // Toast feedback
+  toasts: ToastMessage[];
+
+  // Actions
+  setActiveTab: (tab: ActiveTab) => void;
+  setTargetRoot: (path: string) => void;
+  setVerifyLevel: (v: VerifyLevel) => void;
+  setKeepSafetyBackup: (v: boolean) => void;
+  setShowCrashModal: (v: boolean) => void;
+  setDrawerVisible: (v: boolean) => void;
+  openLockModal: (state: LockModalState | null) => void;
+  pushToast: (tone: ToastMessage["tone"], text: string) => void;
+  dismissToast: (id: string) => void;
+
+  bootstrapApp: () => Promise<void>;
+  refreshDrives: () => Promise<void>;
+  refreshVault: () => Promise<void>;
+  refreshJobs: () => Promise<void>;
+  refreshInterrupted: () => Promise<void>;
+
+  addDroppedPaths: (paths: string[], overrideTargetRoot?: string) => Promise<void>;
+  removeDraftItem: (id: string) => void;
+  clearDraftQueue: () => void;
+  updateDraftMode: (id: string, mode: MoveMode) => Promise<void>;
+  updateDraftTarget: (id: string, newTarget: string) => Promise<void>;
+  retargetAllDraftItems: (newTargetRoot: string) => Promise<void>;
+  acknowledgeDraftWarning: (id: string) => void;
+
+  startTransferQueue: () => Promise<void>;
+  pauseActiveJob: () => Promise<void>;
+  resumeActiveJob: () => Promise<void>;
+  cancelActiveJob: (cleanupPartial: boolean) => Promise<void>;
+  recoverInterrupted: (jobId: string, action: RecoveryAction) => Promise<void>;
+  purgeSafetyBackup: (jobId: string) => Promise<void>;
+  relinkVaultItem: (relocatedId: string, newTarget: string) => Promise<void>;
+  restoreVaultItem: (relocatedId: string) => Promise<void>;
+
+  startScan: (root: string, minSizeMb: number) => Promise<void>;
+  cancelActiveScan: () => Promise<void>;
+  saveSettings: (settings: AppSettings) => Promise<void>;
+
+  // Event handlers
+  handleDropSizeUpdated: (sourcePath: string, sizeBytes: number, fileCount: number) => void;
+  handleDropLocksUpdated: (sourcePath: string, lockingProcesses: LockingProcess[]) => void;
+  handleStageChanged: (jobId: string, toStage: JobStatus, message: string) => void;
+  handleProgress: (progress: TransferProgress) => void;
+  handleTransferBlocked: (
+    jobId: string,
+    sourcePath: string,
+    reason: string,
+    processes: LockingProcess[]
+  ) => void;
+  handleTransferCompleted: (job: TransferJob) => void;
+  handleTransferFailed: (jobId: string, message: string) => void;
+  handleQueueFinished: () => void;
+  handleScannerCompleted: (scanId: string, scanRoot: string, candidates: ScannedCandidate[]) => void;
+  handleScannerCancelled: (scanId: string) => void;
+  handleScannerError: (scanId: string, message: string) => void;
+}
+
+function normalizeWin(p: string): string {
+  return p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+}
+
+function aggregateSeverity(issues: { severity: SafetySeverity }[]): SafetySeverity {
+  if (issues.some((i) => i.severity === "BLOCKED")) return "BLOCKED";
+  if (issues.some((i) => i.severity === "WARNING")) return "WARNING";
+  return "OK";
+}
+
+export const useAppStore = create<AppStoreState>((set, get) => ({
+  activeTab: "move",
+  bootstrap: null,
+  drives: [],
+  targetRoot: "D:\\DriveShift_Vault",
+  verifyLevel: "BLAKE3",
+  keepSafetyBackup: false,
+
+  draftQueue: [],
+  jobs: [],
+  relocatedItems: [],
+  interruptedJobs: [],
+  showCrashModal: false,
+
+  isQueueRunning: false,
+  activeJobId: null,
+  activeStage: null,
+  activeStageMessage: "",
+  activeProgress: null,
+  drawerVisible: false,
+
+  lockModal: null,
+
+  activeScanId: null,
+  isScanning: false,
+  scanRoot: "",
+  scanMinSizeMb: 200,
+  scanResults: [],
+
+  toasts: [],
+
+  setActiveTab: (activeTab) => set({ activeTab }),
+  setTargetRoot: (targetRoot) => set({ targetRoot }),
+  setVerifyLevel: (verifyLevel) => set({ verifyLevel }),
+  setKeepSafetyBackup: (keepSafetyBackup) => set({ keepSafetyBackup }),
+  setShowCrashModal: (showCrashModal) => set({ showCrashModal }),
+  setDrawerVisible: (drawerVisible) => set({ drawerVisible }),
+  openLockModal: (lockModal) => set({ lockModal }),
+
+  pushToast: (tone, text) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    set((s) => ({ toasts: [...s.toasts.slice(-3), { id, tone, text }] }));
+    setTimeout(() => {
+      set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+    }, 5200);
+  },
+
+  dismissToast: (id) =>
+    set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+
+  bootstrapApp: async () => {
+    try {
+      const [info, drives, relocated, jobs, interrupted] = await Promise.all([
+        api.getAppInfo(),
+        api.getDrives(),
+        api.listRelocated(),
+        api.listJobs(),
+        api.getInterruptedJobs(),
+      ]);
+      set({
+        bootstrap: info,
+        drives,
+        relocatedItems: relocated,
+        jobs,
+        interruptedJobs: interrupted,
+        showCrashModal: interrupted.length > 0,
+        targetRoot: info.settings.defaultTargetRoot,
+        verifyLevel: info.settings.defaultVerifyLevel,
+        keepSafetyBackup: info.settings.defaultKeepSafetyBackup,
+        scanRoot: info.userProfilePath,
+      });
+    } catch (err) {
+      get().pushToast("error", `Không thể khởi tạo dữ liệu hệ thống: ${String(err)}`);
+    }
+  },
+
+  refreshDrives: async () => {
+    try {
+      const drives = await api.getDrives();
+      set({ drives });
+    } catch {
+      /* ignore transient refresh errors */
+    }
+  },
+
+  refreshVault: async () => {
+    try {
+      const relocatedItems = await api.listRelocated();
+      set({ relocatedItems });
+    } catch {
+      /* ignore */
+    }
+  },
+
+  refreshJobs: async () => {
+    try {
+      const jobs = await api.listJobs();
+      set({ jobs });
+    } catch {
+      /* ignore */
+    }
+  },
+
+  refreshInterrupted: async () => {
+    try {
+      const interruptedJobs = await api.getInterruptedJobs();
+      set({ interruptedJobs });
+    } catch {
+      /* ignore */
+    }
+  },
+
+  addDroppedPaths: async (paths, overrideTargetRoot) => {
+    const state = get();
+    const existingSources = new Set(
+      state.draftQueue.map((i) => normalizeWin(i.sourcePath))
+    );
+    const freshPaths = paths.filter((p) => !existingSources.has(normalizeWin(p)));
+    if (freshPaths.length === 0) {
+      state.pushToast("info", "Các mục này đã có sẵn trong hàng đợi.");
+      return;
+    }
+
+    const root = overrideTargetRoot ?? state.targetRoot;
+    const existingTargets = state.draftQueue.map((i) => i.targetPath);
+
+    try {
+      const inspections = await api.inspectDropFast(freshPaths, root, existingTargets);
+      const newItems: DraftQueueItem[] = inspections.map((insp) => ({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        sourcePath: insp.sourcePath,
+        targetPath: insp.suggestedTargetPath,
+        isDir: insp.isDir,
+        mode: insp.suggestedMode,
+        allowedModes: insp.allowedModes,
+        knownFolderGuid: insp.knownFolderGuid,
+        knownFolderName: insp.knownFolderName,
+        sizeBytes: insp.sizeBytes,
+        fileCount: insp.fileCount,
+        sizeCalculating: insp.isDir && insp.sizeBytes === null,
+        safetyStatus: insp.safetyStatus,
+        issues: insp.issues,
+        lockingProcesses: [],
+        warningAcknowledged: insp.safetyStatus !== "WARNING",
+      }));
+
+      set((s) => ({ draftQueue: [...s.draftQueue, ...newItems] }));
+      const blockedCount = newItems.filter((i) => i.safetyStatus === "BLOCKED").length;
+      if (blockedCount > 0) {
+        get().pushToast(
+          "warning",
+          `${blockedCount} mục bị bộ bảo vệ chặn do nằm trong vùng cấm an toàn.`
+        );
+      }
+    } catch (err) {
+      get().pushToast("error", `Không thể kiểm tra đường dẫn: ${String(err)}`);
+    }
+  },
+
+  removeDraftItem: (id) =>
+    set((s) => ({ draftQueue: s.draftQueue.filter((i) => i.id !== id) })),
+
+  clearDraftQueue: () => set({ draftQueue: [] }),
+
+  updateDraftMode: async (id, mode) => {
+    const item = get().draftQueue.find((i) => i.id === id);
+    if (!item) return;
+    try {
+      const issues = await api.reEvaluateItem(item.sourcePath, item.targetPath, mode);
+      const safetyStatus = aggregateSeverity(issues);
+      set((s) => ({
+        draftQueue: s.draftQueue.map((i) =>
+          i.id === id
+            ? {
+                ...i,
+                mode,
+                issues,
+                safetyStatus,
+                warningAcknowledged: safetyStatus !== "WARNING",
+              }
+            : i
+        ),
+      }));
+    } catch (err) {
+      get().pushToast("error", `Lỗi kiểm tra chế độ: ${String(err)}`);
+    }
+  },
+
+  updateDraftTarget: async (id, newTarget) => {
+    const item = get().draftQueue.find((i) => i.id === id);
+    if (!item) return;
+    try {
+      const issues = await api.reEvaluateItem(item.sourcePath, newTarget, item.mode);
+      const safetyStatus = aggregateSeverity(issues);
+      set((s) => ({
+        draftQueue: s.draftQueue.map((i) =>
+          i.id === id
+            ? {
+                ...i,
+                targetPath: newTarget,
+                issues,
+                safetyStatus,
+                warningAcknowledged: safetyStatus !== "WARNING",
+              }
+            : i
+        ),
+      }));
+    } catch (err) {
+      get().pushToast("error", `Lỗi kiểm tra đích mới: ${String(err)}`);
+    }
+  },
+
+  retargetAllDraftItems: async (newTargetRoot) => {
+    const state = get();
+    set({ targetRoot: newTargetRoot });
+    if (state.draftQueue.length === 0) return;
+
+    const cleanRoot = newTargetRoot.replace(/[\\/]+$/, "");
+    const targetLetter = cleanRoot.slice(0, 1).toUpperCase();
+
+    const updated = await Promise.all(
+      state.draftQueue.map(async (item) => {
+        const srcLetter = item.sourcePath.slice(0, 1).toUpperCase();
+        // Don't forcibly break Junction items whose source is on the clicked drive itself
+        if (srcLetter === targetLetter && item.mode === "JUNCTION") {
+          return item;
+        }
+        const cleanedSrc = item.sourcePath.replace(/[\\/]+$/, "");
+        const name = cleanedSrc.split(/[\\/]/).pop() || "MovedItem";
+        const nextTarget = `${cleanRoot}\\${name}`;
+        try {
+          const issues = await api.reEvaluateItem(
+            item.sourcePath,
+            nextTarget,
+            item.mode
+          );
+          const safetyStatus = aggregateSeverity(issues);
+          return {
+            ...item,
+            targetPath: nextTarget,
+            issues,
+            safetyStatus,
+            warningAcknowledged: safetyStatus !== "WARNING",
+          };
+        } catch {
+          return item;
+        }
+      })
+    );
+
+    set({ draftQueue: updated });
+    get().pushToast(
+      "info",
+      `Đã chuyển đích hàng đợi sang ${cleanRoot}`
+    );
+  },
+
+  acknowledgeDraftWarning: (id) =>
+    set((s) => ({
+      draftQueue: s.draftQueue.map((i) =>
+        i.id === id ? { ...i, warningAcknowledged: true } : i
+      ),
+    })),
+
+  startTransferQueue: async () => {
+    const state = get();
+    const runnable = state.draftQueue.filter((i) => i.safetyStatus !== "BLOCKED");
+    if (runnable.length === 0) {
+      state.pushToast("warning", "Không có mục hợp lệ nào trong hàng đợi để di chuyển.");
+      return;
+    }
+
+    const unacked = runnable.filter(
+      (i) => i.safetyStatus === "WARNING" && !i.warningAcknowledged
+    );
+    if (unacked.length > 0) {
+      state.pushToast(
+        "warning",
+        `Vui lòng xác nhận cảnh báo an toàn cho ${unacked.length} mục màu vàng trước khi chạy.`
+      );
+      return;
+    }
+
+    try {
+      const requests = runnable.map((item) => ({
+        sourcePath: item.sourcePath,
+        targetPath: item.targetPath,
+        mode: item.mode,
+        verifyLevel: state.verifyLevel,
+        keepSafetyBackup: state.keepSafetyBackup,
+        knownFolderGuid: item.knownFolderGuid,
+      }));
+      const created = await api.enqueueJobs(requests);
+      set((s) => ({
+        draftQueue: s.draftQueue.filter((i) => i.safetyStatus === "BLOCKED"),
+        isQueueRunning: true,
+        drawerVisible: true,
+        activeJobId: created[0]?.id ?? null,
+        activeStage: "PREFLIGHT",
+        activeStageMessage: "Đang khởi chạy hàng đợi di chuyển...",
+        activeProgress: null,
+      }));
+      await api.startQueue();
+      await get().refreshJobs();
+    } catch (err: unknown) {
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      get().pushToast("error", msg);
+    }
+  },
+
+  pauseActiveJob: async () => {
+    const id = get().activeJobId;
+    if (!id) return;
+    await api.pauseJob(id);
+    get().pushToast("info", "Đang tạm dừng và lưu checkpoint...");
+  },
+
+  resumeActiveJob: async () => {
+    const id = get().activeJobId;
+    if (!id) return;
+    set({ isQueueRunning: true, activeStage: "COPYING" });
+    await api.resumeJob(id);
+  },
+
+  cancelActiveJob: async (cleanupPartial) => {
+    const id = get().activeJobId;
+    if (!id) return;
+    await api.cancelJob(id, cleanupPartial);
+    set({
+      isQueueRunning: false,
+      activeStage: "CANCELLED",
+      activeStageMessage: "Đã hủy an toàn — bản gốc còn nguyên vẹn.",
+    });
+    get().pushToast("info", "Đã hủy an toàn. Dữ liệu gốc không bị ảnh hưởng.");
+    await Promise.all([get().refreshJobs(), get().refreshDrives()]);
+  },
+
+  recoverInterrupted: async (jobId, action) => {
+    try {
+      set({
+        drawerVisible: true,
+        activeJobId: jobId,
+        activeStage: action === "RESUME" ? "COPYING" : "ROLLING_BACK",
+        activeStageMessage:
+          action === "RESUME"
+            ? "Đang tiếp tục tác vụ bị gián đoạn..."
+            : "Đang hoàn tác an toàn về bản gốc...",
+      });
+      await api.recoverInterruptedJob(jobId, action);
+      get().pushToast(
+        "success",
+        action === "RESUME"
+          ? "Đã phục hồi và hoàn tất tác vụ bị gián đoạn."
+          : "Đã hoàn tác sạch sẽ về trạng thái gốc."
+      );
+      await Promise.all([
+        get().refreshInterrupted(),
+        get().refreshJobs(),
+        get().refreshVault(),
+        get().refreshDrives(),
+      ]);
+      if (get().interruptedJobs.length === 0) {
+        set({ showCrashModal: false });
+      }
+    } catch (err: unknown) {
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      get().pushToast("error", `Phục hồi thất bại: ${msg}`);
+    }
+  },
+
+  purgeSafetyBackup: async (jobId) => {
+    try {
+      const freed = await api.purgeSafetyBackup(jobId);
+      get().pushToast(
+        "success",
+        `Đã dọn bản dự phòng 24h và giải phóng ${(freed / 1048576).toFixed(1)} MB.`
+      );
+      await Promise.all([get().refreshJobs(), get().refreshDrives()]);
+    } catch (err: unknown) {
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      get().pushToast("error", `Không thể dọn bản dự phòng: ${msg}`);
+    }
+  },
+
+  relinkVaultItem: async (relocatedId, newTarget) => {
+    try {
+      await api.relinkRelocatedItem(relocatedId, newTarget);
+      get().pushToast("success", "Đã cập nhật liên kết trỏ tới vị trí mới thành công.");
+      await get().refreshVault();
+    } catch (err: unknown) {
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      get().pushToast("error", `Cập nhật liên kết thất bại: ${msg}`);
+    }
+  },
+
+  restoreVaultItem: async (relocatedId) => {
+    try {
+      set({
+        drawerVisible: true,
+        isQueueRunning: true,
+        activeStage: "COPYING",
+        activeStageMessage: "Đang hoàn tác dữ liệu về ổ gốc kèm xác minh BLAKE3...",
+        activeProgress: null,
+      });
+      await api.restoreItem(relocatedId);
+      set({
+        isQueueRunning: false,
+        activeStage: "COMPLETED",
+        activeStageMessage: "Hoàn tác 100% về vị trí ban đầu thành công!",
+      });
+      get().pushToast("success", "Đã hoàn tác nguyên vẹn về ổ đĩa ban đầu.");
+      await Promise.all([
+        get().refreshVault(),
+        get().refreshDrives(),
+        get().refreshJobs(),
+      ]);
+    } catch (err: unknown) {
+      set({ isQueueRunning: false, activeStage: "FAILED_COPY" });
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      get().pushToast("error", `Hoàn tác thất bại: ${msg}`);
+    }
+  },
+
+  startScan: async (root, minSizeMb) => {
+    try {
+      set({
+        isScanning: true,
+        scanRoot: root,
+        scanMinSizeMb: minSizeMb,
+        scanResults: [],
+      });
+      const scanId = await api.scanDrive(root, minSizeMb);
+      set({ activeScanId: scanId });
+    } catch (err) {
+      set({ isScanning: false });
+      get().pushToast("error", `Không thể quét ổ đĩa: ${String(err)}`);
+    }
+  },
+
+  cancelActiveScan: async () => {
+    const id = get().activeScanId;
+    if (id) {
+      await api.cancelScan(id);
+    }
+    set({ isScanning: false, activeScanId: null });
+  },
+
+  saveSettings: async (settings) => {
+    try {
+      const updated = await api.updateSettings(settings);
+      set((s) => ({
+        targetRoot: updated.defaultTargetRoot,
+        verifyLevel: updated.defaultVerifyLevel,
+        keepSafetyBackup: updated.defaultKeepSafetyBackup,
+        bootstrap: s.bootstrap ? { ...s.bootstrap, settings: updated } : null,
+      }));
+      get().pushToast("success", "Đã lưu cài đặt vào SQLite.");
+    } catch (err) {
+      get().pushToast("error", `Lỗi lưu cài đặt: ${String(err)}`);
+    }
+  },
+
+  handleDropSizeUpdated: (sourcePath, sizeBytes, fileCount) => {
+    const key = normalizeWin(sourcePath);
+    set((s) => ({
+      draftQueue: s.draftQueue.map((item) =>
+        normalizeWin(item.sourcePath) === key
+          ? { ...item, sizeBytes, fileCount, sizeCalculating: false }
+          : item
+      ),
+    }));
+  },
+
+  handleDropLocksUpdated: (sourcePath, lockingProcesses) => {
+    const key = normalizeWin(sourcePath);
+    set((s) => ({
+      draftQueue: s.draftQueue.map((item) =>
+        normalizeWin(item.sourcePath) === key ? { ...item, lockingProcesses } : item
+      ),
+    }));
+  },
+
+  handleStageChanged: (jobId, toStage, message) => {
+    set({
+      activeJobId: jobId,
+      activeStage: toStage,
+      activeStageMessage: message,
+      drawerVisible: true,
+    });
+  },
+
+  handleProgress: (progress) => {
+    set({
+      activeJobId: progress.jobId,
+      activeStage: progress.stage,
+      activeProgress: progress,
+      drawerVisible: true,
+    });
+  },
+
+  handleTransferBlocked: (jobId, sourcePath, reason, processes) => {
+    set({
+      activeJobId: jobId,
+      activeStage: "BLOCKED",
+      activeStageMessage: reason,
+      lockModal: { sourcePath, jobId, processes },
+    });
+    get().pushToast("warning", reason);
+    void get().refreshJobs();
+  },
+
+  handleTransferCompleted: (job) => {
+    set({
+      activeJobId: job.id,
+      activeStage: job.status,
+      activeStageMessage:
+        job.status === "SAFETY_HOLD"
+          ? "Đã chuyển xong & đang giữ bản dự phòng 24h."
+          : "Hoàn tất di chuyển và xác minh toàn vẹn!",
+    });
+    if (job.status === "COMPLETED") {
+      get().pushToast("success", `Đã di chuyển xong "${job.sourcePath}".`);
+    } else if (job.status === "SAFETY_HOLD") {
+      get().pushToast(
+        "info",
+        "Hoàn tất chuyển đổi! Mở tab Đã chuyển để dọn bản dự phòng sau khi kiểm tra app."
+      );
+    }
+    void Promise.all([
+      get().refreshDrives(),
+      get().refreshVault(),
+      get().refreshJobs(),
+    ]);
+  },
+
+  handleTransferFailed: (jobId, message) => {
+    set({
+      activeJobId: jobId,
+      activeStage: "FAILED_VERIFY",
+      activeStageMessage: message,
+    });
+    get().pushToast("error", `Tác vụ dừng an toàn (giữ nguyên bản gốc): ${message}`);
+    void get().refreshJobs();
+  },
+
+  handleQueueFinished: () => {
+    set({ isQueueRunning: false });
+    void Promise.all([
+      get().refreshDrives(),
+      get().refreshVault(),
+      get().refreshJobs(),
+    ]);
+  },
+
+  handleScannerCompleted: (scanId, scanRoot, candidates) => {
+    if (get().activeScanId && get().activeScanId !== scanId) return;
+    set({
+      isScanning: false,
+      activeScanId: null,
+      scanRoot,
+      scanResults: candidates,
+    });
+    get().pushToast(
+      "success",
+      `Quét xong: tìm thấy ${candidates.length} mục lớn có thể giải phóng.`
+    );
+  },
+
+  handleScannerCancelled: (scanId) => {
+    if (get().activeScanId === scanId) {
+      set({ isScanning: false, activeScanId: null });
+    }
+  },
+
+  handleScannerError: (scanId, message) => {
+    if (get().activeScanId === scanId) {
+      set({ isScanning: false, activeScanId: null });
+    }
+    get().pushToast("error", `Lỗi quét ổ đĩa: ${message}`);
+  },
+}));
