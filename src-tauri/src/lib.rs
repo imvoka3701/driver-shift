@@ -5,9 +5,13 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
 
-use drive_core::autopilot::evaluate_autopilot_rules;
+use drive_core::autopilot::{
+    evaluate_autopilot_rules, is_rule_cooldown_elapsed, mark_rule_notified,
+    NOTIFICATION_COOLDOWN_SECS,
+};
 use drive_core::security::harden_process_startup;
 use drive_core::win_api::drives::resolve_default_vault_root;
+use drive_core::win_api::notify::show_windows_notification;
 use drive_core::win_api::single_instance::{
     acquire_single_instance, sanitize_ipc_shift_paths, InstanceAcquisition,
 };
@@ -30,6 +34,10 @@ fn parse_cli_shift_paths() -> Vec<String> {
         }
     }
     paths
+}
+
+fn has_minimized_cli_flag() -> bool {
+    std::env::args().skip(1).any(|a| a.eq_ignore_ascii_case("--minimized"))
 }
 
 fn reveal_main_window(app: &AppHandle) {
@@ -88,6 +96,13 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            // 0. Start silently in Windows System Tray when launched with `--minimized` (HKCU Run)
+            if has_minimized_cli_flag() {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.hide();
+                }
+            }
+
             // 1. Single-Instance Named Pipe listener
             if let Some(guard) = single_instance_guard {
                 let handle = app.handle().clone();
@@ -169,6 +184,32 @@ pub fn run() {
                         .or_else(resolve_default_vault_root)
                         .unwrap_or_default();
                     if let Ok(report) = evaluate_autopilot_rules(&bg_db, &target, &cancel) {
+                        // Deliver native Windows notifications at most once per 6 hours per rule
+                        for alert in &report.alerts {
+                            if alert.notify_recommended {
+                                let is_warn = alert.severity == "CRITICAL" || alert.severity == "WARNING";
+                                show_windows_notification(&alert.title_vi, &alert.detail_vi, is_warn);
+                                let _ = mark_rule_notified(&bg_db, &alert.rule_id);
+                            }
+                        }
+                        if !report.volume_relink_candidates.is_empty()
+                            && is_rule_cooldown_elapsed(
+                                &bg_db,
+                                "usb-volume-relink",
+                                NOTIFICATION_COOLDOWN_SECS,
+                            )
+                        {
+                            let body = format!(
+                                "Phát hiện {} liên kết trên ổ di động đổi ký tự — mở DriveShift để tự nối lại 1 chạm.",
+                                report.volume_relink_candidates.len()
+                            );
+                            show_windows_notification(
+                                "DriveShift: Phát hiện ổ rời đổi ký tự",
+                                &body,
+                                true,
+                            );
+                            let _ = mark_rule_notified(&bg_db, "usb-volume-relink");
+                        }
                         let _ = bg_handle.emit("guardian:report", report);
                     }
                     std::thread::sleep(Duration::from_secs(600));
@@ -248,6 +289,13 @@ pub fn run() {
             commands::compress_folder_in_place,
             commands::decompress_folder_in_place,
             commands::cancel_compactor,
+            // DriveShift v4.0 Phase 4: Game-Aware Native Relocator, Startup & DPAPI Audit
+            commands::discover_installed_games,
+            commands::cancel_game_operation,
+            commands::relocate_game_native,
+            commands::get_windows_startup_details,
+            commands::set_windows_startup_enabled,
+            commands::verify_vault_db_integrity,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DriveShift application");

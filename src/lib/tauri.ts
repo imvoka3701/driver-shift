@@ -20,6 +20,8 @@ import type {
   DriveInfo,
   DropInspection,
   DuplicateScanReport,
+  GameRelocateRequest,
+  GameRelocateResult,
   InterruptedJobInfo,
   JobRequest,
   JobStatus,
@@ -43,6 +45,7 @@ import type {
   ScannedCandidate,
   SignedAutopilotPlan,
   SignedCompressionInspection,
+  SignedGameDiscoveryReport,
   SignedLeftoverReport,
   SignedPhotoScanReport,
   SignedXrayReport,
@@ -53,6 +56,7 @@ import type {
   TransferProgress,
   VolumeRelinkCandidate,
   WatchdogReport,
+  WindowsStartupDetails,
   XrayCleanupResult,
   XrayScanRequest,
 } from "../types";
@@ -303,6 +307,27 @@ export const api = {
     invoke<DecompressionResult>("decompress_folder_in_place", { folderPath }),
 
   cancelCompactor: () => invoke<boolean>("cancel_compactor"),
+
+  // DriveShift v4.0 Phase 4: Game-Aware Native Relocator, Startup & DPAPI Audit
+  discoverInstalledGames: () =>
+    invoke<SignedGameDiscoveryReport>("discover_installed_games"),
+
+  cancelGameOperation: () => invoke<boolean>("cancel_game_operation"),
+
+  relocateGameNative: (request: GameRelocateRequest, actionToken: string) =>
+    invoke<GameRelocateResult>("relocate_game_native", {
+      request,
+      actionToken,
+    }),
+
+  getWindowsStartupDetails: () =>
+    invoke<WindowsStartupDetails>("get_windows_startup_details"),
+
+  setWindowsStartupEnabled: (enabled: boolean) =>
+    invoke<boolean>("set_windows_startup_enabled", { enabled }),
+
+  verifyVaultDbIntegrity: () =>
+    invoke<string[]>("verify_vault_db_integrity"),
 };
 
 export async function pickFolders(title?: string): Promise<string[]> {

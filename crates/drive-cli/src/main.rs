@@ -225,6 +225,7 @@ fn cmd_plan(args: &[&str], json_mode: bool) -> Result<(), String> {
         target_free_bytes,
         strategy,
         include_dedup_root,
+        exclude_terms: Vec::new(),
     };
     let plan = solve_storage_goal(db.as_ref(), &req, &cancel).map_err(|e| e.to_string())?;
 

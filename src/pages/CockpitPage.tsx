@@ -2,6 +2,7 @@ import {
   Archive,
   ArrowRightLeft,
   CopyCheck,
+  Gamepad2,
   Images,
   Radar,
   ScanSearch,
@@ -12,6 +13,7 @@ import { useLanguage } from "../lib/i18n";
 import { useAppStore } from "../stores/useAppStore";
 import type { CockpitSubTab } from "../types";
 import { DedupPage } from "./DedupPage";
+import { GameRelocatorPage } from "./GameRelocatorPage";
 import { MovePage } from "./MovePage";
 import { OptimizePage } from "./OptimizePage";
 import { PhotoDedupPage } from "./PhotoDedupPage";
@@ -25,6 +27,7 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
   const draftCount = useAppStore((s) => s.draftQueue.length);
   const dedupCount = useAppStore((s) => s.dedupReport?.groups.length ?? 0);
   const photoGroups = useAppStore((s) => s.photoReport?.groups.length ?? 0);
+  const gamesCount = useAppStore((s) => s.gameReport?.games.length ?? 0);
   const leftoverCount = useAppStore(
     (s) => s.leftoverReport?.candidates.length ?? 0
   );
@@ -51,6 +54,12 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
       id: "presets",
       label: isEn ? "Smart Presets" : "Gợi ý hệ sinh thái",
       icon: Sparkles,
+    },
+    {
+      id: "games",
+      label: isEn ? "Game Relocator" : "Chuyển Game",
+      icon: Gamepad2,
+      badge: gamesCount > 0 ? gamesCount : undefined,
     },
     {
       id: "xray",
@@ -125,6 +134,7 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
 
       {subTab === "manual" && <MovePage isDragOver={isDragOver} />}
       {subTab === "presets" && <PresetsPage />}
+      {subTab === "games" && <GameRelocatorPage />}
       {subTab === "xray" && <XrayPage />}
       {subTab === "photos" && <PhotoDedupPage />}
       {subTab === "optimize" && <OptimizePage />}

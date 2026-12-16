@@ -20,6 +20,7 @@ pub mod db;
 pub mod dedup;
 pub mod engine;
 pub mod error;
+pub mod game_relocator;
 pub mod growth;
 pub mod intent;
 pub mod leftovers;

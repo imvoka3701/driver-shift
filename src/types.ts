@@ -334,6 +334,7 @@ export interface PortableVaultInspection {
   manifestPath: string;
   manifestFound: boolean;
   updatedAt: string | null;
+  integrityStatus?: "VERIFIED" | "UNSIGNED_LEGACY" | "TAMPERED";
   items: InspectedVaultEntry[];
 }
 
@@ -434,6 +435,7 @@ export interface SolveGoalRequest {
   targetFreeBytes: number;
   strategy: SolveStrategy;
   includeDedupRoot: string | null;
+  excludeTerms?: string[];
 }
 
 export type PlanStepKind =
@@ -566,6 +568,7 @@ export type ParsedIntent =
       targetBytes: number;
       sourceDrive: string;
       strategy: SolveStrategy;
+      excludeTerms?: string[];
       summaryVi: string;
       summaryEn: string;
     }
@@ -584,6 +587,37 @@ export type ParsedIntent =
   | {
       type: "SCAN_DUPLICATES";
       minSizeMb: number;
+      summaryVi: string;
+      summaryEn: string;
+    }
+  | {
+      type: "SCAN_XRAY";
+      rootPath: string;
+      focusHidden: boolean;
+      summaryVi: string;
+      summaryEn: string;
+    }
+  | {
+      type: "SCAN_SIMILAR_PHOTOS";
+      rootPath: string | null;
+      summaryVi: string;
+      summaryEn: string;
+    }
+  | {
+      type: "SCAN_LEFTOVERS";
+      summaryVi: string;
+      summaryEn: string;
+    }
+  | {
+      type: "COMPRESS_FOLDER";
+      targetQuery: string | null;
+      summaryVi: string;
+      summaryEn: string;
+    }
+  | {
+      type: "OPEN_GAME_RELOCATOR";
+      gameQuery: string | null;
+      targetDrive: string | null;
       summaryVi: string;
       summaryEn: string;
     }
@@ -636,6 +670,7 @@ export interface TriggeredRuleAlert {
   detailEn: string;
   reclaimableBytes: number;
   suggestedPaths: string[];
+  notifyRecommended?: boolean;
 }
 
 export interface VolumeRelinkCandidate {
@@ -664,6 +699,8 @@ export interface WatchdogReport {
   exitCode: number | null;
   watchedMs: number;
   eventLogExcerpt: string | null;
+  trackedProcessCount?: number;
+  crashedProcessName?: string | null;
   messageVi: string;
   messageEn: string;
 }
@@ -671,6 +708,7 @@ export interface WatchdogReport {
 export type CockpitSubTab =
   | "manual"
   | "presets"
+  | "games"
   | "xray"
   | "photos"
   | "optimize"
@@ -956,4 +994,82 @@ export interface LeftoverCleanupResult {
   cleanedBytes: number;
   blockedCount: number;
   failures: LeftoverCleanupFailure[];
+}
+
+// ============================================================================
+// DriveShift v4.0 Phase 4: Game-Aware Native Relocator & Windows Startup
+// ============================================================================
+
+export type GamePlatform = "RIOT_GAMES" | "STEAM" | "EPIC_GAMES" | "HOYOVERSE";
+
+export type GameRelocationStrategy =
+  | "NATIVE_MANIFEST_RELOCATE"
+  | "IN_PLACE_WOF_COMPRESS"
+  | "BLOCKED_ANTICHEAT";
+
+export type GameAdvisorySeverity = "INFO" | "WARNING" | "BLOCKED";
+
+export interface GameCompatibilityAdvisory {
+  code: string;
+  severity: GameAdvisorySeverity;
+  messageVi: string;
+  messageEn: string;
+}
+
+export interface DetectedGame {
+  id: string;
+  platform: GamePlatform;
+  title: string;
+  appId: string;
+  installPath: string;
+  driveLetter: string;
+  sizeBytes: number;
+  fileCount: number;
+  manifestPath: string | null;
+  anticheatName: string | null;
+  recommendedStrategy: GameRelocationStrategy;
+  advisories: GameCompatibilityAdvisory[];
+}
+
+export interface GameDiscoveryReport {
+  games: DetectedGame[];
+  totalBytes: number;
+  hasSecondaryNtfsDrive: boolean;
+  durationMs: number;
+}
+
+export interface SignedGameDiscoveryReport {
+  report: GameDiscoveryReport;
+  actionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export interface GameRelocateRequest {
+  gameId: string;
+  platform: GamePlatform;
+  installPath: string;
+  manifestPath: string | null;
+  appId: string;
+  targetRoot: string;
+  launcherRegistryPath?: string | null;
+  keepSourceBackup?: boolean;
+}
+
+export interface GameRelocateResult {
+  gameId: string;
+  platform: GamePlatform;
+  oldPath: string;
+  newPath: string;
+  manifestUpdatedPath: string | null;
+  manifestBackupPath: string | null;
+  filesVerifiedBlake3: number;
+  bytesMoved: number;
+  keptBackupPath: string | null;
+  durationMs: number;
+}
+
+export interface WindowsStartupDetails {
+  enabled: boolean;
+  isEphemeralExe: boolean;
+  exePath: string;
 }

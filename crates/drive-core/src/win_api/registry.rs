@@ -6,9 +6,9 @@ use std::os::windows::ffi::OsStringExt;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS};
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW,
-    RegSetValueExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_ENUMERATE_SUB_KEYS, KEY_READ,
-    KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE,
+    RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegDeleteValueW, RegEnumKeyExW, RegOpenKeyExW,
+    RegQueryValueExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
+    KEY_ENUMERATE_SUB_KEYS, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE,
 };
 
 use crate::error::{DriveShiftError, Result};
@@ -246,6 +246,43 @@ pub fn delete_hkcu_tree(subkey: &str) -> Result<()> {
             operation: "RegDeleteTreeW".into(),
             code: res.0,
             message: format!("Không thể xóa khóa Registry HKCU\\{subkey}"),
+        });
+    }
+    Ok(())
+}
+
+/// Deletes a single named value under `HKEY_CURRENT_USER\<subkey>`. Succeeds idempotently if missing.
+pub fn delete_hkcu_value(subkey: &str, value_name: &str) -> Result<()> {
+    let wide_subkey = to_wide_null(subkey);
+    let mut hkey = HKEY::default();
+    let open_res = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR::from_raw(wide_subkey.as_ptr()),
+            0,
+            KEY_WRITE,
+            &mut hkey,
+        )
+    };
+    if open_res.0 == 2 {
+        return Ok(());
+    }
+    if open_res != ERROR_SUCCESS {
+        return Err(DriveShiftError::Win32 {
+            operation: "RegOpenKeyExW".into(),
+            code: open_res.0,
+            message: format!("Không thể mở khóa Registry HKCU\\{subkey}"),
+        });
+    }
+    let _guard = RegKeyGuard(hkey);
+
+    let wide_val = to_wide_null(value_name);
+    let del_res = unsafe { RegDeleteValueW(hkey, PCWSTR::from_raw(wide_val.as_ptr())) };
+    if del_res != ERROR_SUCCESS && del_res.0 != 2 {
+        return Err(DriveShiftError::Win32 {
+            operation: "RegDeleteValueW".into(),
+            code: del_res.0,
+            message: format!("Không thể xóa giá trị Registry HKCU\\{subkey}\\{value_name}"),
         });
     }
     Ok(())

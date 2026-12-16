@@ -75,6 +75,9 @@ pub struct AutopilotRule {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Minimum anti-spam interval (6 hours) between native Windows notifications for the same rule.
+pub const NOTIFICATION_COOLDOWN_SECS: i64 = 6 * 3600;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TriggeredRuleAlert {
@@ -87,6 +90,8 @@ pub struct TriggeredRuleAlert {
     pub detail_en: String,
     pub reclaimable_bytes: u64,
     pub suggested_paths: Vec<String>,
+    #[serde(default)]
+    pub notify_recommended: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -233,6 +238,11 @@ pub fn evaluate_autopilot_rules(
                             ),
                             reclaimable_bytes: suggested,
                             suggested_paths: Vec::new(),
+                            notify_recommended: is_rule_cooldown_elapsed(
+                                db,
+                                &rule.id,
+                                NOTIFICATION_COOLDOWN_SECS,
+                            ),
                         });
                         let _ = db.mark_autopilot_rule_triggered(&rule.id);
                     }
@@ -281,6 +291,11 @@ pub fn evaluate_autopilot_rules(
                             detail_en: format!("Top items: {}", names.join(", ")),
                             reclaimable_bytes: total,
                             suggested_paths: heavy.into_iter().map(|p| p.path).collect(),
+                            notify_recommended: is_rule_cooldown_elapsed(
+                                db,
+                                &rule.id,
+                                NOTIFICATION_COOLDOWN_SECS,
+                            ),
                         });
                         let _ = db.mark_autopilot_rule_triggered(&rule.id);
                     }
@@ -323,6 +338,11 @@ pub fn evaluate_autopilot_rules(
                             ),
                             reclaimable_bytes: total,
                             suggested_paths: paths,
+                            notify_recommended: is_rule_cooldown_elapsed(
+                                db,
+                                &rule.id,
+                                NOTIFICATION_COOLDOWN_SECS,
+                            ),
                         });
                         let _ = db.mark_autopilot_rule_triggered(&rule.id);
                     }
@@ -355,6 +375,11 @@ pub fn evaluate_autopilot_rules(
                             detail_en: "Open Vault to purge temporary ._driveshift_bak folders and reclaim space immediately.".into(),
                             reclaimable_bytes: total,
                             suggested_paths: stale.into_iter().map(|j| j.id).collect(),
+                            notify_recommended: is_rule_cooldown_elapsed(
+                                db,
+                                &rule.id,
+                                NOTIFICATION_COOLDOWN_SECS,
+                            ),
                         });
                         let _ = db.mark_autopilot_rule_triggered(&rule.id);
                     }
@@ -508,4 +533,23 @@ fn fmt_size(bytes: u64) -> String {
     } else {
         format!("{:.0} MB", bytes as f64 / (1024.0 * 1024.0))
     }
+}
+
+/// Checks whether at least `cooldown_secs` have elapsed since the last Windows notification for `rule_id`.
+pub fn is_rule_cooldown_elapsed(db: &Database, rule_id: &str, cooldown_secs: i64) -> bool {
+    let key = format!("guardian_notified:{rule_id}");
+    let Ok(Some(ts)) = db.get_setting(&key) else {
+        return true;
+    };
+    let Ok(last) = chrono::DateTime::parse_from_rfc3339(&ts) else {
+        return true;
+    };
+    let elapsed = Utc::now().signed_duration_since(last.with_timezone(&Utc));
+    elapsed.num_seconds() >= cooldown_secs
+}
+
+/// Records that a Windows notification was just delivered for `rule_id` (starts the 6h cooldown timer).
+pub fn mark_rule_notified(db: &Database, rule_id: &str) -> Result<()> {
+    let key = format!("guardian_notified:{rule_id}");
+    db.set_setting(&key, &Utc::now().to_rfc3339())
 }

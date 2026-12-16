@@ -1,8 +1,15 @@
-//! Zero-LLM Deterministic Intent Command Parser (`< 1 ms`, 100% Offline, VI + EN).
+//! Zero-LLM Deterministic Multi-Constraint Intent Command Parser (`< 1 ms`, 100% Offline, VI + EN).
 //!
-//! Powers the `Ctrl+K` Omnibar inside DriveShift v3.0: parses natural Vietnamese (both with
-//! diacritics and ASCII-normalized) and English storage intents into strongly typed actions
-//! with zero cloud calls, zero token costs, and zero hallucination risk.
+//! Powers the `Ctrl+K` Omnibar inside DriveShift v4.0: parses natural Vietnamese (both with
+//! diacritics and ASCII-normalized) and English multi-constraint storage intents into strongly
+//! typed actions with zero cloud calls, zero token costs, and zero hallucination risk:
+//! - Goal Solver with Exclusions: `"trống 40gb ổ C trừ Steam, Adobe"`, `"free 30gb on C exclude riot"`
+//! - Deep Disk X-Ray & Hidden/ADS: `"quét file ẩn ổ C"`, `"xray drive D"`, `"tìm ADS"`
+//! - Perceptual Photo Dedup: `"tìm ảnh trùng trong Pictures"`, `"find similar photos"`
+//! - Orphaned App Leftovers: `"dọn tàn dư app đã gỡ"`, `"clean app leftovers"`
+//! - In-Place NTFS LZX Compactor: `"nén thư mục Genshin"`, `"compress Android SDK"`, `"nén LZX"`
+//! - Game-Aware Native Relocator: `"chuyển game Valorant sang ổ D"`, `"move Riot games to E:"`
+//! - Safe Caches, Smart Presets, BLAKE3 Duplicates, Survival Kit Vault, and Tray Guardian Rules.
 
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +25,8 @@ pub enum ParsedIntent {
         #[serde(rename = "sourceDrive")]
         source_drive: String,
         strategy: SolveStrategy,
+        #[serde(default, rename = "excludeTerms")]
+        exclude_terms: Vec<String>,
         #[serde(rename = "summaryVi")]
         summary_vi: String,
         #[serde(rename = "summaryEn")]
@@ -40,6 +49,48 @@ pub enum ParsedIntent {
     ScanDuplicates {
         #[serde(rename = "minSizeMb")]
         min_size_mb: u64,
+        #[serde(rename = "summaryVi")]
+        summary_vi: String,
+        #[serde(rename = "summaryEn")]
+        summary_en: String,
+    },
+    ScanXray {
+        #[serde(rename = "rootPath")]
+        root_path: String,
+        #[serde(rename = "focusHidden")]
+        focus_hidden: bool,
+        #[serde(rename = "summaryVi")]
+        summary_vi: String,
+        #[serde(rename = "summaryEn")]
+        summary_en: String,
+    },
+    ScanSimilarPhotos {
+        #[serde(rename = "rootPath")]
+        root_path: Option<String>,
+        #[serde(rename = "summaryVi")]
+        summary_vi: String,
+        #[serde(rename = "summaryEn")]
+        summary_en: String,
+    },
+    ScanLeftovers {
+        #[serde(rename = "summaryVi")]
+        summary_vi: String,
+        #[serde(rename = "summaryEn")]
+        summary_en: String,
+    },
+    CompressFolder {
+        #[serde(rename = "targetQuery")]
+        target_query: Option<String>,
+        #[serde(rename = "summaryVi")]
+        summary_vi: String,
+        #[serde(rename = "summaryEn")]
+        summary_en: String,
+    },
+    OpenGameRelocator {
+        #[serde(rename = "gameQuery")]
+        game_query: Option<String>,
+        #[serde(rename = "targetDrive")]
+        target_drive: Option<String>,
         #[serde(rename = "summaryVi")]
         summary_vi: String,
         #[serde(rename = "summaryEn")]
@@ -76,13 +127,14 @@ pub fn parse_command_intent(input: &str) -> ParsedIntent {
     }
 
     let norm = fold_vietnamese_ascii(raw);
-    let source_drive = extract_requested_drive(&norm).unwrap_or_else(|| "C:".into());
-    let strategy = detect_strategy(&norm);
-    let parsed_bytes = extract_size_bytes(&norm);
+    let (main_clause, exclude_terms) = split_exclusions(&norm);
+    let source_drive = extract_requested_drive(&main_clause).unwrap_or_else(|| "C:".into());
+    let strategy = detect_strategy(&main_clause);
+    let parsed_bytes = extract_size_bytes(&main_clause);
 
     // 1. Reinstall Windows / Portable Vault / USB Relink
     if contains_any(
-        &norm,
+        &main_clause,
         &[
             "cai lai win",
             "reinstall",
@@ -100,7 +152,7 @@ pub fn parse_command_intent(input: &str) -> ParsedIntent {
         ],
     ) {
         let reattach_mode = contains_any(
-            &norm,
+            &main_clause,
             &[
                 "cai lai",
                 "reinstall",
@@ -129,7 +181,7 @@ pub fn parse_command_intent(input: &str) -> ParsedIntent {
 
     // 2. Autopilot Rules / Tray Guardian
     if contains_any(
-        &norm,
+        &main_clause,
         &[
             "luat tu dong",
             "autopilot rule",
@@ -147,9 +199,178 @@ pub fn parse_command_intent(input: &str) -> ParsedIntent {
         };
     }
 
-    // 3. Duplicate File Scan (BLAKE3 / Hardlink)
+    // 3. Perceptual Photo & Visual Media Deduplicator (before generic duplicate scan!)
     if contains_any(
-        &norm,
+        &main_clause,
+        &[
+            "anh trung",
+            "anh giong",
+            "anh mo",
+            "loc anh",
+            "hinh trung",
+            "similar photo",
+            "duplicate photo",
+            "photo dedup",
+            "blurry photo",
+            "anh chup man hinh",
+            "screenshots",
+        ],
+    ) {
+        let root_path = extract_folder_hint(raw, &main_clause);
+        let loc_vi = root_path
+            .as_deref()
+            .map(|p| format!(" trong {p}"))
+            .unwrap_or_default();
+        let loc_en = root_path
+            .as_deref()
+            .map(|p| format!(" in {p}"))
+            .unwrap_or_default();
+        return ParsedIntent::ScanSimilarPhotos {
+            root_path,
+            summary_vi: format!("Quét lọc ảnh trùng / ảnh mờ / ảnh chụp màn hình{loc_vi}"),
+            summary_en: format!("Scan similar, blurry & screenshot photos{loc_en}"),
+        };
+    }
+
+    // 4. Deep Disk X-Ray, Hidden Files & NTFS ADS Inspector
+    if contains_any(
+        &main_clause,
+        &[
+            "file an",
+            "tep an",
+            "thu muc an",
+            "hidden file",
+            "hidden",
+            "x-ray",
+            "xray",
+            "ntfs ads",
+            "alternate data stream",
+            "luong an",
+            "quet file an",
+        ],
+    ) {
+        let focus_hidden = contains_any(
+            &main_clause,
+            &["file an", "tep an", "thu muc an", "hidden", "ads", "luong an"],
+        );
+        let root_path = format!("{source_drive}\\");
+        return ParsedIntent::ScanXray {
+            root_path: root_path.clone(),
+            focus_hidden,
+            summary_vi: if focus_hidden {
+                format!("Quét X-Ray tệp ẩn & NTFS ADS trên {root_path}")
+            } else {
+                format!("Phân tích X-Ray chuyên sâu phân loại tệp trên {root_path}")
+            },
+            summary_en: if focus_hidden {
+                format!("Run X-Ray hidden files & NTFS ADS scan on {root_path}")
+            } else {
+                format!("Run deep Disk X-Ray scan on {root_path}")
+            },
+        };
+    }
+
+    // 5. Orphaned App Leftover Hunter
+    if contains_any(
+        &main_clause,
+        &[
+            "tan du",
+            "app da go",
+            "ung dung da go",
+            "leftover",
+            "orphaned",
+            "rac appdata",
+            "don appdata",
+        ],
+    ) {
+        return ParsedIntent::ScanLeftovers {
+            summary_vi: "Quét thư mục tàn dư ứng dụng đã gỡ trong AppData (Thùng rác)".into(),
+            summary_en: "Scan orphaned AppData leftovers of uninstalled apps (Recycle Bin)".into(),
+        };
+    }
+
+    // 6. In-Place NTFS WOF LZX / XPRESS Compression
+    if contains_any(
+        &main_clause,
+        &[
+            "nen thu muc",
+            "nen lzx",
+            "nen xpress",
+            "nen wof",
+            "nen ntfs",
+            "nen game",
+            "nen tai cho",
+            "compress ",
+            "compact ",
+            "lzx",
+        ],
+    ) || main_clause.starts_with("nen ")
+        || main_clause == "compress"
+        || main_clause == "nen"
+    {
+        let target_query = extract_compress_target(raw);
+        let suffix_vi = target_query
+            .as_deref()
+            .map(|q| format!(" ({q})"))
+            .unwrap_or_default();
+        let suffix_en = target_query
+            .as_deref()
+            .map(|q| format!(" ({q})"))
+            .unwrap_or_default();
+        return ParsedIntent::CompressFolder {
+            target_query,
+            summary_vi: format!("Mở công cụ nén trong suốt NTFS WOF LZX tại chỗ{suffix_vi}"),
+            summary_en: format!("Open in-place NTFS WOF LZX compactor{suffix_en}"),
+        };
+    }
+
+    // 7. Game-Aware Native Relocator (Riot / Valorant / LoL / Genshin / Steam / Epic)
+    if contains_any(
+        &main_clause,
+        &[
+            "chuyen game",
+            "di chuyen game",
+            "move game",
+            "relocate game",
+            "game relocator",
+            "valorant",
+            "lien minh",
+            "league of legends",
+            "tft",
+            "genshin",
+            "honkai",
+            "star rail",
+            "zenless",
+            "hoyoverse",
+            "riot game",
+        ],
+    ) {
+        let target_drive = extract_target_drive(&main_clause);
+        let game_query = extract_game_query(&main_clause);
+        let game_label = game_query.as_deref().unwrap_or("Game").to_string();
+        let dst_vi = target_drive
+            .as_deref()
+            .map(|d| format!(" sang ổ {d}"))
+            .unwrap_or_default();
+        let dst_en = target_drive
+            .as_deref()
+            .map(|d| format!(" to {d}"))
+            .unwrap_or_default();
+        return ParsedIntent::OpenGameRelocator {
+            game_query,
+            target_drive,
+            summary_vi: format!(
+                "Mở Game Relocator gốc (Riot/Steam/Epic/HoYo) — chuyển {game_label}{dst_vi}"
+            ),
+            summary_en: format!(
+                "Open Native Game Relocator (Riot/Steam/Epic/HoYo) — move {game_label}{dst_en}"
+            ),
+        };
+    }
+
+    // 8. Duplicate File Scan (BLAKE3 / Hardlink)
+    if contains_any(
+        &main_clause,
         &[
             "file trung",
             "tep trung",
@@ -171,29 +392,40 @@ pub fn parse_command_intent(input: &str) -> ParsedIntent {
         };
     }
 
-    // 4. Explicit Goal-Based Free Space Target (e.g. "trống 30gb", "free 50gb c:", "giai phong 20 gb")
+    // 9. Explicit Goal-Based Free Space Target (supports multi-constraint exclusions!)
     if let Some(bytes) = parsed_bytes {
         if bytes >= 50 * 1024 * 1024 {
             let gb_label = format_size_short(bytes);
+            let excl_vi = if exclude_terms.is_empty() {
+                String::new()
+            } else {
+                format!(" · trừ {}", exclude_terms.join(", "))
+            };
+            let excl_en = if exclude_terms.is_empty() {
+                String::new()
+            } else {
+                format!(" · excluding {}", exclude_terms.join(", "))
+            };
             return ParsedIntent::SolveGoal {
                 target_bytes: bytes,
                 source_drive: source_drive.clone(),
                 strategy,
+                exclude_terms,
                 summary_vi: format!(
-                    "Lập kế hoạch giải phóng {gb_label} trên ổ {source_drive} ({})",
+                    "Lập kế hoạch giải phóng {gb_label} trên ổ {source_drive} ({}){excl_vi}",
                     strategy_label_vi(strategy)
                 ),
                 summary_en: format!(
-                    "Solve plan to free {gb_label} on {source_drive} ({})",
+                    "Solve plan to free {gb_label} on {source_drive} ({}){excl_en}",
                     strategy_label_en(strategy)
                 ),
             };
         }
     }
 
-    // 5. Safe Cache Cleaner (without a specific GB target)
+    // 10. Safe Cache Cleaner (without a specific GB target)
     if contains_any(
-        &norm,
+        &main_clause,
         &[
             "don rac",
             "don cache",
@@ -213,8 +445,8 @@ pub fn parse_command_intent(input: &str) -> ParsedIntent {
         };
     }
 
-    // 6. Specific Ecosystem / App Presets
-    if let Some((cat, label_vi, label_en)) = detect_preset_category(&norm) {
+    // 11. Specific Ecosystem / App Presets
+    if let Some((cat, label_vi, label_en)) = detect_preset_category(&main_clause) {
         return ParsedIntent::FilterPresets {
             category: Some(cat),
             query: None,
@@ -223,9 +455,9 @@ pub fn parse_command_intent(input: &str) -> ParsedIntent {
         };
     }
 
-    // 7. Generic "free space / giai phong" without a numeric GB -> default 25 GB Balanced goal!
+    // 12. Generic "free space / giai phong" without numeric GB -> default 25 GB Balanced goal!
     if contains_any(
-        &norm,
+        &main_clause,
         &[
             "giai phong",
             "trong o",
@@ -237,16 +469,168 @@ pub fn parse_command_intent(input: &str) -> ParsedIntent {
         ],
     ) {
         let default_bytes = 25 * 1024 * 1024 * 1024;
+        let excl_vi = if exclude_terms.is_empty() {
+            String::new()
+        } else {
+            format!(" · trừ {}", exclude_terms.join(", "))
+        };
+        let excl_en = if exclude_terms.is_empty() {
+            String::new()
+        } else {
+            format!(" · excluding {}", exclude_terms.join(", "))
+        };
         return ParsedIntent::SolveGoal {
             target_bytes: default_bytes,
             source_drive: source_drive.clone(),
             strategy,
-            summary_vi: format!("Lập kế hoạch giải phóng nhanh 25 GB trên ổ {source_drive}"),
-            summary_en: format!("Solve quick 25 GB cleanup plan on {source_drive}"),
+            exclude_terms,
+            summary_vi: format!("Lập kế hoạch giải phóng nhanh 25 GB trên ổ {source_drive}{excl_vi}"),
+            summary_en: format!("Solve quick 25 GB cleanup plan on {source_drive}{excl_en}"),
         };
     }
 
     unknown_with_hints(raw)
+}
+
+/// Splits multi-constraint exclusions like `"trong 40gb o c tru steam, adobe"` into
+/// `("trong 40gb o c", vec!["steam", "adobe"])`.
+fn split_exclusions(norm: &str) -> (String, Vec<String>) {
+    const MARKERS: &[&str] = &[
+        " ngoai tru ",
+        " khong tinh ",
+        " khong xoa ",
+        " bo qua ",
+        " tru ",
+        " excluding ",
+        " exclude ",
+        " except ",
+        " without ",
+        " skip ",
+    ];
+    let mut best: Option<(usize, usize)> = None;
+    for marker in MARKERS {
+        if let Some(pos) = norm.find(marker) {
+            if best.map(|(p, _)| pos < p).unwrap_or(true) {
+                best = Some((pos, marker.len()));
+            }
+        }
+    }
+    let Some((pos, len)) = best else {
+        return (norm.to_string(), Vec::new());
+    };
+    let main = norm[..pos].trim().to_string();
+    let tail = norm[pos + len..].trim();
+    let mut terms = Vec::new();
+    for chunk in tail.split([',', ';', '+', '/']) {
+        for sub in chunk.split(" va ").flat_map(|s| s.split(" and ")) {
+            let cleaned = sub
+                .trim()
+                .trim_start_matches("thu muc ")
+                .trim_start_matches("folder ")
+                .trim();
+            if cleaned.len() >= 2 && !terms.iter().any(|t| t == cleaned) {
+                terms.push(cleaned.to_string());
+            }
+        }
+    }
+    (main, terms)
+}
+
+fn extract_folder_hint(raw: &str, norm: &str) -> Option<String> {
+    // Explicit Windows path like D:\Photos or C:\Users\...\Pictures
+    for tok in raw.split_whitespace() {
+        let cleaned = tok.trim_matches(['"', '\'', ',', ';']);
+        if cleaned.len() >= 3
+            && cleaned.as_bytes()[0].is_ascii_alphabetic()
+            && cleaned.as_bytes()[1] == b':'
+            && (cleaned.as_bytes()[2] == b'\\' || cleaned.as_bytes()[2] == b'/')
+        {
+            return Some(cleaned.replace('/', "\\"));
+        }
+    }
+    if contains_any(norm, &["pictures", "thu vien anh", "hinh anh"]) {
+        return Some("Pictures".into());
+    }
+    if contains_any(norm, &["downloads", "tai ve"]) {
+        return Some("Downloads".into());
+    }
+    if contains_any(norm, &["desktop", "man hinh chinh"]) {
+        return Some("Desktop".into());
+    }
+    None
+}
+
+fn extract_compress_target(raw: &str) -> Option<String> {
+    let norm = fold_vietnamese_ascii(raw);
+    const PREFIXES: &[&str] = &[
+        "nen thu muc ",
+        "nen folder ",
+        "nen game ",
+        "nen lzx ",
+        "nen xpress ",
+        "nen wof ",
+        "nen ntfs ",
+        "nen tai cho ",
+        "nen ",
+        "compress folder ",
+        "compress ",
+        "compact ",
+    ];
+    for p in PREFIXES {
+        if let Some(byte_pos) = norm.find(p) {
+            // Convert ASCII-folded byte offset into character offset (1:1 with `raw` Unicode chars!)
+            let char_skip = norm[..byte_pos].chars().count() + p.chars().count();
+            let rest: String = raw.chars().skip(char_skip).collect();
+            let rest_clean = rest
+                .trim()
+                .trim_end_matches(" lzx")
+                .trim_end_matches(" LZX")
+                .trim();
+            if !rest_clean.is_empty()
+                && !matches!(
+                    rest_clean.to_ascii_lowercase().as_str(),
+                    "lzx" | "xpress" | "xpress8k" | "xpress16k" | "wof" | "ntfs"
+                )
+            {
+                return Some(rest_clean.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn extract_target_drive(norm: &str) -> Option<String> {
+    for marker in ["sang ", "qua ", "den ", "to ", "into "] {
+        if let Some(pos) = norm.find(marker) {
+            if let Some(d) = extract_requested_drive(&norm[pos + marker.len()..]) {
+                return Some(d);
+            }
+        }
+    }
+    None
+}
+
+fn extract_game_query(norm: &str) -> Option<String> {
+    const KNOWN_GAMES: &[(&str, &str)] = &[
+        ("valorant", "VALORANT"),
+        ("lien minh", "League of Legends"),
+        ("league of legends", "League of Legends"),
+        ("lol", "League of Legends"),
+        ("tft", "TFT"),
+        ("genshin", "Genshin Impact"),
+        ("honkai", "Honkai: Star Rail"),
+        ("star rail", "Honkai: Star Rail"),
+        ("zenless", "Zenless Zone Zero"),
+        ("riot", "Riot Games"),
+        ("steam", "Steam"),
+        ("epic", "Epic Games"),
+    ];
+    for (needle, label) in KNOWN_GAMES {
+        if norm.contains(needle) {
+            return Some((*label).to_string());
+        }
+    }
+    None
 }
 
 fn detect_preset_category(norm: &str) -> Option<(PresetCategory, &'static str, &'static str)> {
@@ -392,18 +776,20 @@ fn unknown_with_hints(raw: &str) -> ParsedIntent {
     ParsedIntent::Unknown {
         raw: raw.to_string(),
         suggestions_vi: vec![
-            "trống 30gb ổ C".into(),
-            "dọn cache gpu".into(),
-            "chuyển game".into(),
-            "tìm file trùng > 20mb".into(),
-            "khôi phục sau cài lại win".into(),
+            "trống 40gb ổ C trừ Steam".into(),
+            "chuyển game Valorant sang ổ D".into(),
+            "quét file ẩn ổ C".into(),
+            "tìm ảnh trùng trong Pictures".into(),
+            "nén thư mục Genshin".into(),
+            "dọn tàn dư app đã gỡ".into(),
         ],
         suggestions_en: vec![
-            "free 30gb on C:".into(),
-            "clean safe caches".into(),
-            "move ai models".into(),
-            "find duplicates > 20mb".into(),
-            "reinstall survival kit".into(),
+            "free 40gb on C: exclude Steam".into(),
+            "move game Valorant to D:".into(),
+            "scan hidden files on C:".into(),
+            "find similar photos in Pictures".into(),
+            "compress Genshin folder".into(),
+            "clean app leftovers".into(),
         ],
     }
 }

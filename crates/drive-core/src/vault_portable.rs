@@ -20,6 +20,7 @@ use crate::models::{
     VerifyLevel,
 };
 use crate::safety::evaluate_safety_rules;
+use crate::security::DpapiIntegrityKey;
 use crate::win_api::extended_path::{
     is_same_or_subpath, normalize_for_compare, strip_extended_prefix, to_extended_path,
 };
@@ -29,6 +30,18 @@ use crate::win_api::known_folder::{
 };
 
 pub const VAULT_MANIFEST_FILENAME: &str = ".driveshift-vault.json";
+const VAULT_MANIFEST_MAC_DOMAIN: &[u8] = b"DriveShift:v4:PortableVaultManifest:v1";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ManifestIntegrityStatus {
+    /// DPAPI-backed keyed-BLAKE3 MAC verified cleanly for this Windows user.
+    Verified,
+    /// Manifest was written without an integrity MAC (legacy v2/v3 vault or unkeyed export).
+    UnsignedLegacy,
+    /// Manifest content was modified externally after signing (or signed by a different Windows profile).
+    Tampered,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,6 +51,8 @@ pub struct PortableVaultManifest {
     pub vault_root: String,
     pub updated_at: DateTime<Utc>,
     pub entries: Vec<PortableVaultEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub integrity_mac: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -79,6 +94,7 @@ pub struct PortableVaultInspection {
     pub manifest_path: String,
     pub manifest_found: bool,
     pub updated_at: Option<DateTime<Utc>>,
+    pub integrity_status: ManifestIntegrityStatus,
     pub items: Vec<InspectedVaultEntry>,
 }
 
@@ -99,8 +115,18 @@ pub struct ReattachSummary {
 }
 
 /// Exports / synchronizes `.driveshift-vault.json` inside `vault_root` from all `relocated_items`
-/// in SQLite whose `current_target_path` lives inside `vault_root`.
+/// in SQLite whose `current_target_path` lives inside `vault_root`, signed with DPAPI Keyed-MAC.
 pub fn sync_portable_vault_manifest(db: &Database, vault_root: &Path) -> Result<PathBuf> {
+    let key = DpapiIntegrityKey::default_for_current_user().ok();
+    sync_portable_vault_manifest_with_key(db, vault_root, key.as_ref())
+}
+
+/// Deterministic variant accepting an explicit `DpapiIntegrityKey` (used in isolated tests).
+pub fn sync_portable_vault_manifest_with_key(
+    db: &Database,
+    vault_root: &Path,
+    integrity_key: Option<&DpapiIntegrityKey>,
+) -> Result<PathBuf> {
     let clean_root = strip_extended_prefix(vault_root);
     if !clean_root.exists() {
         std::fs::create_dir_all(to_extended_path(&clean_root))
@@ -137,13 +163,19 @@ pub fn sync_portable_vault_manifest(db: &Database, vault_root: &Path) -> Result<
         });
     }
 
-    let manifest = PortableVaultManifest {
-        schema_version: 1,
+    let mut manifest = PortableVaultManifest {
+        schema_version: 2,
         app_version: env!("CARGO_PKG_VERSION").to_string(),
         vault_root: clean_root.to_string_lossy().into_owned(),
         updated_at: Utc::now(),
         entries,
+        integrity_mac: None,
     };
+
+    if let Some(k) = integrity_key {
+        let payload = canonical_manifest_payload(&manifest);
+        manifest.integrity_mac = Some(k.sign_mac(VAULT_MANIFEST_MAC_DOMAIN, &payload));
+    }
 
     write_manifest_atomic(&clean_root, &manifest)
 }
@@ -172,8 +204,18 @@ pub fn sync_all_vault_manifests(db: &Database) -> Vec<PathBuf> {
     written
 }
 
-/// Inspects `<vault_root>\.driveshift-vault.json` and classifies every entry's re-attach readiness.
+/// Inspects `<vault_root>\.driveshift-vault.json`, verifies its DPAPI Keyed-MAC integrity, and
+/// classifies every entry's re-attach readiness.
 pub fn inspect_portable_vault(vault_root: &Path) -> Result<PortableVaultInspection> {
+    let key = DpapiIntegrityKey::default_for_current_user().ok();
+    inspect_portable_vault_with_key(vault_root, key.as_ref())
+}
+
+/// Deterministic variant accepting an explicit `DpapiIntegrityKey` (used in isolated tests).
+pub fn inspect_portable_vault_with_key(
+    vault_root: &Path,
+    integrity_key: Option<&DpapiIntegrityKey>,
+) -> Result<PortableVaultInspection> {
     let clean_root = strip_extended_prefix(vault_root);
     let manifest_path = clean_root.join(VAULT_MANIFEST_FILENAME);
     if !manifest_path.is_file() {
@@ -182,6 +224,7 @@ pub fn inspect_portable_vault(vault_root: &Path) -> Result<PortableVaultInspecti
             manifest_path: manifest_path.to_string_lossy().into_owned(),
             manifest_found: false,
             updated_at: None,
+            integrity_status: ManifestIntegrityStatus::UnsignedLegacy,
             items: Vec::new(),
         });
     }
@@ -194,6 +237,19 @@ pub fn inspect_portable_vault(vault_root: &Path) -> Result<PortableVaultInspecti
             manifest_path.display()
         ))
     })?;
+
+    let integrity_status = match (&manifest.integrity_mac, integrity_key) {
+        (None, _) => ManifestIntegrityStatus::UnsignedLegacy,
+        (Some(mac), Some(k)) => {
+            let payload = canonical_manifest_payload(&manifest);
+            if k.verify_mac(VAULT_MANIFEST_MAC_DOMAIN, &payload, mac) {
+                ManifestIntegrityStatus::Verified
+            } else {
+                ManifestIntegrityStatus::Tampered
+            }
+        }
+        (Some(_), None) => ManifestIntegrityStatus::Tampered,
+    };
 
     let mut items = Vec::with_capacity(manifest.entries.len());
     for entry in manifest.entries {
@@ -213,6 +269,7 @@ pub fn inspect_portable_vault(vault_root: &Path) -> Result<PortableVaultInspecti
         manifest_path: manifest_path.to_string_lossy().into_owned(),
         manifest_found: true,
         updated_at: Some(manifest.updated_at),
+        integrity_status,
         items,
     })
 }
@@ -221,15 +278,32 @@ pub fn inspect_portable_vault(vault_root: &Path) -> Result<PortableVaultInspecti
 /// Windows system and registers them in local SQLite `state.db`.
 ///
 /// Strict Zero-Data-Loss rule: NEVER overwrites or deletes an existing file/folder at
-/// `original_source_path`!
+/// `original_source_path`, and rejects manifests whose DPAPI Keyed-MAC fails verification!
 pub fn reattach_portable_vault(
     vault_root: &Path,
     entry_ids: &[String],
     db: &Database,
 ) -> Result<ReattachSummary> {
-    let inspection = inspect_portable_vault(vault_root)?;
+    let key = DpapiIntegrityKey::default_for_current_user().ok();
+    reattach_portable_vault_with_key(vault_root, entry_ids, db, key.as_ref())
+}
+
+/// Deterministic variant accepting an explicit `DpapiIntegrityKey` (used in isolated tests).
+pub fn reattach_portable_vault_with_key(
+    vault_root: &Path,
+    entry_ids: &[String],
+    db: &Database,
+    integrity_key: Option<&DpapiIntegrityKey>,
+) -> Result<ReattachSummary> {
+    let inspection = inspect_portable_vault_with_key(vault_root, integrity_key)?;
     if !inspection.manifest_found {
         return Err(DriveShiftError::NotFound(inspection.manifest_path));
+    }
+    if inspection.integrity_status == ManifestIntegrityStatus::Tampered {
+        return Err(DriveShiftError::Blocked {
+            code: "VAULT_MANIFEST_TAMPERED".into(),
+            reason: "Chữ ký toàn vẹn DPAPI của tệp .driveshift-vault.json không khớp (tệp có thể đã bị chỉnh sửa bên ngoài).".into(),
+        });
     }
 
     let selected: HashSet<&str> = entry_ids.iter().map(String::as_str).collect();
@@ -523,4 +597,30 @@ fn compute_relative_subpath(root: &Path, child: &Path) -> String {
         .unwrap_or("")
         .trim_start_matches(['\\', '/']);
     trimmed.to_string()
+}
+
+fn canonical_manifest_payload(manifest: &PortableVaultManifest) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(&manifest.schema_version.to_le_bytes());
+    out.push(0);
+    out.extend_from_slice(manifest.vault_root.as_bytes());
+    out.push(0);
+    out.extend_from_slice(&(manifest.entries.len() as u64).to_le_bytes());
+    for e in &manifest.entries {
+        out.push(0x1f);
+        out.extend_from_slice(e.id.as_bytes());
+        out.push(0);
+        out.extend_from_slice(e.relative_vault_path.as_bytes());
+        out.push(0);
+        out.extend_from_slice(e.original_source_path.as_bytes());
+        out.push(0);
+        out.extend_from_slice(e.link_type.as_str().as_bytes());
+        out.push(0);
+        if let Some(ref g) = e.known_folder_guid {
+            out.extend_from_slice(g.as_bytes());
+        }
+        out.push(0);
+        out.extend_from_slice(&e.size_bytes.to_le_bytes());
+    }
+    out
 }

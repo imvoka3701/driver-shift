@@ -763,3 +763,182 @@ fn canonical_action_digest(action: &str, items: &[String]) -> [u8; 32] {
     }
     *hasher.finalize().as_bytes()
 }
+
+// ============================================================================
+// Phase 4: Windows DPAPI Sealed Integrity Key & Keyed-BLAKE3 MAC Verification
+// ============================================================================
+
+/// Machine+User-scoped 256-bit keyed-BLAKE3 integrity key sealed at rest via Win32 DPAPI
+/// (`CryptProtectData` / `CryptUnprotectData`, strictly bound to the current Windows user account).
+///
+/// Protects `.driveshift-vault.json` manifests and critical SQLite `relocated_items` records
+/// against silent external tampering without hardcoding any secret in the binary.
+#[derive(Clone)]
+pub struct DpapiIntegrityKey {
+    key: [u8; 32],
+}
+
+impl DpapiIntegrityKey {
+    /// Loads (or generates & seals with DPAPI) the integrity key at `key_path`.
+    pub fn load_or_create(key_path: &Path) -> Result<Self> {
+        if key_path.is_file() {
+            let sealed = std::fs::read(key_path).map_err(|e| DriveShiftError::io(key_path, e))?;
+            let raw = dpapi_unseal(&sealed)?;
+            if raw.len() == 32 {
+                let mut key = [0u8; 32];
+                key.copy_from_slice(&raw);
+                return Ok(Self { key });
+            }
+        }
+
+        // Generate 256 bits of OS CSPRNG entropy and seal with current-user DPAPI
+        let mut seed = [0u8; 32];
+        seed[..16].copy_from_slice(Uuid::new_v4().as_bytes());
+        seed[16..32].copy_from_slice(Uuid::new_v4().as_bytes());
+        let key = blake3::derive_key("DriveShift v4 DPAPI Storage Integrity Key", &seed);
+        let sealed = dpapi_seal(&key)?;
+
+        if let Some(parent) = key_path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| DriveShiftError::io(parent, e))?;
+        }
+        let tmp_path = key_path.with_extension(format!(
+            "tmp_{}",
+            &Uuid::new_v4().simple().to_string()[..8]
+        ));
+        std::fs::write(&tmp_path, &sealed).map_err(|e| DriveShiftError::io(&tmp_path, e))?;
+        if key_path.exists() {
+            let _ = std::fs::remove_file(key_path);
+        }
+        std::fs::rename(&tmp_path, key_path).map_err(|e| DriveShiftError::io(key_path, e))?;
+
+        Ok(Self { key })
+    }
+
+    /// Loads or initializes the default current-user DPAPI integrity key in `%LOCALAPPDATA%\DriveShift`.
+    pub fn default_for_current_user() -> Result<Self> {
+        let base = std::env::var_os("LOCALAPPDATA")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        let key_path = base.join("DriveShift").join(".integrity.dpapi");
+        Self::load_or_create(&key_path)
+    }
+
+    /// Computes a domain-separated keyed-BLAKE3 hex MAC over `payload`.
+    pub fn sign_mac(&self, domain: &[u8], payload: &[u8]) -> String {
+        let mut hasher = blake3::Hasher::new_keyed(&self.key);
+        hasher.update(domain);
+        hasher.update(b"\0");
+        hasher.update(payload);
+        hasher.finalize().to_hex().to_string()
+    }
+
+    /// Constant-time keyed-BLAKE3 MAC verification over `payload`.
+    pub fn verify_mac(&self, domain: &[u8], payload: &[u8], expected_hex: &str) -> bool {
+        let Ok(expected) = blake3::Hash::from_hex(expected_hex.trim()) else {
+            return false;
+        };
+        let mut hasher = blake3::Hasher::new_keyed(&self.key);
+        hasher.update(domain);
+        hasher.update(b"\0");
+        hasher.update(payload);
+        hasher.finalize() == expected
+    }
+}
+
+const DPAPI_ENTROPY: &[u8] = b"DriveShift:v4:DPAPI:Entropy:2026";
+
+/// Seals `plaintext` using Win32 DPAPI (`CryptProtectData`, current user scope, silent no-UI).
+#[cfg(windows)]
+pub fn dpapi_seal(plaintext: &[u8]) -> Result<Vec<u8>> {
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Cryptography::{
+        CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+
+    let mut in_buf = plaintext.to_vec();
+    let in_blob = CRYPT_INTEGER_BLOB {
+        cbData: in_buf.len() as u32,
+        pbData: in_buf.as_mut_ptr(),
+    };
+    let mut ent_buf = DPAPI_ENTROPY.to_vec();
+    let ent_blob = CRYPT_INTEGER_BLOB {
+        cbData: ent_buf.len() as u32,
+        pbData: ent_buf.as_mut_ptr(),
+    };
+    let mut out_blob = CRYPT_INTEGER_BLOB::default();
+
+    let ok = unsafe {
+        CryptProtectData(
+            &in_blob,
+            windows::core::PCWSTR::null(),
+            Some(&ent_blob),
+            None,
+            None,
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut out_blob,
+        )
+    };
+    if let Err(e) = ok {
+        return Err(DriveShiftError::Win32 {
+            operation: "CryptProtectData".into(),
+            code: e.code().0 as u32,
+            message: "Không thể niêm phong khóa bảo vệ DPAPI Windows.".into(),
+        });
+    }
+
+    let out = unsafe {
+        let slice = std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize);
+        let vec = slice.to_vec();
+        let _ = LocalFree(HLOCAL(out_blob.pbData as *mut _));
+        vec
+    };
+    Ok(out)
+}
+
+/// Unseals `ciphertext` previously protected by `dpapi_seal` under the same Windows user account.
+#[cfg(windows)]
+pub fn dpapi_unseal(ciphertext: &[u8]) -> Result<Vec<u8>> {
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Cryptography::{
+        CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+
+    let mut in_buf = ciphertext.to_vec();
+    let in_blob = CRYPT_INTEGER_BLOB {
+        cbData: in_buf.len() as u32,
+        pbData: in_buf.as_mut_ptr(),
+    };
+    let mut ent_buf = DPAPI_ENTROPY.to_vec();
+    let ent_blob = CRYPT_INTEGER_BLOB {
+        cbData: ent_buf.len() as u32,
+        pbData: ent_buf.as_mut_ptr(),
+    };
+    let mut out_blob = CRYPT_INTEGER_BLOB::default();
+
+    let ok = unsafe {
+        CryptUnprotectData(
+            &in_blob,
+            None,
+            Some(&ent_blob),
+            None,
+            None,
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut out_blob,
+        )
+    };
+    if let Err(e) = ok {
+        return Err(DriveShiftError::Win32 {
+            operation: "CryptUnprotectData".into(),
+            code: e.code().0 as u32,
+            message: "Không thể giải mã khóa bảo vệ DPAPI Windows (dữ liệu có thể đã bị sửa).".into(),
+        });
+    }
+
+    let out = unsafe {
+        let slice = std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize);
+        let vec = slice.to_vec();
+        let _ = LocalFree(HLOCAL(out_blob.pbData as *mut _));
+        vec
+    };
+    Ok(out)
+}

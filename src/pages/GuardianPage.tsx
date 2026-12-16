@@ -182,6 +182,8 @@ export function GuardianPage() {
   const updateAutopilotRule = useAppStore((s) => s.updateAutopilotRule);
   const evaluateGuardianNow = useAppStore((s) => s.evaluateGuardianNow);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
+  const setCockpitSubTab = useAppStore((s) => s.setCockpitSubTab);
+  const addDroppedPaths = useAppStore((s) => s.addDroppedPaths);
   const solveAutopilotPlan = useAppStore((s) => s.solveAutopilotPlan);
   const saveSettings = useAppStore((s) => s.saveSettings);
   const contextMenuEnabled = useAppStore((s) => s.contextMenuEnabled);
@@ -189,6 +191,11 @@ export function GuardianPage() {
   const toggleExplorerContextMenu = useAppStore(
     (s) => s.toggleExplorerContextMenu
   );
+  const startupDetails = useAppStore((s) => s.startupDetails);
+  const loadWindowsStartupDetails = useAppStore(
+    (s) => s.loadWindowsStartupDetails
+  );
+  const toggleWindowsStartup = useAppStore((s) => s.toggleWindowsStartup);
 
   // Settings form synced with bootstrap
   const [defaultTargetRoot, setDefaultTargetRoot] = useState(
@@ -210,10 +217,12 @@ export function GuardianPage() {
     bootstrap?.settings.minimizeToTray ?? false
   );
   const [ctxBusy, setCtxBusy] = useState(false);
+  const [startupBusy, setStartupBusy] = useState(false);
 
   useEffect(() => {
     void loadAutopilotRules();
-  }, [loadAutopilotRules]);
+    void loadWindowsStartupDetails();
+  }, [loadAutopilotRules, loadWindowsStartupDetails]);
 
   useEffect(() => {
     if (!bootstrap) return;
@@ -247,6 +256,12 @@ export function GuardianPage() {
     setCtxBusy(true);
     await toggleExplorerContextMenu(!contextMenuEnabled);
     setCtxBusy(false);
+  };
+
+  const handleToggleStartup = async () => {
+    setStartupBusy(true);
+    await toggleWindowsStartup(!(startupDetails?.enabled ?? false));
+    setStartupBusy(false);
   };
 
   return (
@@ -352,17 +367,41 @@ export function GuardianPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      const gb = Math.max(
-                        10,
-                        Math.round(al.reclaimableBytes / 1024 ** 3)
-                      );
-                      setActiveTab("autopilot");
-                      void solveAutopilotPlan({ targetGb: gb });
+                      if (
+                        al.kind === "COLD_DOWNLOADS" &&
+                        al.suggestedPaths.length > 0
+                      ) {
+                        setActiveTab("cockpit");
+                        setCockpitSubTab("manual");
+                        void addDroppedPaths(al.suggestedPaths);
+                      } else if (al.kind === "STALE_SAFETY_BACKUP") {
+                        setActiveTab("vault");
+                      } else {
+                        const gb = Math.max(
+                          10,
+                          Math.round(al.reclaimableBytes / 1024 ** 3)
+                        );
+                        setActiveTab("autopilot");
+                        void solveAutopilotPlan({ targetGb: gb });
+                      }
                     }}
                     className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition"
                   >
                     <Sparkles className="h-3 w-3" />
-                    <span>{isEn ? "Solve Now" : "Giải phóng ngay"}</span>
+                    <span>
+                      {al.kind === "COLD_DOWNLOADS" &&
+                      al.suggestedPaths.length > 0
+                        ? isEn
+                          ? "Stage in Move Queue"
+                          : "Đẩy vào hàng đợi chuyển"
+                        : al.kind === "STALE_SAFETY_BACKUP"
+                          ? isEn
+                            ? "Open Vault"
+                            : "Mở Kho Vault"
+                          : isEn
+                            ? "Solve Now"
+                            : "Giải phóng ngay"}
+                    </span>
                   </button>
                 </div>
               ))}
@@ -468,6 +507,42 @@ export function GuardianPage() {
               )}
             >
               {contextMenuEnabled ? "ENABLED" : "OFF"}
+            </button>
+          </div>
+
+          {/* Windows Startup Minimized (HKCU Run) */}
+          <div className="surface-elevated flex items-start justify-between gap-3 rounded-lg p-3.5 md:col-span-2">
+            <div>
+              <p className="text-[13px] font-semibold text-[var(--text-primary)]">
+                {isEn
+                  ? "Start Minimized with Windows (HKCU Run)"
+                  : "Khởi động thu gọn cùng Windows (HKCU Run)"}
+              </p>
+              <p className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
+                {isEn
+                  ? "Auto-starts Guardian silently in System Tray with 6-hour anti-spam toast cooldown. Zero Admin UAC required."
+                  : "Tự chạy ngầm Guardian ở khay hệ thống kèm chống spam thông báo 6 giờ/luật. Chạy hoàn toàn quyền User (asInvoker)."}
+              </p>
+              {startupDetails?.isEphemeralExe && (
+                <p className="mt-1 font-mono text-[10.5px] text-[var(--warn)]">
+                  {isEn
+                    ? "Running from Temp/Downloads — install permanently before enabling Windows startup."
+                    : "Đang chạy từ thư mục Temp/Downloads — hãy cài cố định trước khi bật tự khởi động."}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              disabled={startupBusy}
+              onClick={() => void handleToggleStartup()}
+              className={cn(
+                "shrink-0 rounded-md border px-2.5 py-1 font-mono text-[11px] font-bold transition",
+                startupDetails?.enabled
+                  ? "border-[var(--ok)]/40 bg-[var(--ok-soft)] text-[var(--ok)]"
+                  : "border-[var(--border-strong)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
+              )}
+            >
+              {startupDetails?.enabled ? "ENABLED" : "OFF"}
             </button>
           </div>
         </div>

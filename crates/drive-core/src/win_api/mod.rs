@@ -6,9 +6,11 @@ pub mod fs_ops;
 pub mod junction;
 pub mod known_folder;
 pub mod locks;
+pub mod notify;
 pub mod registry;
 pub mod reparse;
 pub mod single_instance;
+pub mod startup;
 
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;

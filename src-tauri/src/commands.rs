@@ -26,6 +26,12 @@ use drive_core::dedup::{
 };
 use drive_core::engine::{ProgressCallback, TransferControl, TransferEngine};
 use drive_core::error::DriveShiftError;
+use drive_core::game_relocator::{
+    collect_game_catalog_paths as core_collect_game_catalog_paths,
+    discover_installed_games as core_discover_installed_games,
+    relocate_game_native as core_relocate_game_native, GameDiscoveryReport, GameRelocateRequest,
+    GameRelocateResult,
+};
 use drive_core::growth::{
     capture_storage_snapshot as core_capture_storage_snapshot,
     compute_growth_diff as core_compute_growth_diff, StorageGrowthReport, StorageSnapshotSummary,
@@ -78,6 +84,7 @@ use drive_core::xray::{
 use drive_core::win_api::context_menu::{
     is_ephemeral_exe_path, is_explorer_context_menu_enabled, set_explorer_context_menu,
 };
+use drive_core::win_api::startup::{is_windows_startup_enabled, set_windows_startup};
 use drive_core::win_api::drives::{
     get_drive_info_for_path, list_drives, resolve_default_vault_root,
 };
@@ -1504,6 +1511,125 @@ pub async fn decompress_folder_in_place(
 #[tauri::command]
 pub async fn cancel_compactor(state: State<'_, AppState>) -> Result<bool, CommandError> {
     Ok(state.trigger_compactor_cancel())
+}
+
+// ============================================================================
+// DriveShift v4.0 Phase 4: Game-Aware Native Relocator, Startup & DPAPI Audit
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedGameDiscoveryReport {
+    pub report: GameDiscoveryReport,
+    pub action_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowsStartupDetails {
+    pub enabled: bool,
+    pub is_ephemeral_exe: bool,
+    pub exe_path: String,
+}
+
+#[tauri::command]
+pub async fn discover_installed_games(
+    state: State<'_, AppState>,
+) -> Result<SignedGameDiscoveryReport, CommandError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_game_cancel(Some(cancel.clone()));
+
+    let res = tokio::task::spawn_blocking(move || core_discover_installed_games(&cancel))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))
+        .and_then(|r| r.map_err(CommandError::from));
+
+    state.set_game_cancel(None);
+    let report = res?;
+    let allowed = core_collect_game_catalog_paths(&report);
+    let issued = state
+        .token_manager
+        .issue_catalog_token("GAME_NATIVE_RELOCATE", &allowed);
+
+    Ok(SignedGameDiscoveryReport {
+        report,
+        action_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
+}
+
+#[tauri::command]
+pub async fn cancel_game_operation(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    Ok(state.trigger_game_cancel())
+}
+
+#[tauri::command]
+pub async fn relocate_game_native(
+    state: State<'_, AppState>,
+    request: GameRelocateRequest,
+    action_token: String,
+) -> Result<GameRelocateResult, CommandError> {
+    // Zero-Trust Backend Verification: game install_path must come from the signed Rust discovery scan!
+    state
+        .token_manager
+        .verify_catalog_subset_token(
+            &action_token,
+            "GAME_NATIVE_RELOCATE",
+            std::slice::from_ref(&request.install_path),
+        )
+        .map_err(CommandError::from)?;
+
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_game_cancel(Some(cancel.clone()));
+
+    let res = tokio::task::spawn_blocking(move || core_relocate_game_native(&request, &cancel))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))
+        .and_then(|r| r.map_err(CommandError::from));
+
+    state.set_game_cancel(None);
+    res
+}
+
+#[tauri::command]
+pub async fn get_windows_startup_details() -> Result<WindowsStartupDetails, CommandError> {
+    tokio::task::spawn_blocking(|| {
+        let exe = std::env::current_exe().unwrap_or_default();
+        WindowsStartupDetails {
+            enabled: is_windows_startup_enabled(),
+            is_ephemeral_exe: is_ephemeral_exe_path(&exe),
+            exe_path: exe.to_string_lossy().into_owned(),
+        }
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn set_windows_startup_enabled(enabled: bool) -> Result<bool, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        let exe = std::env::current_exe().map_err(|e| DriveShiftError::io(Path::new("exe"), e))?;
+        set_windows_startup(enabled, &exe)?;
+        Ok::<bool, DriveShiftError>(is_windows_startup_enabled())
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn verify_vault_db_integrity(
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        let key = drive_core::security::DpapiIntegrityKey::default_for_current_user()?;
+        db.verify_relocated_items_integrity_with_key(&key)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
 }
 
 fn emit_job_outcome(

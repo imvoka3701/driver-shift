@@ -174,6 +174,11 @@ impl Database {
             "ALTER TABLE relocated_items ADD COLUMN target_volume_serial INTEGER NOT NULL DEFAULT 0",
             [],
         );
+        // Idempotent migration for v4.0 DPAPI Keyed-MAC row integrity protection
+        let _ = conn.execute(
+            "ALTER TABLE relocated_items ADD COLUMN integrity_mac TEXT",
+            [],
+        );
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
         })
@@ -556,12 +561,16 @@ impl Database {
         ))
         .map(|d| d.volume_serial)
         .unwrap_or(0);
+        let mac = crate::security::DpapiIntegrityKey::default_for_current_user()
+            .ok()
+            .map(|k| k.sign_mac(RELOCATED_ROW_MAC_DOMAIN, &relocated_item_mac_payload(item)));
         let conn = self.lock();
         conn.execute(
             "INSERT INTO relocated_items (
                 id, job_id, original_path, current_target_path, link_type,
-                known_folder_guid, size_bytes, health_status, moved_at, target_volume_serial
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                known_folder_guid, size_bytes, health_status, moved_at, target_volume_serial,
+                integrity_mac
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 item.id,
                 item.job_id,
@@ -573,6 +582,7 @@ impl Database {
                 item.health_status.as_str(),
                 item.moved_at.to_rfc3339(),
                 vol_serial as i64,
+                mac,
             ],
         )?;
         Ok(())
@@ -619,12 +629,66 @@ impl Database {
         let vol_serial = crate::win_api::drives::get_drive_info_for_path(Path::new(new_target_path))
             .map(|d| d.volume_serial)
             .unwrap_or(0);
+        {
+            let conn = self.lock();
+            conn.execute(
+                "UPDATE relocated_items SET current_target_path = ?1, target_volume_serial = ?2 WHERE id = ?3",
+                params![new_target_path, vol_serial as i64, id],
+            )?;
+        }
+        if let Ok(key) = crate::security::DpapiIntegrityKey::default_for_current_user() {
+            let _ = self.sign_relocated_item_with_key(id, &key);
+        }
+        Ok(())
+    }
+
+    /// Re-signs a `relocated_items` row using an explicit `DpapiIntegrityKey`.
+    pub fn sign_relocated_item_with_key(
+        &self,
+        id: &str,
+        key: &crate::security::DpapiIntegrityKey,
+    ) -> Result<()> {
+        let item = self.get_relocated_item(id)?;
+        let mac = key.sign_mac(RELOCATED_ROW_MAC_DOMAIN, &relocated_item_mac_payload(&item));
         let conn = self.lock();
         conn.execute(
-            "UPDATE relocated_items SET current_target_path = ?1, target_volume_serial = ?2 WHERE id = ?3",
-            params![new_target_path, vol_serial as i64, id],
+            "UPDATE relocated_items SET integrity_mac = ?1 WHERE id = ?2",
+            params![mac, id],
         )?;
         Ok(())
+    }
+
+    /// Verifies DPAPI Keyed-MAC signatures on every signed `relocated_items` row in SQLite.
+    /// Returns the list of tampered item IDs whose paths/link metadata were modified externally.
+    pub fn verify_relocated_items_integrity_with_key(
+        &self,
+        key: &crate::security::DpapiIntegrityKey,
+    ) -> Result<Vec<String>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, job_id, original_path, current_target_path, link_type,
+                    known_folder_guid, size_bytes, health_status, moved_at, integrity_mac
+             FROM relocated_items",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            let item = row_to_relocated(row)?;
+            let mac: Option<String> = row.get(9)?;
+            Ok((item, mac))
+        })?;
+        let mut tampered_ids = Vec::new();
+        for r in rows {
+            let (item, mac_opt) = r?;
+            if let Some(mac) = mac_opt {
+                if !key.verify_mac(
+                    RELOCATED_ROW_MAC_DOMAIN,
+                    &relocated_item_mac_payload(&item),
+                    &mac,
+                ) {
+                    tampered_ids.push(item.id);
+                }
+            }
+        }
+        Ok(tampered_ids)
     }
 
     pub fn get_relocated_volume_serial(&self, id: &str) -> Result<u32> {
@@ -1083,4 +1147,24 @@ fn row_to_relocated(row: &rusqlite::Row<'_>) -> rusqlite::Result<RelocatedItem> 
         health_status: HealthStatus::from_str(&health_s).unwrap_or(HealthStatus::Broken),
         moved_at: parse_rfc3339(&moved_s),
     })
+}
+
+const RELOCATED_ROW_MAC_DOMAIN: &[u8] = b"DriveShift:v4:RelocatedItemRow:v1";
+
+fn relocated_item_mac_payload(item: &RelocatedItem) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(item.id.as_bytes());
+    out.push(0);
+    out.extend_from_slice(item.job_id.as_bytes());
+    out.push(0);
+    out.extend_from_slice(item.original_path.as_bytes());
+    out.push(0);
+    out.extend_from_slice(item.current_target_path.as_bytes());
+    out.push(0);
+    out.extend_from_slice(item.link_type.as_str().as_bytes());
+    out.push(0);
+    if let Some(ref g) = item.known_folder_guid {
+        out.extend_from_slice(g.as_bytes());
+    }
+    out
 }

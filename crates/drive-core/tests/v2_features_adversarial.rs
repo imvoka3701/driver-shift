@@ -305,6 +305,7 @@ fn portable_vault_refuses_to_overwrite_existing_source_conflict() {
             size_bytes: 100,
             moved_at: chrono::Utc::now(),
         }],
+        integrity_mac: None,
     };
     fs::write(
         vault_root.join(VAULT_MANIFEST_FILENAME),
@@ -346,6 +347,7 @@ fn portable_vault_blocks_path_traversal_attack_in_manifest() {
             size_bytes: 100,
             moved_at: chrono::Utc::now(),
         }],
+        integrity_mac: None,
     };
     fs::write(
         vault_root.join(VAULT_MANIFEST_FILENAME),

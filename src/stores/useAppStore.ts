@@ -18,6 +18,9 @@ import type {
   DraftQueueItem,
   DriveInfo,
   DuplicateScanReport,
+  GameDiscoveryReport,
+  GameRelocateRequest,
+  GameRelocateResult,
   InterruptedJobInfo,
   JobStatus,
   LeftoverCleanupResult,
@@ -44,6 +47,7 @@ import type {
   VaultSubTab,
   VerifyLevel,
   VolumeRelinkCandidate,
+  WindowsStartupDetails,
   XrayCleanupResult,
   XrayReport,
 } from "../types";
@@ -157,6 +161,14 @@ interface AppStoreState {
   compactorLastResult: CompressionResult | null;
   compactorLastDecompress: DecompressionResult | null;
 
+  // DriveShift v4.0 Phase 4: Game-Aware Native Relocator & Windows Startup State
+  gameReport: GameDiscoveryReport | null;
+  gameToken: string | null;
+  gameBusy: boolean;
+  gameLastResult: GameRelocateResult | null;
+  gameFilterQuery: string;
+  startupDetails: WindowsStartupDetails | null;
+
   // Toast feedback
   toasts: ToastMessage[];
 
@@ -228,6 +240,7 @@ interface AppStoreState {
     targetGb?: number;
     sourceDrive?: string;
     strategy?: SolveStrategy;
+    excludeTerms?: string[];
   }) => Promise<void>;
   executeCurrentAutopilotPlan: () => Promise<void>;
   pauseAutopilotPlan: () => Promise<void>;
@@ -282,6 +295,16 @@ interface AppStoreState {
     folderPath: string
   ) => Promise<DecompressionResult | null>;
   cancelActiveCompactor: () => Promise<void>;
+
+  // v4.0 Phase 4: Game Relocator & Windows Startup Actions
+  setGameFilterQuery: (query: string) => void;
+  discoverGames: () => Promise<void>;
+  cancelActiveGameOp: () => Promise<void>;
+  relocateGame: (
+    request: GameRelocateRequest
+  ) => Promise<GameRelocateResult | null>;
+  loadWindowsStartupDetails: () => Promise<void>;
+  toggleWindowsStartup: (enabled: boolean) => Promise<void>;
 
   // Event handlers
   handleDropSizeUpdated: (sourcePath: string, sizeBytes: number, fileCount: number) => void;
@@ -396,6 +419,12 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   compactorBusy: false,
   compactorLastResult: null,
   compactorLastDecompress: null,
+  gameReport: null,
+  gameToken: null,
+  gameBusy: false,
+  gameLastResult: null,
+  gameFilterQuery: "",
+  startupDetails: null,
 
   toasts: [],
 
@@ -680,6 +709,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         targetFreeBytes: Math.round(targetGb * 1024 * 1024 * 1024),
         strategy,
         includeDedupRoot,
+        excludeTerms: overrides?.excludeTerms ?? [],
       });
       set({
         autopilotPlan: signed.plan,
@@ -1331,6 +1361,118 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   cancelActiveCompactor: async () => {
     await api.cancelCompactor();
+  },
+
+  setGameFilterQuery: (gameFilterQuery) => set({ gameFilterQuery }),
+
+  discoverGames: async () => {
+    const isEn = get().bootstrap?.settings.language === "en";
+    set({ gameBusy: true });
+    try {
+      const signed = await api.discoverInstalledGames();
+      set({
+        gameReport: signed.report,
+        gameToken: signed.actionToken,
+        gameBusy: false,
+      });
+      const gb = (signed.report.totalBytes / 1024 ** 3).toFixed(1);
+      get().pushToast(
+        "success",
+        isEn
+          ? `Discovered ${signed.report.games.length} installed game(s) (${gb} GB) in ${signed.report.durationMs} ms.`
+          : `Phát hiện ${signed.report.games.length} game đã cài (${gb} GB) trong ${signed.report.durationMs} ms.`
+      );
+    } catch (err: unknown) {
+      set({ gameBusy: false });
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      get().pushToast(
+        "error",
+        isEn ? `Game discovery failed: ${msg}` : `Lỗi quét game: ${msg}`
+      );
+    }
+  },
+
+  cancelActiveGameOp: async () => {
+    await api.cancelGameOperation();
+  },
+
+  relocateGame: async (request) => {
+    const token = get().gameToken;
+    const isEn = get().bootstrap?.settings.language === "en";
+    if (!token) {
+      get().pushToast(
+        "warning",
+        isEn
+          ? "Please scan installed games first to obtain a signed relocation token."
+          : "Vui lòng quét danh sách game trước để lõi Rust cấp mã xác thực di chuyển."
+      );
+      return null;
+    }
+    set({ gameBusy: true, gameLastResult: null });
+    try {
+      const res = await api.relocateGameNative(request, token);
+      set({ gameBusy: false, gameLastResult: res });
+      const gb = (res.bytesMoved / 1024 ** 3).toFixed(2);
+      get().pushToast(
+        "success",
+        isEn
+          ? `Moved game natively (${gb} GB, ${res.filesVerifiedBlake3} files BLAKE3 verified) & synced launcher manifest!`
+          : `Đã chuyển game gốc (${gb} GB, khớp BLAKE3 ${res.filesVerifiedBlake3} tệp) và đồng bộ manifest launcher thành công!`
+      );
+      await Promise.all([get().refreshDrives(), get().discoverGames()]);
+      return res;
+    } catch (err: unknown) {
+      set({ gameBusy: false });
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      get().pushToast(
+        "error",
+        isEn ? `Game relocation failed: ${msg}` : `Không thể chuyển game: ${msg}`
+      );
+      return null;
+    }
+  },
+
+  loadWindowsStartupDetails: async () => {
+    try {
+      const details = await api.getWindowsStartupDetails();
+      set({ startupDetails: details });
+    } catch {
+      /* ignore */
+    }
+  },
+
+  toggleWindowsStartup: async (enabled) => {
+    const isEn = get().bootstrap?.settings.language === "en";
+    try {
+      await api.setWindowsStartupEnabled(enabled);
+      const details = await api.getWindowsStartupDetails();
+      set({ startupDetails: details });
+      get().pushToast(
+        "success",
+        enabled
+          ? isEn
+            ? "Enabled silent startup with Windows (HKCU Run --minimized)."
+            : "Đã bật tự khởi động thu gọn cùng Windows (chạy ngầm ở khay hệ thống)."
+          : isEn
+            ? "Disabled Windows startup."
+            : "Đã tắt tự khởi động cùng Windows."
+      );
+    } catch (err: unknown) {
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      get().pushToast(
+        "error",
+        isEn ? `Startup setting failed: ${msg}` : `Không thể cập nhật tự khởi động: ${msg}`
+      );
+    }
   },
 
   refreshDrives: async () => {

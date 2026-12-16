@@ -62,6 +62,9 @@ pub struct SolveGoalRequest {
     pub strategy: SolveStrategy,
     /// Optional folder to also scan for BLAKE3 NTFS Hardlink duplicates during planning.
     pub include_dedup_root: Option<String>,
+    /// Optional case-insensitive exclusion terms (e.g. `["steam", "adobe"]` from `Ctrl+K`).
+    #[serde(default)]
+    pub exclude_terms: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -385,6 +388,25 @@ pub fn solve_storage_goal(
                 continue;
             }
             candidates.push(preset_to_wof_compress_step(&p));
+        }
+    }
+
+    // Apply optional multi-constraint exclusion terms from Ctrl+K Omnibar (e.g. "trừ Steam, Adobe")
+    if !req.exclude_terms.is_empty() {
+        let needles: Vec<String> = req
+            .exclude_terms
+            .iter()
+            .map(|t| crate::intent::fold_vietnamese_ascii(t.trim()))
+            .filter(|t| !t.is_empty())
+            .collect();
+        if !needles.is_empty() {
+            candidates.retain(|step| {
+                let hay = crate::intent::fold_vietnamese_ascii(&format!(
+                    "{} {} {} {}",
+                    step.id, step.title_vi, step.title_en, step.path
+                ));
+                !needles.iter().any(|n| hay.contains(n.as_str()))
+            });
         }
     }
 

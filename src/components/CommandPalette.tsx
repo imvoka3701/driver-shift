@@ -1,35 +1,47 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  Archive,
   CornerDownLeft,
   Cpu,
+  FolderOpen,
+  Gamepad2,
   Search,
   ShieldCheck,
   Terminal,
   Zap,
 } from "lucide-react";
+import { formatBytes } from "../lib/format";
 import { useLanguage } from "../lib/i18n";
 import { api } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
 import type { ParsedIntent } from "../types";
 
 const QUICK_COMMANDS_VI = [
-  "trống 30gb ổ C",
-  "dọn cache gpu",
-  "chuyển model ai",
-  "tìm file trùng > 20mb",
-  "khôi phục sau cài lại win",
-  "mở luật tự động guardian",
+  "trống 40gb ổ C trừ Steam",
+  "chuyển game Valorant sang ổ D",
+  "quét file ẩn ổ C",
+  "tìm ảnh trùng trong Pictures",
+  "nén thư mục Genshin",
+  "dọn tàn dư app đã gỡ",
 ];
 
 const QUICK_COMMANDS_EN = [
-  "free 30gb on C:",
-  "clean safe caches",
-  "move ai models",
-  "find duplicates > 20mb",
-  "reinstall survival kit",
-  "open autopilot rules",
+  "free 40gb on C: exclude Steam",
+  "move game Valorant to D:",
+  "scan hidden files on C:",
+  "find similar photos in Pictures",
+  "compress Genshin folder",
+  "clean app leftovers",
 ];
+
+interface LocalSearchHit {
+  id: string;
+  kind: "PRESET" | "GAME" | "VAULT";
+  title: string;
+  path: string;
+  sizeBytes: number;
+}
 
 export function CommandPalette() {
   const open = useAppStore((s) => s.commandPaletteOpen);
@@ -45,6 +57,16 @@ export function CommandPalette() {
   const loadSafeCaches = useAppStore((s) => s.loadSafeCaches);
   const loadPresets = useAppStore((s) => s.loadPresets);
   const runDuplicateScan = useAppStore((s) => s.runDuplicateScan);
+  const runXrayScan = useAppStore((s) => s.runXrayScan);
+  const runPhotoScan = useAppStore((s) => s.runPhotoScan);
+  const runLeftoverScan = useAppStore((s) => s.runLeftoverScan);
+  const inspectCompactorFolder = useAppStore((s) => s.inspectCompactorFolder);
+  const setGameFilterQuery = useAppStore((s) => s.setGameFilterQuery);
+  const discoverGames = useAppStore((s) => s.discoverGames);
+  const addDroppedPaths = useAppStore((s) => s.addDroppedPaths);
+  const presets = useAppStore((s) => s.presets);
+  const gameReport = useAppStore((s) => s.gameReport);
+  const relocatedItems = useAppStore((s) => s.relocatedItems);
   const bootstrap = useAppStore((s) => s.bootstrap);
   const lang = useLanguage();
   const isEn = lang === "en";
@@ -60,7 +82,10 @@ export function CommandPalette() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpen(!useAppStore.getState().commandPaletteOpen);
-      } else if (e.key === "Escape" && useAppStore.getState().commandPaletteOpen) {
+      } else if (
+        e.key === "Escape" &&
+        useAppStore.getState().commandPaletteOpen
+      ) {
         e.preventDefault();
         setOpen(false);
       }
@@ -99,16 +124,62 @@ export function CommandPalette() {
     };
   }, [query, open]);
 
+  // Instant Local Search across discovered Presets, Games, and Relocated Vault Items
+  const localHits = useMemo<LocalSearchHit[]>(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length < 2) return [];
+    const out: LocalSearchHit[] = [];
+
+    for (const g of gameReport?.games ?? []) {
+      if (`${g.title} ${g.installPath}`.toLowerCase().includes(q)) {
+        out.push({
+          id: `g-${g.id}`,
+          kind: "GAME",
+          title: g.title,
+          path: g.installPath,
+          sizeBytes: g.sizeBytes,
+        });
+      }
+    }
+    for (const p of presets) {
+      if (`${p.name} ${p.path}`.toLowerCase().includes(q)) {
+        out.push({
+          id: `p-${p.id}`,
+          kind: "PRESET",
+          title: p.name,
+          path: p.path,
+          sizeBytes: p.sizeBytes,
+        });
+      }
+    }
+    for (const v of relocatedItems) {
+      if (
+        `${v.originalPath} ${v.currentTargetPath}`.toLowerCase().includes(q)
+      ) {
+        const name = v.originalPath.split(/[\\/]/).pop() ?? v.originalPath;
+        out.push({
+          id: `v-${v.id}`,
+          kind: "VAULT",
+          title: name,
+          path: v.originalPath,
+          sizeBytes: v.sizeBytes,
+        });
+      }
+    }
+    return out.slice(0, 5);
+  }, [query, presets, gameReport, relocatedItems]);
+
   const executeIntent = async (intent: ParsedIntent) => {
     setOpen(false);
     switch (intent.type) {
       case "SOLVE_GOAL": {
         setActiveTab("autopilot");
-        const gb = Math.max(1, Math.round(intent.targetBytes / (1024 ** 3)));
+        const gb = Math.max(1, Math.round(intent.targetBytes / 1024 ** 3));
         await solveAutopilotPlan({
           targetGb: gb,
           sourceDrive: intent.sourceDrive,
           strategy: intent.strategy,
+          excludeTerms: intent.excludeTerms ?? [],
         });
         break;
       }
@@ -130,6 +201,57 @@ export function CommandPalette() {
         setCockpitSubTab("dedup");
         const root = bootstrap?.userProfilePath ?? "C:\\Users";
         await runDuplicateScan(root, intent.minSizeMb);
+        break;
+      }
+      case "SCAN_XRAY": {
+        setActiveTab("cockpit");
+        setCockpitSubTab("xray");
+        await runXrayScan(intent.rootPath, true);
+        break;
+      }
+      case "SCAN_SIMILAR_PHOTOS": {
+        setActiveTab("cockpit");
+        setCockpitSubTab("photos");
+        const profile = bootstrap?.userProfilePath ?? "C:\\Users";
+        const resolved = intent.rootPath
+          ? intent.rootPath.includes(":\\")
+            ? intent.rootPath
+            : `${profile}\\${intent.rootPath}`
+          : `${profile}\\Pictures`;
+        await runPhotoScan(resolved);
+        break;
+      }
+      case "SCAN_LEFTOVERS": {
+        setActiveTab("cockpit");
+        setCockpitSubTab("optimize");
+        await runLeftoverScan(5, 14);
+        break;
+      }
+      case "COMPRESS_FOLDER": {
+        setActiveTab("cockpit");
+        setCockpitSubTab("optimize");
+        if (intent.targetQuery) {
+          const q = intent.targetQuery.toLowerCase();
+          const matchedPreset = presets.find((p) =>
+            `${p.name} ${p.path}`.toLowerCase().includes(q)
+          );
+          const matchedGame = gameReport?.games.find((g) =>
+            `${g.title} ${g.installPath}`.toLowerCase().includes(q)
+          );
+          const path = matchedGame?.installPath ?? matchedPreset?.path;
+          if (path) {
+            await inspectCompactorFolder(path);
+          }
+        }
+        break;
+      }
+      case "OPEN_GAME_RELOCATOR": {
+        setActiveTab("cockpit");
+        setCockpitSubTab("games");
+        setGameFilterQuery(intent.gameQuery ?? "");
+        if (!gameReport) {
+          await discoverGames();
+        }
         break;
       }
       case "INSPECT_VAULT": {
@@ -165,7 +287,7 @@ export function CommandPalette() {
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 pt-[12vh] px-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 pt-[10vh] px-4 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setOpen(false);
           }}
@@ -175,7 +297,7 @@ export function CommandPalette() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.985 }}
             transition={{ duration: 0.14 }}
-            className="w-full max-w-[600px] overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] shadow-2xl"
+            className="w-full max-w-[640px] overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] shadow-2xl"
           >
             {/* Input Bar */}
             <form
@@ -189,8 +311,8 @@ export function CommandPalette() {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={
                   isEn
-                    ? 'Ask DriveShift offline (e.g. "free 30gb on C:", "move ai models")...'
-                    : 'Nhập lệnh nhanh không cần AI (VD: "trống 30gb ổ C", "chuyển game")...'
+                    ? 'Ask offline (e.g. "free 40gb on C: exclude Steam", "move Valorant to D:")...'
+                    : 'Gõ lệnh ghép không cần AI (VD: "trống 40gb ổ C trừ Steam", "chuyển Valorant sang D:")...'
                 }
                 className="w-full bg-transparent text-[14px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
               />
@@ -199,17 +321,20 @@ export function CommandPalette() {
               </kbd>
             </form>
 
-            {/* Live Deterministic Rust Intent Preview */}
-            <div className="p-3.5">
+            {/* Live Deterministic Rust Intent Preview + Instant Local Search */}
+            <div className="p-3.5 space-y-3">
               {parsed ? (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="inline-flex items-center gap-1.5 font-mono font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                       <Cpu className="h-3.5 w-3.5 text-[var(--accent)]" />
-                      {isEn ? "Deterministic Rust Parser" : "Bộ phân tích Rust thuần"}
+                      {isEn
+                        ? "Multi-Constraint Rust Parser"
+                        : "Bộ phân tích lệnh ghép Rust thuần"}
                     </span>
                     <span className="font-mono text-[10.5px] text-[var(--ok)]">
-                      {latencyUs ? `${(latencyUs / 1000).toFixed(2)} ms` : "<1 ms"} · 0 tokens · Offline
+                      {latencyUs ? `${(latencyUs / 1000).toFixed(2)} ms` : "<1 ms"}{" "}
+                      · 0 tokens · Offline
                     </span>
                   </div>
 
@@ -239,7 +364,7 @@ export function CommandPalette() {
                         <CornerDownLeft className="h-3 w-3" />
                       </span>
                     </button>
-                  ) : (
+                  ) : localHits.length === 0 ? (
                     <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
                       <p className="text-[12px] font-medium text-[var(--text-secondary)]">
                         {isEn
@@ -247,19 +372,108 @@ export function CommandPalette() {
                           : "Chưa khớp lệnh lưu trữ. Thử chọn nhanh một trong các lệnh sau:"}
                       </p>
                       <div className="mt-2 flex flex-wrap gap-1.5">
-                        {(isEn ? parsed.suggestionsEn : parsed.suggestionsVi).map(
-                          (sug) => (
-                            <button
-                              key={sug}
-                              type="button"
-                              onClick={() => setQuery(sug)}
-                              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-primary)] hover:border-[var(--accent)] transition"
-                            >
-                              {sug}
-                            </button>
-                          )
-                        )}
+                        {(isEn
+                          ? parsed.suggestionsEn
+                          : parsed.suggestionsVi
+                        ).map((sug) => (
+                          <button
+                            key={sug}
+                            type="button"
+                            onClick={() => setQuery(sug)}
+                            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-primary)] hover:border-[var(--accent)] transition"
+                          >
+                            {sug}
+                          </button>
+                        ))}
                       </div>
+                    </div>
+                  ) : null}
+
+                  {/* Instant Local Search Results */}
+                  {localHits.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <p className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                        {isEn
+                          ? "Instant Local Matches (Jump Directly)"
+                          : "Khớp nhanh trên máy (Thao tác tức thì)"}
+                      </p>
+                      {localHits.map((hit) => (
+                        <div
+                          key={hit.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="rounded bg-[var(--bg-card)] px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[var(--accent)]">
+                                {hit.kind}
+                              </span>
+                              <span className="truncate text-[12.5px] font-semibold text-[var(--text-primary)]">
+                                {hit.title}
+                              </span>
+                              <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                                {formatBytes(hit.sizeBytes)}
+                              </span>
+                            </div>
+                            <p className="truncate font-mono text-[10.5px] text-[var(--text-muted)]">
+                              {hit.path}
+                            </p>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {hit.kind === "VAULT" ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpen(false);
+                                  setActiveTab("vault");
+                                }}
+                                className="rounded bg-[var(--bg-card)] px-2 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent)]"
+                              >
+                                Vault
+                              </button>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpen(false);
+                                    if (hit.kind === "GAME") {
+                                      setActiveTab("cockpit");
+                                      setCockpitSubTab("games");
+                                      setGameFilterQuery(hit.title);
+                                    } else {
+                                      setActiveTab("cockpit");
+                                      setCockpitSubTab("manual");
+                                      void addDroppedPaths([hit.path]);
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded bg-[var(--accent)] px-2 py-1 text-[11px] font-semibold text-white"
+                                >
+                                  {hit.kind === "GAME" ? (
+                                    <Gamepad2 className="h-3 w-3" />
+                                  ) : (
+                                    <FolderOpen className="h-3 w-3" />
+                                  )}
+                                  <span>{isEn ? "Move" : "Chuyển"}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpen(false);
+                                    setActiveTab("cockpit");
+                                    setCockpitSubTab("optimize");
+                                    void inspectCompactorFolder(hit.path);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded bg-[var(--bg-card)] px-2 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent)]"
+                                >
+                                  <Archive className="h-3 w-3" />
+                                  <span>LZX</span>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -268,7 +482,9 @@ export function CommandPalette() {
                   <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                     <span className="inline-flex items-center gap-1.5">
                       <Zap className="h-3.5 w-3.5 text-[var(--accent)]" />
-                      {isEn ? "Instant Offline Intents" : "Lệnh tức thì (Không cần AI)"}
+                      {isEn
+                        ? "Multi-Constraint Offline Intents"
+                        : "Lệnh ghép tức thì (Không cần AI)"}
                     </span>
                     <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--ok)]">
                       <ShieldCheck className="h-3 w-3" />

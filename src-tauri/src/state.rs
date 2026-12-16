@@ -16,6 +16,7 @@ pub struct AppState {
     pub photo_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub leftover_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub compactor_cancel: Mutex<Option<Arc<AtomicBool>>>,
+    pub game_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub token_manager: ExecutionTokenManager,
     pub scan_cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
     pub queue_running: Arc<AtomicBool>,
@@ -35,6 +36,7 @@ impl AppState {
             photo_cancel: Mutex::new(None),
             leftover_cancel: Mutex::new(None),
             compactor_cancel: Mutex::new(None),
+            game_cancel: Mutex::new(None),
             token_manager: ExecutionTokenManager::default(),
             scan_cancels: Mutex::new(HashMap::new()),
             queue_running: Arc::new(AtomicBool::new(false)),
@@ -112,6 +114,21 @@ impl AppState {
             .compactor_cancel
             .lock()
             .expect("compactor_cancel mutex poisoned");
+        if let Some(ref flag) = *guard {
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_game_cancel(&self, cancel: Option<Arc<AtomicBool>>) {
+        let mut guard = self.game_cancel.lock().expect("game_cancel mutex poisoned");
+        *guard = cancel;
+    }
+
+    pub fn trigger_game_cancel(&self) -> bool {
+        let guard = self.game_cancel.lock().expect("game_cancel mutex poisoned");
         if let Some(ref flag) = *guard {
             flag.store(true, std::sync::atomic::Ordering::SeqCst);
             true
