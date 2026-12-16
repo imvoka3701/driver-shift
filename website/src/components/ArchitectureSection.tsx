@@ -6,28 +6,28 @@ import { ScrollReveal, handleSpotlightMove } from "./ScrollReveal";
 const STEPS = [
   {
     num: "01",
-    title: "Kéo-thả hoặc quét nhanh",
-    desc: "Kéo thẳng thư mục từ Windows Explorer vào ứng dụng, hoặc bấm Quét dung lượng để tìm nhanh mục nặng nhất trên ổ C:.",
+    title: "Chuột phải, kéo-thả hoặc chọn Gợi ý",
+    desc: "Bấm chuột phải vào thư mục trên Explorer, kéo-thả vào ứng dụng hoặc chọn ngay trong tab Gợi ý ứng dụng & Storage Treemap.",
   },
   {
     num: "02",
-    title: "Sao chép & kiểm chứng an toàn",
+    title: "Sao chép & kiểm chứng BLAKE3 từ đĩa",
     desc: "DriveShift chuyển dữ liệu sang ổ đích (D:, E:) và đọc lại toàn bộ tệp để xác nhận khớp 100% trước khi chạm vào bản gốc.",
   },
   {
     num: "03",
-    title: "Dùng tiếp hoàn toàn bình thường",
-    desc: "Ổ C: lập tức trống thêm hàng chục GB. Mọi ứng dụng vẫn mở như cũ — và bạn có thể hoàn tác về ổ gốc chỉ với 1 chạm.",
+    title: "Dùng tiếp & bảo vệ dài hạn",
+    desc: "Ổ C: trống thêm hàng chục GB ngay lập tức. Mọi ứng dụng chạy như cũ, có tệp cứu hộ cài lại Windows và hoàn tác 1 chạm.",
   },
 ];
 
 const TECH_SPECS = [
-  { label: "Lõi hệ thống", value: "Rust Native x64 • Không Electron" },
-  { label: "Kiểm định toàn vẹn", value: "BLAKE3 SIMD đọc lại từ đĩa đích" },
+  { label: "Lõi hệ thống", value: "Rust Native x64 • 0 DLL ngoài • Không Electron" },
+  { label: "Kiểm định toàn vẹn", value: "BLAKE3 SIMD (2.24 GB/s) đọc lại từ đĩa đích" },
   { label: "Phục hồi sau mất điện", value: "SQLite WAL (PRAGMA synchronous = FULL)" },
-  { label: "Cơ chế liên kết", value: "NTFS Directory Junction & Known Folder API" },
-  { label: "Bảo vệ tệp đang mở", value: "Windows Restart Manager + Chắn OneDrive" },
-  { label: "Quyền chạy & Riêng tư", value: "User thường (asInvoker) • 100% Offline" },
+  { label: "Liên kết & Chống trùng", value: "NTFS Junction, Known Folder & NTFS Hardlink" },
+  { label: "Cứu hộ cài lại Win", value: "Portable Vault (.driveshift-vault.json) nối lại 2s" },
+  { label: "Tích hợp & Kiểm thử", value: "Single-Instance Named Pipe • 51 bài test tự động" },
 ];
 
 export function ArchitectureSection() {

@@ -50,14 +50,24 @@ export function DownloadCenter() {
           </p>
         </div>
 
-        <a
-          href={RELEASE_INFO.sha256SumsUrl}
-          download="SHA256SUMS.txt"
-          className="liquid-glass inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 font-mono text-[12px] font-medium text-zinc-700 hover:-translate-y-0.5 hover:text-zinc-950 dark:text-zinc-200 dark:hover:text-white"
-        >
-          <FileText className="h-3.5 w-3.5 text-blue-500 dark:text-sky-400" />
-          <span>Tải SHA256SUMS.txt</span>
-        </a>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <a
+            href={RELEASE_INFO.sha256SumsUrl}
+            download="SHA256SUMS.txt"
+            className="liquid-glass inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 font-mono text-[12px] font-medium text-zinc-700 hover:-translate-y-0.5 hover:text-zinc-950 dark:text-zinc-200 dark:hover:text-white"
+          >
+            <FileText className="h-3.5 w-3.5 text-blue-500 dark:text-sky-400" />
+            <span>Tải SHA256SUMS.txt</span>
+          </a>
+          <a
+            href={`${RELEASE_INFO.githubRepoUrl}/releases/tag/v${RELEASE_INFO.version}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="liquid-glass inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 font-mono text-[12px] font-medium text-zinc-700 hover:-translate-y-0.5 hover:text-zinc-950 dark:text-zinc-200 dark:hover:text-white"
+          >
+            <span>GitHub Release v{RELEASE_INFO.version}</span>
+          </a>
+        </div>
       </ScrollReveal>
 
       {/* Asymmetric Flagship Download Layout (7 + 5 cols) — min-w-0 on every wrapper prevents 390px overflow */}
@@ -92,7 +102,7 @@ export function DownloadCenter() {
                   "Cài quyền User — không cần Admin",
                   "Gỡ sạch qua Windows Settings",
                   "Tự tạo shortcut Start Menu",
-                  "Siêu gọn chỉ 4.90 MB thuần Rust",
+                  `Siêu gọn chỉ ${primary.sizeLabel} thuần Rust`,
                 ].map((pt) => (
                   <div key={pt} className="flex items-center gap-2">
                     <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500 stroke-[2.5]" />

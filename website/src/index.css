@@ -177,6 +177,15 @@
 }
 
 /* Dedicated high-legibility Smoked Liquid Glass for Floating Navbar */
+.navbar-canopy-scrolled {
+  background: linear-gradient(
+    180deg,
+    var(--bg) 0%,
+    var(--bg) 52%,
+    transparent 100%
+  );
+}
+
 .liquid-glass-nav {
   position: relative;
   background: linear-gradient(

@@ -7,34 +7,59 @@ interface NavbarProps {
   onToggleTheme: () => void;
 }
 
+const NAV_LINKS = [
+  { href: "#audience", id: "audience", label: "Dành cho ai" },
+  { href: "#features", id: "features", label: "Điểm nổi bật" },
+  { href: "#v2-suite", id: "v2-suite", label: "Mới ở v2.0" },
+  { href: "#how-it-works", id: "how-it-works", label: "Cách dùng" },
+  { href: "#faq", id: "faq", label: "Hỏi đáp" },
+];
+
+const SCROLL_SPY_IDS = [
+  "audience",
+  "features",
+  "v2-suite",
+  "how-it-works",
+  "download",
+  "faq",
+];
+
 export function Navbar({ dark, onToggleTheme }: NavbarProps) {
   const [scrolled, setScrolled] = useState(false);
+  const [activeId, setActiveId] = useState<string>("");
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
+    const onScroll = () => {
+      setScrolled(window.scrollY > 12);
+      if (window.scrollY < 160) {
+        setActiveId("");
+        return;
+      }
+      const probeY = window.scrollY + 180;
+      let current = "";
+      for (const id of SCROLL_SPY_IDS) {
+        const el = document.getElementById(id);
+        if (el && el.offsetTop <= probeY) {
+          current = id;
+        }
+      }
+      setActiveId(current);
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  return (
-    <header className="sticky top-0 z-[55] isolate px-3 pt-2.5 pb-1 sm:px-6 sm:pt-3">
-      {/* Solid top canopy prevents any scrolling text from peeking above or around the floating glass pill */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 top-0 h-6 bg-[#fafafa] dark:bg-[#050608] transition-opacity duration-200 ${
-          scrolled ? "opacity-100" : "opacity-0"
-        }`}
-      />
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 top-6 h-8 bg-gradient-to-b from-[#fafafa] to-transparent dark:from-[#050608] dark:to-transparent transition-opacity duration-200 ${
-          scrolled ? "opacity-100" : "opacity-0"
-        }`}
-      />
+  const isDownloadActive = activeId === "download";
 
+  return (
+    <header
+      className={`sticky top-0 z-[55] isolate px-3 pt-2.5 pb-1.5 sm:px-6 sm:pt-3 ${
+        scrolled ? "navbar-canopy-scrolled" : ""
+      }`}
+    >
       <div
-        className={`relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 sm:gap-4 rounded-2xl px-3 sm:px-5 backdrop-blur-2xl backdrop-saturate-200 transition-all duration-250 ${
+        className={`relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 sm:gap-4 rounded-2xl px-3 sm:px-5 backdrop-blur-2xl backdrop-saturate-200 transition-all duration-200 ${
           scrolled
             ? "liquid-glass-nav"
             : "border border-transparent bg-transparent backdrop-blur-none"
@@ -76,22 +101,27 @@ export function Navbar({ dark, onToggleTheme }: NavbarProps) {
           </div>
         </a>
 
-        {/* Clean Consumer Navigation */}
-        <nav className="hidden items-center gap-1 text-[13px] font-medium text-zinc-600 md:flex dark:text-zinc-300">
-          {[
-            { href: "#audience", label: "Dành cho ai" },
-            { href: "#features", label: "Điểm nổi bật" },
-            { href: "#how-it-works", label: "Cách dùng" },
-            { href: "#faq", label: "Hỏi đáp" },
-          ].map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="whitespace-nowrap rounded-lg px-3 py-1.5 transition hover:bg-zinc-900/[0.06] hover:text-zinc-950 dark:hover:bg-white/[0.08] dark:hover:text-white"
-            >
-              {link.label}
-            </a>
-          ))}
+        {/* Clean Consumer Navigation with Scroll-Spy Active Highlight */}
+        <nav
+          aria-label="Điều hướng chính"
+          className="hidden items-center gap-0.5 lg:gap-1 text-[13px] font-medium text-zinc-600 md:flex dark:text-zinc-300"
+        >
+          {NAV_LINKS.map((link) => {
+            const active = activeId === link.id;
+            return (
+              <a
+                key={link.href}
+                href={link.href}
+                className={`whitespace-nowrap rounded-lg px-2.5 lg:px-3 py-1.5 transition ${
+                  active
+                    ? "bg-zinc-900/[0.08] text-zinc-950 font-semibold dark:bg-white/[0.12] dark:text-white"
+                    : "hover:bg-zinc-900/[0.06] hover:text-zinc-950 dark:hover:bg-white/[0.08] dark:hover:text-white"
+                }`}
+              >
+                {link.label}
+              </a>
+            );
+          })}
         </nav>
 
         {/* Actions */}
@@ -126,7 +156,9 @@ export function Navbar({ dark, onToggleTheme }: NavbarProps) {
 
           <a
             href="#download"
-            className="liquid-sheen group inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-zinc-950 px-3 sm:px-3.5 text-[12.5px] font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-100"
+            className={`liquid-sheen group inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-zinc-950 px-3 sm:px-3.5 text-[12.5px] font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-100 ${
+              isDownloadActive ? "ring-2 ring-blue-500/60 dark:ring-sky-400/70" : ""
+            }`}
           >
             <ArrowDownToLine className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-y-0.5" />
             <span className="sm:hidden">Tải về</span>

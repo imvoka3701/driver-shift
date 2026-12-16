@@ -20,6 +20,14 @@ const FAQS = [
     q: "Tôi có thể chuyển ngược dữ liệu về lại ổ C: như ban đầu không?",
     a: "Có, chỉ cần 1 chạm trong mục Kho liên kết (Vault). DriveShift sẽ tự kiểm tra dung lượng trống trên ổ C:, sao chép ngược lại an toàn, xác minh khớp hoàn toàn rồi mới dọn bản sao trên ổ phụ.",
   },
+  {
+    q: "Nếu sau này tôi cài lại Windows trên ổ C: thì dữ liệu đã chuyển sang D: có bị mất liên kết không?",
+    a: "Không hề. DriveShift v2.0 tự động lưu một tệp manifest di động (.driveshift-vault.json) ngay bên trong thư mục Vault trên ổ D:. Sau khi cài mới Windows, bạn chỉ cần mở Kho liên kết → chọn Khôi phục sau cài lại Win và trỏ vào ổ D: để tự động nối lại toàn bộ Junction trong 2 giây mà không bao giờ ghi đè tệp hiện có.",
+  },
+  {
+    q: "Gộp tệp trùng lặp bằng NTFS Hardlink khác gì với xóa tệp bình thường?",
+    a: "Khi bạn có 2 hoặc nhiều bản sao giống hệt nhau trên cùng phân vùng NTFS, tính năng Gộp NTFS Hardlink hợp nhất chúng trỏ chung về 1 vùng dữ liệu vật lý duy nhất — giải phóng ngay phần dung lượng thừa mà tất cả đường dẫn cũ vẫn mở đọc bình thường. Mọi thao tác đều đối chiếu lại toàn bộ mã băm BLAKE3 ngay trước khi xử lý.",
+  },
 ];
 
 export function FaqSection() {

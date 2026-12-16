@@ -8,7 +8,7 @@ export function ScrollProgressBar() {
     <motion.div
       style={{ scaleX: scrollYProgress }}
       aria-hidden="true"
-      className="fixed inset-x-0 top-0 z-[60] h-[2px] origin-left bg-gradient-to-r from-blue-500 via-sky-400 to-emerald-400 shadow-[0_0_12px_rgba(56,189,248,0.75)] will-change-transform"
+      className="fixed inset-x-0 top-0 z-[60] h-[2px] origin-left bg-gradient-to-r from-blue-500 via-sky-400 to-emerald-400 shadow-[0_1px_5px_rgba(56,189,248,0.45)] will-change-transform"
     />
   );
 }

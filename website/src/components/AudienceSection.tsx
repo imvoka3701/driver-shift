@@ -3,23 +3,23 @@ import { ScrollReveal, handleSpotlightMove } from "./ScrollReveal";
 const PERSONAS = [
   {
     role: "Game thủ",
-    saving: "+50 – 120 GB",
-    desc: "Chuyển thư viện Steam, Epic, Riot sang ổ phụ mà không phải tải lại hay cài lại game.",
+    saving: "+50 – 150 GB",
+    desc: "Tự phát hiện thư viện Steam, Epic, Riot — chuyển sang ổ phụ 1 chạm mà không cần tải lại hay cài lại game.",
   },
   {
     role: "Dựng phim & Thiết kế",
     saving: "+30 – 80 GB",
-    desc: "Đưa bộ nhớ đệm, footage và file dự án nặng sang ổ SSD thứ hai mà không gãy đường dẫn.",
+    desc: "Đưa bộ đệm Adobe, CapCut, Blender và footage nặng sang ổ SSD thứ hai mà mọi đường dẫn giữ nguyên.",
   },
   {
-    role: "Học tập & Văn phòng",
-    saving: "+15 – 40 GB",
-    desc: "Dời Downloads, Documents, Videos khỏi ổ C: đúng chuẩn Windows, mọi lối tắt giữ nguyên.",
+    role: "Học tập & Phổ thông",
+    saving: "+20 – 100 GB",
+    desc: "Dời bản sao lưu iPhone/iPad (iTunes), Downloads, Videos và Zalo/Telegram khỏi ổ C: an toàn chuẩn Windows.",
   },
   {
-    role: "Lập trình viên",
-    saving: "+20 – 60 GB",
-    desc: "Chuyển SDK, bộ đệm biên dịch và kho dự án sang ổ D:/E: sạch sẽ, giữ nguyên hiệu năng.",
+    role: "Lập trình viên & AI",
+    saving: "+30 – 150 GB",
+    desc: "Chuyển model AI (Ollama, HuggingFace), WSL2/Docker, Android SDK và cache Gradle/NuGet sạch sẽ sang D:/E:.",
   },
 ];
 

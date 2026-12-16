@@ -9,14 +9,8 @@ import { FeaturesGrid } from "./components/FeaturesGrid";
 import { HeroShowcase } from "./components/HeroShowcase";
 import { Navbar } from "./components/Navbar";
 import { ScrollProgressBar, ScrollReveal } from "./components/ScrollReveal";
+import { V2CapabilitiesSection } from "./components/V2CapabilitiesSection";
 import { RELEASE_INFO } from "./data/release";
-
-const HIGHLIGHTS = [
-  { value: "4.90 MB", label: "Siêu nhẹ, cài trong 5 giây" },
-  { value: "0% rủi ro", label: "Mất điện vẫn còn nguyên bản gốc" },
-  { value: "Không cần Admin", label: "Kéo-thả mượt từ Explorer" },
-  { value: "100% Offline", label: "Miễn phí, không quảng cáo" },
-];
 
 export default function App() {
   const [dark, setDark] = useState<boolean>(true);
@@ -26,6 +20,12 @@ export default function App() {
   }, [dark]);
 
   const primaryArtifact = RELEASE_INFO.artifacts[0];
+  const highlights = [
+    { value: primaryArtifact.sizeLabel, label: "Thuần Rust, cài trong 5 giây" },
+    { value: "51 bài test", label: "Kiểm định Zero-Data-Loss & mất điện" },
+    { value: "Không cần Admin", label: "Kéo-thả & chuột phải Explorer" },
+    { value: "100% Offline", label: "Song ngữ Việt/Anh, không quảng cáo" },
+  ];
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -49,7 +49,7 @@ export default function App() {
             >
               {/* Liquid Glass Release Pill — single crisp line on mobile & desktop */}
               <a
-                href="#download"
+                href="#v2-suite"
                 className="liquid-glass group inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 sm:px-4 py-1.5 text-[11.5px] sm:text-[12px] font-medium text-zinc-700 hover:-translate-y-0.5 dark:text-zinc-200"
               >
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
@@ -73,7 +73,7 @@ export default function App() {
               </h1>
 
               <p className="mx-auto max-w-2xl text-[16px] sm:text-[18px] leading-[1.6] text-zinc-600 dark:text-zinc-400">
-                Chuyển game, phần mềm nặng và thư mục dữ liệu sang ổ D:, E: mà mọi thứ vẫn mở bình thường — không cài lại, không lo mất dữ liệu.
+                Chuyển game, model AI, phần mềm nặng, lọc tệp trùng BLAKE3 và dọn bộ đệm an toàn — mọi thứ vẫn chạy bình thường, không cài lại, không mất dữ liệu.
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
@@ -112,14 +112,14 @@ export default function App() {
         {/* Clean 4-Highlight Value Strip */}
         <section className="border-y border-zinc-900/[0.07] bg-white/60 dark:border-white/[0.07] dark:bg-[#07090d]">
           <div className="mx-auto grid max-w-6xl grid-cols-2 divide-y divide-zinc-900/[0.07] sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:divide-white/[0.07]">
-            {HIGHLIGHTS.map((m, idx) => (
+            {highlights.map((m, idx) => (
               <ScrollReveal
                 key={m.label}
                 delay={idx * 0.06}
                 y={14}
                 className="px-6 py-7 text-center sm:text-left transition duration-200 hover:bg-zinc-900/[0.02] dark:hover:bg-white/[0.02]"
               >
-                <div className="text-xl sm:text-2xl font-bold tracking-[-0.03em] text-zinc-950 dark:text-white">
+                <div className="text-xl sm:text-2xl font-bold tracking-[-0.03em] text-zinc-950 dark:text-white tabular-nums">
                   {m.value}
                 </div>
                 <div className="mt-1 text-[13px] text-zinc-500 dark:text-zinc-400">
@@ -132,6 +132,7 @@ export default function App() {
 
         <AudienceSection />
         <FeaturesGrid />
+        <V2CapabilitiesSection />
         <ArchitectureSection />
         <DownloadCenter />
         <FaqSection />
@@ -176,15 +177,23 @@ export default function App() {
             <span>·</span>
             <span>Windows 10 &amp; 11 · Giấy phép MIT</span>
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-5 sm:gap-6">
             <a href="#audience" className="transition hover:text-zinc-950 dark:hover:text-white">
               Dành cho ai
             </a>
-            <a href="#features" className="transition hover:text-zinc-950 dark:hover:text-white">
-              Điểm nổi bật
+            <a href="#v2-suite" className="transition hover:text-zinc-950 dark:hover:text-white">
+              Mới ở v2.0
             </a>
             <a href="#download" className="transition hover:text-zinc-950 dark:hover:text-white">
               Tải về &amp; SHA-256
+            </a>
+            <a
+              href={`${RELEASE_INFO.githubRepoUrl}/releases`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="transition hover:text-zinc-950 dark:hover:text-white"
+            >
+              Releases
             </a>
             <a
               href={RELEASE_INFO.githubRepoUrl}
