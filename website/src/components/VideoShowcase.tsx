@@ -21,9 +21,9 @@ export function VideoShowcase({ lang }: { lang: SiteLang }) {
           </h2>
         </ScrollReveal>
 
-        {/* ONLY the single clean borderless real-app video — zero side cards, zero clutter */}
+        {/* ONLY the single clean real-app video inside crisp media border */}
         <ScrollReveal delay={0.08}>
-          <div className="overflow-hidden rounded-[24px] shadow-[0_30px_80px_-24px_rgba(20,22,26,0.28)] dark:shadow-[0_34px_90px_-24px_rgba(0,0,0,0.82)]">
+          <div className="media-frame !bg-[#111317]">
             <video
               src={MEDIA_CONFIG.demoVideoUrl}
               poster={MEDIA_CONFIG.demoPosterUrl}

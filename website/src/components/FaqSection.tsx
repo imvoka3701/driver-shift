@@ -68,7 +68,7 @@ export function FaqSection({ lang }: { lang: SiteLang }) {
             return (
               <div
                 key={item.qEn}
-                className={`rounded-2xl transition-colors duration-200 ${
+                className={`transition-colors duration-200 ${
                   open
                     ? "glass-soft"
                     : "hover:bg-[var(--surface-tint)]"

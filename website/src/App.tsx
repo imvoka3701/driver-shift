@@ -78,7 +78,7 @@ export default function App() {
             >
               <a
                 href="#video-tour"
-                className="glass-soft inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[12.5px] font-semibold text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-[var(--fg-muted)] hover:text-[var(--accent)] transition"
               >
                 <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--ok)]" />
                 <span>
@@ -115,11 +115,11 @@ export default function App() {
                   : "Chuyển game nặng, mô hình AI, Adobe, CapCut và bộ nhớ đệm sang ổ khác mà không cần cài lại. Lõi Rust thuần nhanh hơn và an toàn hơn hẳn AI Agent, hoàn tác 1 chạm bất kỳ lúc nào."}
               </p>
 
-              <div className="flex flex-wrap items-center justify-center gap-3.5 pt-1">
+              <div className="flex flex-wrap items-center justify-center gap-5 pt-2">
                 <a
                   href={primaryArtifact.downloadUrl}
                   download={primaryArtifact.filename}
-                  className="btn-vermilion inline-flex h-12 items-center gap-2.5 rounded-full px-7 text-[15px]"
+                  className="btn-vermilion inline-flex h-12 items-center gap-2.5 px-7 text-[15px]"
                 >
                   <ArrowDownToLine className="h-4.5 w-4.5" />
                   <span>
@@ -134,7 +134,7 @@ export default function App() {
 
                 <a
                   href="#video-tour"
-                  className="btn-tonal inline-flex h-12 items-center gap-2.5 rounded-full px-6 text-[14.5px]"
+                  className="btn-ghost inline-flex h-12 items-center gap-2.5 px-2 text-[15px]"
                 >
                   <Play className="h-4 w-4 text-[var(--accent)] fill-current" />
                   <span>
@@ -153,19 +153,19 @@ export default function App() {
               <HeroVisualStage lang={lang} />
             </motion.div>
 
-            {/* Borderless Glass Highlights Ribbon over Rich Atmospheric Canvas */}
-            <div className="mx-auto grid max-w-5xl grid-cols-2 gap-4 pt-2 sm:grid-cols-4">
+            {/* Pure Open Typographic Highlights — ZERO card boxes, ZERO rounded corners */}
+            <div className="mx-auto grid max-w-5xl grid-cols-2 gap-8 pt-6 sm:grid-cols-4">
               {highlights.map((m, idx) => (
                 <ScrollReveal
                   key={m.value}
                   delay={idx * 0.05}
                   y={10}
-                  className="glass-soft rounded-2xl px-5 py-4 text-center sm:text-left"
+                  className="text-center sm:text-left"
                 >
-                  <div className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.03em] text-[var(--fg)] tabular-nums">
+                  <div className="text-[21px] sm:text-[23px] lg:text-[25px] font-extrabold tracking-[-0.03em] text-[var(--fg)] tabular-nums whitespace-nowrap">
                     {m.value}
                   </div>
-                  <div className="mt-1 text-[13px] leading-snug text-[var(--fg-muted)]">
+                  <div className="mt-1 text-[13.5px] leading-snug text-[var(--fg-muted)]">
                     {m.label}
                   </div>
                 </ScrollReveal>
@@ -199,11 +199,11 @@ export default function App() {
                 ? "100% Pure Rust, zero tokens, open-source MIT, and 1-click reversible anytime."
                 : "100% thuần Rust, 0 token, mã nguồn mở MIT và luôn hoàn tác về ổ gốc chỉ bằng 1 chạm."}
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-3.5 pt-2">
+            <div className="flex flex-wrap items-center justify-center gap-5 pt-2">
               <a
                 href={primaryArtifact.downloadUrl}
                 download={primaryArtifact.filename}
-                className="btn-vermilion inline-flex h-12 items-center gap-2.5 rounded-full px-7 text-[15px]"
+                className="btn-vermilion inline-flex h-12 items-center gap-2.5 px-7 text-[15px]"
               >
                 <ArrowDownToLine className="h-4.5 w-4.5" />
                 <span>
@@ -216,9 +216,9 @@ export default function App() {
                 href={RELEASE_INFO.githubRepoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn-tonal inline-flex h-12 items-center rounded-full px-6 text-[14.5px]"
+                className="btn-ghost inline-flex h-12 items-center px-2 text-[15px]"
               >
-                {isEn ? "View Source on GitHub" : "Xem mã nguồn trên GitHub"}
+                {isEn ? "View Source on GitHub →" : "Xem mã nguồn trên GitHub →"}
               </a>
             </div>
           </ScrollReveal>

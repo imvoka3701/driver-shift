@@ -106,15 +106,17 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
       <section className="mx-auto max-w-6xl px-6">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
           <ScrollReveal className="lg:col-span-6">
-            <img
-              src="./illustrations/rescue-fun.jpg"
-              alt={
-                isEn
-                  ? "Playful 3D illustration of a smiling quilted vermilion and emerald shield cushion catching floating game discs, photos, and folders mid-air during a power outage"
-                  : "Minh họa 3D vui nhộn: chiếc khiên đệm mềm DriveShift đỡ trọn đĩa game, ảnh, cuộn phim và thư mục đang bay khi phích cắm bị rút đột ngột"
-              }
-              className="illust-seamless block aspect-[16/9] w-full object-contain transition-transform duration-700 hover:scale-[1.03]"
-            />
+            <div className="media-frame group">
+              <img
+                src="./illustrations/rescue-fun.jpg"
+                alt={
+                  isEn
+                    ? "Playful 3D illustration of a smiling quilted vermilion and emerald shield cushion catching floating game discs, photos, and folders mid-air during a power outage"
+                    : "Minh họa 3D vui nhộn: chiếc khiên đệm mềm DriveShift đỡ trọn đĩa game, ảnh, cuộn phim và thư mục đang bay khi phích cắm bị rút đột ngột"
+                }
+                className="block aspect-[16/9] w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+              />
+            </div>
           </ScrollReveal>
 
           <ScrollReveal delay={0.08} className="lg:col-span-6 space-y-6">
@@ -200,21 +202,23 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
             </ScrollReveal>
 
             <ScrollReveal delay={0.08} className="order-1 lg:order-2 lg:col-span-6">
-              <img
-                src="./illustrations/speed-fun.jpg"
-                alt={
-                  isEn
-                    ? "Humorous 3D illustration of a joyful vermilion Rust rocket zooming ahead past a sleepy pastel cloud robot tangled in loading spinners and coin tokens"
-                    : "Minh họa 3D vui nhộn: tên lửa Rust màu cam rực lao vút qua chú robot đám mây buồn ngủ đang rối bời với vòng xoay loading và đồng xu token"
-                }
-                className="illust-seamless block aspect-[16/9] w-full object-contain transition-transform duration-700 hover:scale-[1.03]"
-              />
+              <div className="media-frame group">
+                <img
+                  src="./illustrations/speed-fun.jpg"
+                  alt={
+                    isEn
+                      ? "Humorous 3D illustration of a joyful vermilion Rust rocket zooming ahead past a sleepy pastel cloud robot tangled in loading spinners and coin tokens"
+                      : "Minh họa 3D vui nhộn: tên lửa Rust màu cam rực lao vút qua chú robot đám mây buồn ngủ đang rối bời với vòng xoay loading và đồng xu token"
+                  }
+                  className="block aspect-[16/9] w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                />
+              </div>
             </ScrollReveal>
           </div>
 
           {/* Open Borderless Comparison Table — zero card box, zero grid borders */}
           <ScrollReveal delay={0.1}>
-            <div className="overflow-x-auto rounded-3xl bg-[var(--surface-glass)] backdrop-blur-md">
+            <div className="overflow-x-auto bg-[var(--surface-glass)] backdrop-blur-md">
               <table className="w-full min-w-[660px] border-collapse text-left text-[13.5px]">
                 <thead>
                   <tr className="text-[11.5px] font-bold uppercase tracking-wider text-[var(--fg-subtle)]">
@@ -272,15 +276,17 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
       <section className="mx-auto max-w-6xl px-6">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
           <ScrollReveal className="lg:col-span-6">
-            <img
-              src="./illustrations/omnibar-fun.jpg"
-              alt={
-                isEn
-                  ? "Playful 3D tactile Ctrl and K mechanical keycaps launching a glowing emerald magnifying glass and tidy folders"
-                  : "Minh họa 3D hai phím bấm Ctrl và K bật ra kính lúp xanh lục bảo cùng các thư mục gọn gàng"
-              }
-              className="illust-seamless block aspect-[16/9] w-full object-contain transition-transform duration-700 hover:scale-[1.03]"
-            />
+            <div className="media-frame group">
+              <img
+                src="./illustrations/omnibar-fun.jpg"
+                alt={
+                  isEn
+                    ? "Playful 3D tactile Ctrl and K mechanical keycaps launching a glowing emerald magnifying glass and tidy folders"
+                    : "Minh họa 3D hai phím bấm Ctrl và K bật ra kính lúp xanh lục bảo cùng các thư mục gọn gàng"
+                }
+                className="block aspect-[16/9] w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+              />
+            </div>
           </ScrollReveal>
 
           <ScrollReveal delay={0.08} className="lg:col-span-6 space-y-5">
@@ -299,9 +305,9 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
                 : "Gõ tiếng Việt tự nhiên. Rust hiểu ngay dưới 1 mili-giây."}
             </h2>
 
-            {/* Open borderless interactive search pill */}
+            {/* Open borderless interactive search line — zero pill bubbles */}
             <div className="space-y-3 pt-1">
-              <div className="glass-soft flex items-center gap-2.5 rounded-full px-4 py-3">
+              <div className="glass-soft flex items-center gap-2.5 px-4 py-3">
                 <Search className="h-4 w-4 shrink-0 text-[var(--accent)]" />
                 <input
                   value={cmd}
@@ -312,12 +318,12 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
                   }
                   className="w-full bg-transparent text-[14px] font-medium text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:outline-none"
                 />
-                <span className="shrink-0 rounded-full bg-[var(--ok-soft)] px-2.5 py-0.5 font-mono text-[10.5px] font-bold text-[var(--ok)]">
+                <span className="shrink-0 font-mono text-[11px] font-bold text-[var(--ok)]">
                   &lt; 1 ms
                 </span>
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-4 pt-0.5">
                 {(isEn
                   ? ["free 30gb on C:", "clean gpu cache", "find duplicates", "reinstall win"]
                   : ["trống 30gb ổ C", "dọn cache gpu", "tìm file trùng", "cài lại win"]
@@ -326,10 +332,10 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
                     key={chip}
                     type="button"
                     onClick={() => setCmd(chip)}
-                    className={`cursor-pointer rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition ${
+                    className={`btn-ghost cursor-pointer py-1 text-[12.5px] ${
                       cmd === chip
-                        ? "bg-[var(--accent)] text-white"
-                        : "bg-[var(--surface-tint)] text-[var(--fg-muted)] hover:bg-[var(--surface-tint-hover)] hover:text-[var(--fg)]"
+                        ? "text-[var(--accent)] underline underline-offset-4"
+                        : "text-[var(--fg-muted)]"
                     }`}
                   >
                     {chip}
@@ -375,15 +381,17 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
           </ScrollReveal>
 
           <ScrollReveal delay={0.08} className="order-1 lg:order-2 lg:col-span-6">
-            <img
-              src="./illustrations/survival-fun.jpg"
-              alt={
-                isEn
-                  ? "Joyful 3D illustration of a portable emerald SSD plugged into a fresh laptop snapping miniature game, AI, camera, and folder bricks back into place"
-                  : "Minh họa 3D vui tươi: ổ SSD xanh lục bảo cắm vào chiếc laptop mới cài Windows bằng dây cam uốn lượn, tự gắn lại các khối ứng dụng ngay lập tức"
-              }
-              className="illust-seamless block aspect-[16/9] w-full object-contain transition-transform duration-700 hover:scale-[1.03]"
-            />
+            <div className="media-frame group">
+              <img
+                src="./illustrations/survival-fun.jpg"
+                alt={
+                  isEn
+                    ? "Joyful 3D illustration of a portable emerald SSD plugged into a fresh laptop snapping miniature game, AI, camera, and folder bricks back into place"
+                    : "Minh họa 3D vui tươi: ổ SSD xanh lục bảo cắm vào chiếc laptop mới cài Windows bằng dây cam uốn lượn, tự gắn lại các khối ứng dụng ngay lập tức"
+                }
+                className="block aspect-[16/9] w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+              />
+            </div>
           </ScrollReveal>
         </div>
       </section>

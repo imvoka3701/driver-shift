@@ -49,26 +49,26 @@ export function DownloadCenter({ lang }: { lang: SiteLang }) {
           <a
             href={RELEASE_INFO.sha256SumsUrl}
             download="SHA256SUMS.txt"
-            className="btn-tonal inline-flex items-center gap-2 rounded-full px-4 py-2.5 font-mono text-[12px]"
+            className="btn-ghost inline-flex items-center gap-2 py-2 font-mono text-[12.5px]"
           >
             <ShieldCheck className="h-4 w-4 text-[var(--ok)]" />
             <span>SHA256SUMS.txt</span>
           </a>
         </ScrollReveal>
 
-        {/* Open Borderless Glass Grid — zero borders, zero boxy card shadows */}
+        {/* Open Borderless Grid — zero button borders/pills */}
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {RELEASE_INFO.artifacts.map((art, idx) => (
             <ScrollReveal key={art.id} delay={idx * 0.05}>
-              <div className="glass-soft flex h-full flex-col justify-between gap-5 rounded-3xl p-6">
+              <div className="glass-soft flex h-full flex-col justify-between gap-5 p-6">
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       <span
-                        className={`inline-block rounded-full px-3 py-0.5 text-[11px] font-bold ${
+                        className={`inline-block text-[11px] font-bold uppercase tracking-wider ${
                           art.recommended
-                            ? "bg-[var(--accent)] text-white"
-                            : "bg-[var(--surface-tint)] text-[var(--fg-muted)]"
+                            ? "text-[var(--accent)]"
+                            : "text-[var(--fg-subtle)]"
                         }`}
                       >
                         {isEn ? art.badgeEn : art.badgeVi}
@@ -88,7 +88,7 @@ export function DownloadCenter({ lang }: { lang: SiteLang }) {
                 </div>
 
                 <div className="space-y-3 pt-1">
-                  <div className="flex items-center justify-between gap-2 rounded-full bg-[var(--surface-tint)] px-4 py-2 font-mono text-[11px]">
+                  <div className="flex items-center justify-between gap-2 bg-[var(--surface-tint)] px-3.5 py-2 font-mono text-[11px]">
                     <span
                       className="truncate text-[var(--fg-muted)]"
                       title={art.sha256}
@@ -98,7 +98,7 @@ export function DownloadCenter({ lang }: { lang: SiteLang }) {
                     <button
                       type="button"
                       onClick={() => copyText(art.id, art.sha256)}
-                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-[var(--surface-glass)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--fg)] hover:text-[var(--accent)] transition"
+                      className="btn-ghost inline-flex shrink-0 cursor-pointer items-center gap-1 px-1 text-[11px]"
                     >
                       {copiedId === art.id ? (
                         <>
@@ -117,11 +117,13 @@ export function DownloadCenter({ lang }: { lang: SiteLang }) {
                   <a
                     href={art.downloadUrl}
                     download={art.filename}
-                    className={`inline-flex h-11 w-full items-center justify-center gap-2 rounded-full text-[13.5px] font-semibold transition ${
-                      art.recommended ? "btn-vermilion" : "btn-tonal"
+                    className={`inline-flex h-11 w-full items-center gap-2 text-[13.5px] font-semibold transition ${
+                      art.recommended
+                        ? "btn-vermilion justify-center"
+                        : "btn-ghost justify-start px-0 text-[var(--fg)]"
                     }`}
                   >
-                    <ArrowDownToLine className="h-4 w-4" />
+                    <ArrowDownToLine className="h-4 w-4 text-current" />
                     <span>
                       {isEn ? "Download" : "Tải"} {art.filename}
                     </span>
@@ -132,9 +134,9 @@ export function DownloadCenter({ lang }: { lang: SiteLang }) {
           ))}
         </div>
 
-        {/* Open Borderless Verification Strip */}
+        {/* Open Verification Strip */}
         <ScrollReveal delay={0.12}>
-          <div className="glass-soft flex flex-wrap items-center justify-between gap-3 rounded-full px-5 py-3 font-mono text-[12px]">
+          <div className="glass-soft flex flex-wrap items-center justify-between gap-3 px-5 py-3 font-mono text-[12px]">
             <div className="flex min-w-0 items-center gap-2.5 overflow-x-auto">
               <Terminal className="h-4 w-4 shrink-0 text-[var(--accent)]" />
               <code className="whitespace-nowrap text-[var(--fg)]">
@@ -149,7 +151,7 @@ export function DownloadCenter({ lang }: { lang: SiteLang }) {
                   `certutil -hashfile ${RELEASE_INFO.artifacts[0].filename} SHA256`
                 )
               }
-              className="btn-tonal inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11.5px]"
+              className="btn-ghost inline-flex shrink-0 cursor-pointer items-center gap-1.5 px-1 text-[11.5px]"
             >
               {copiedId === "certutil" ? (
                 <>

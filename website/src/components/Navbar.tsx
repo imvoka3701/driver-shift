@@ -94,7 +94,7 @@ export function Navbar({
             <span className="text-[15px] font-extrabold tracking-[-0.02em] text-[var(--fg)] whitespace-nowrap">
               DriveShift
             </span>
-            <span className="hidden rounded-full bg-[var(--surface-tint)] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--fg-muted)] sm:inline">
+            <span className="hidden font-mono text-[11px] font-semibold text-[var(--fg-subtle)] sm:inline">
               v{RELEASE_INFO.version}
             </span>
           </div>
@@ -111,10 +111,10 @@ export function Navbar({
               <a
                 key={link.href}
                 href={link.href}
-                className={`whitespace-nowrap rounded-full px-3.5 py-1.5 transition ${
+                className={`whitespace-nowrap px-3 py-1.5 transition ${
                   active
-                    ? "bg-[var(--accent-soft)] text-[var(--accent)] font-semibold"
-                    : "hover:bg-[var(--surface-tint)] hover:text-[var(--fg)]"
+                    ? "text-[var(--accent)] font-bold"
+                    : "hover:text-[var(--fg)]"
                 }`}
               >
                 {link.label}
@@ -123,12 +123,12 @@ export function Navbar({
           })}
         </nav>
 
-        {/* Actions — zero borders, pure tonal chips */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        {/* Actions — zero borders, zero pill bubbles */}
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={onToggleLang}
-            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--surface-tint)] px-2.5 font-mono text-[11px] font-bold text-[var(--fg-muted)] hover:bg-[var(--surface-tint-hover)] hover:text-[var(--fg)] transition"
+            className="btn-ghost inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 px-1.5 font-mono text-[11.5px] font-bold text-[var(--fg-muted)]"
             title="Switch Language (VI / EN)"
             aria-label="Switch Language"
           >
@@ -140,7 +140,7 @@ export function Navbar({
             href={RELEASE_INFO.githubRepoUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-tint)] text-[var(--fg-muted)] hover:bg-[var(--surface-tint-hover)] hover:text-[var(--fg)] transition"
+            className="btn-ghost flex h-9 w-8 shrink-0 items-center justify-center text-[var(--fg-muted)]"
             title="GitHub Repository"
             aria-label="GitHub repository"
           >
@@ -157,7 +157,7 @@ export function Navbar({
           <button
             type="button"
             onClick={onToggleTheme}
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--surface-tint)] text-[var(--fg-muted)] hover:bg-[var(--surface-tint-hover)] hover:text-[var(--fg)] transition"
+            className="btn-ghost flex h-9 w-8 shrink-0 cursor-pointer items-center justify-center text-[var(--fg-muted)]"
             title={
               dark
                 ? isEn
@@ -178,7 +178,7 @@ export function Navbar({
 
           <a
             href="#download"
-            className="btn-vermilion inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13px]"
+            className="btn-vermilion inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap px-4 text-[13px]"
           >
             <ArrowDownToLine className="h-3.5 w-3.5 shrink-0" />
             <span className="sm:hidden">{isEn ? "Get" : "Tải"}</span>
