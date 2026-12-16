@@ -3,10 +3,14 @@ mod state;
 
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::time::Duration;
 
+use drive_core::autopilot::evaluate_autopilot_rules;
 use drive_core::win_api::single_instance::{acquire_single_instance, InstanceAcquisition};
 use state::AppState;
-use tauri::{Emitter, Manager};
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tracing_subscriber::EnvFilter;
 
 fn parse_cli_shift_paths() -> Vec<String> {
@@ -22,6 +26,14 @@ fn parse_cli_shift_paths() -> Vec<String> {
         }
     }
     paths
+}
+
+fn reveal_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -48,26 +60,115 @@ pub fn run() {
     let app_state = AppState::init(initial_shift_paths)
         .expect("Failed to initialize DriveShift SQLite state");
     let ipc_shutdown = Arc::new(AtomicBool::new(false));
+    let bg_db = app_state.db.clone();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(app_state)
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<AppState>();
+                let minimize_to_tray = state
+                    .db
+                    .get_setting("minimize_to_tray")
+                    .ok()
+                    .flatten()
+                    .map(|v| v == "true")
+                    .unwrap_or(false);
+                if minimize_to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .setup(move |app| {
+            // 1. Single-Instance Named Pipe listener
             if let Some(guard) = single_instance_guard {
                 let handle = app.handle().clone();
                 let shutdown_flag = ipc_shutdown.clone();
                 guard.start_listener(shutdown_flag, move |paths| {
-                    if let Some(win) = handle.get_webview_window("main") {
-                        let _ = win.unminimize();
-                        let _ = win.show();
-                        let _ = win.set_focus();
-                    }
+                    reveal_main_window(&handle);
                     if !paths.is_empty() {
                         let _ = handle.emit("app:shift_paths", paths);
                     }
                 });
             }
+
+            // 2. System Tray Guardian (always available; close-to-tray controlled by setting)
+            let show_item =
+                MenuItemBuilder::with_id("tray_show", "Open DriveShift v3.0").build(app)?;
+            let quick_plan = MenuItemBuilder::with_id(
+                "tray_quick_plan",
+                "Autopilot: Solve +25 GB Plan",
+            )
+            .build(app)?;
+            let eval_rules = MenuItemBuilder::with_id(
+                "tray_eval_rules",
+                "Guardian: Evaluate Rules Now",
+            )
+            .build(app)?;
+            let quit_item = MenuItemBuilder::with_id("tray_quit", "Quit DriveShift").build(app)?;
+
+            let tray_menu = MenuBuilder::new(app)
+                .items(&[&show_item, &quick_plan, &eval_rules, &quit_item])
+                .build()?;
+
+            let mut tray_builder = TrayIconBuilder::with_id("driveshift-guardian")
+                .tooltip("DriveShift v3.0 — Storage Autopilot Guardian")
+                .menu(&tray_menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app_handle, event| match event.id().as_ref() {
+                    "tray_show" => reveal_main_window(app_handle),
+                    "tray_quick_plan" => {
+                        reveal_main_window(app_handle);
+                        let _ = app_handle.emit("tray:quick_plan", 25u64);
+                    }
+                    "tray_eval_rules" => {
+                        reveal_main_window(app_handle);
+                        let _ = app_handle.emit("tray:open_guardian", ());
+                    }
+                    "tray_quit" => {
+                        app_handle.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        reveal_main_window(tray.app_handle());
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+            let _ = tray_builder.build(app);
+
+            // 3. Lightweight Offline Background Guardian Thread (100% read-only, zero CPU idle)
+            let bg_handle = app.handle().clone();
+            std::thread::spawn(move || {
+                // Initial delayed pass so startup UI renders instantaneously
+                std::thread::sleep(Duration::from_secs(12));
+                let cancel = Arc::new(AtomicBool::new(false));
+                loop {
+                    let target = bg_db
+                        .get_setting("default_target_root")
+                        .ok()
+                        .flatten()
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or_else(|| r"D:\DriveShift_Vault".into());
+                    if let Ok(report) = evaluate_autopilot_rules(&bg_db, &target, &cancel) {
+                        let _ = bg_handle.emit("guardian:report", report);
+                    }
+                    std::thread::sleep(Duration::from_secs(600));
+                }
+            });
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -109,6 +210,18 @@ pub fn run() {
             commands::take_pending_shift_paths,
             commands::discover_safe_caches,
             commands::clean_safe_caches,
+            // DriveShift v3.0 Autopilot & Guardian Commands
+            commands::parse_intent,
+            commands::solve_storage_goal,
+            commands::execute_autopilot_plan,
+            commands::list_plan_sessions,
+            commands::list_autopilot_rules,
+            commands::update_autopilot_rule,
+            commands::evaluate_autopilot_rules,
+            commands::scan_volume_relink,
+            commands::apply_volume_relink,
+            commands::discover_relocated_exe,
+            commands::run_crash_watchdog,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DriveShift application");

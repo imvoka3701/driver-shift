@@ -1,18 +1,22 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
+  CheckCircle2,
   Download,
   ExternalLink,
   FolderSync,
-  HardDriveDownload,
+  History,
   Link2,
+  Play,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
   ShieldHalf,
   Trash2,
+  Usb,
   XCircle,
 } from "lucide-react";
 import { baseName, cn, formatBytes, formatDateTimeVi } from "../lib/format";
@@ -24,33 +28,32 @@ import type {
   Language,
   PortableVaultInspection,
   RelocatedItem,
+  WatchdogReport,
 } from "../types";
+import { HistoryPage } from "./HistoryPage";
 
 function HealthPill({ status, lang }: { status: HealthStatus; lang: Language }) {
   const isEn = lang === "en";
   if (status === "HEALTHY") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-        <span className="relative flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-        </span>
-        {isEn ? "Healthy" : "Hoạt động tốt"}
+      <span className="inline-flex items-center gap-1.5 rounded border border-[var(--ok)]/30 bg-[var(--ok-soft)] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--ok)]">
+        <span className="h-1.5 w-1.5 rounded-full bg-[var(--ok)]" />
+        {isEn ? "HEALTHY" : "HOẠT ĐỘNG TỐT"}
       </span>
     );
   }
   if (status === "DRIVE_OFFLINE") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-        <AlertTriangle className="h-3.5 w-3.5" />
-        {isEn ? "Drive Offline" : "Ổ đĩa ngắt kết nối"}
+      <span className="inline-flex items-center gap-1.5 rounded border border-[var(--warn)]/35 bg-[var(--warn-soft)] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--warn)]">
+        <AlertTriangle className="h-3 w-3" />
+        {isEn ? "DRIVE OFFLINE" : "Ổ NGẮT KẾT NỐI"}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
-      <XCircle className="h-3.5 w-3.5" />
-      {isEn ? "Broken Link" : "Liên kết bị hỏng"}
+    <span className="inline-flex items-center gap-1.5 rounded border border-[var(--danger)]/35 bg-[var(--danger-soft)] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--danger)]">
+      <XCircle className="h-3 w-3" />
+      {isEn ? "BROKEN LINK" : "LIÊN KẾT HỎNG"}
     </span>
   );
 }
@@ -58,10 +61,24 @@ function HealthPill({ status, lang }: { status: HealthStatus; lang: Language }) 
 export function VaultPage() {
   const lang = useLanguage();
   const isEn = lang === "en";
+
+  const vaultSubTab = useAppStore((s) => s.vaultSubTab);
+  const setVaultSubTab = useAppStore((s) => s.setVaultSubTab);
+  const vaultAutoOpenSurvivalKit = useAppStore(
+    (s) => s.vaultAutoOpenSurvivalKit
+  );
+  const setVaultAutoOpenSurvivalKit = useAppStore(
+    (s) => s.setVaultAutoOpenSurvivalKit
+  );
   const relocated = useAppStore((s) => s.relocatedItems);
   const jobs = useAppStore((s) => s.jobs);
+  const planSessions = useAppStore((s) => s.planSessions);
+  const volumeRelinkCandidates = useAppStore((s) => s.volumeRelinkCandidates);
   const refreshVault = useAppStore((s) => s.refreshVault);
   const refreshJobs = useAppStore((s) => s.refreshJobs);
+  const loadPlanSessions = useAppStore((s) => s.loadPlanSessions);
+  const scanVolumeRelink = useAppStore((s) => s.scanVolumeRelink);
+  const applyVolumeRelinkAll = useAppStore((s) => s.applyVolumeRelinkAll);
   const purgeSafetyBackup = useAppStore((s) => s.purgeSafetyBackup);
   const relinkVaultItem = useAppStore((s) => s.relinkVaultItem);
   const restoreVaultItem = useAppStore((s) => s.restoreVaultItem);
@@ -70,8 +87,13 @@ export function VaultPage() {
   const tVault = useT().vaultPortable;
 
   useEffect(() => {
-    void Promise.all([refreshVault(), refreshJobs()]);
-  }, [refreshVault, refreshJobs]);
+    void Promise.all([
+      refreshVault(),
+      refreshJobs(),
+      loadPlanSessions(),
+      scanVolumeRelink(),
+    ]);
+  }, [refreshVault, refreshJobs, loadPlanSessions, scanVolumeRelink]);
 
   const [confirmRestore, setConfirmRestore] = useState<RelocatedItem | null>(
     null
@@ -81,6 +103,19 @@ export function VaultPage() {
   const [portableInspection, setPortableInspection] =
     useState<PortableVaultInspection | null>(null);
   const [portableBusy, setPortableBusy] = useState(false);
+
+  // Per-item 15s Crash Watchdog state
+  const [watchdogBusyId, setWatchdogBusyId] = useState<string | null>(null);
+  const [watchdogResults, setWatchdogResults] = useState<
+    Record<string, WatchdogReport>
+  >({});
+
+  useEffect(() => {
+    if (vaultAutoOpenSurvivalKit) {
+      setShowPortablePanel(true);
+      setVaultAutoOpenSurvivalKit(false);
+    }
+  }, [vaultAutoOpenSurvivalKit, setVaultAutoOpenSurvivalKit]);
 
   const handleExportManifest = async () => {
     try {
@@ -94,7 +129,9 @@ export function VaultPage() {
     } catch (err) {
       pushToast(
         "error",
-        isEn ? `Manifest sync error: ${String(err)}` : `Lỗi xuất manifest: ${String(err)}`
+        isEn
+          ? `Manifest sync error: ${String(err)}`
+          : `Lỗi xuất manifest: ${String(err)}`
       );
     }
   };
@@ -110,7 +147,9 @@ export function VaultPage() {
     } catch (err) {
       pushToast(
         "error",
-        isEn ? `Vault inspect error: ${String(err)}` : `Lỗi kiểm tra Vault: ${String(err)}`
+        isEn
+          ? `Vault inspect error: ${String(err)}`
+          : `Lỗi kiểm tra Vault: ${String(err)}`
       );
     } finally {
       setPortableBusy(false);
@@ -135,32 +174,72 @@ export function VaultPage() {
           ? `Re-attached ${sum.reattachedCount} link(s)${sum.failures.length > 0 ? ` (${sum.failures.length} failed)` : ""}.`
           : `Đã gắn lại ${sum.reattachedCount} liên kết${sum.failures.length > 0 ? ` (${sum.failures.length} lỗi)` : ""}.`
       );
-      const updated = await api.inspectPortableVault(portableInspection.vaultRoot);
+      const updated = await api.inspectPortableVault(
+        portableInspection.vaultRoot
+      );
       setPortableInspection(updated);
       await refreshVault();
     } catch (err) {
       pushToast(
         "error",
-        isEn ? `Vault re-attach error: ${String(err)}` : `Lỗi gắn lại Vault: ${String(err)}`
+        isEn
+          ? `Vault re-attach error: ${String(err)}`
+          : `Lỗi gắn lại Vault: ${String(err)}`
       );
     } finally {
       setPortableBusy(false);
     }
   };
 
+  const handleTestLaunchWatchdog = async (item: RelocatedItem) => {
+    setWatchdogBusyId(item.id);
+    try {
+      const exe = await api.discoverRelocatedExe(item.originalPath);
+      if (!exe) {
+        setWatchdogResults((prev) => ({
+          ...prev,
+          [item.id]: {
+            status: "NO_EXECUTABLE_FOUND",
+            exePath: null,
+            exitCode: null,
+            watchedMs: 0,
+            eventLogExcerpt: null,
+            messageVi:
+              "Thư mục này chỉ chứa dữ liệu/cache (không có tệp .exe chính để khởi chạy).",
+            messageEn:
+              "This folder contains data/cache only (no primary .exe found to launch).",
+          },
+        }));
+        return;
+      }
+      const report = await api.runCrashWatchdog(exe, 8);
+      setWatchdogResults((prev) => ({ ...prev, [item.id]: report }));
+      pushToast(
+        report.status === "CRASH_DETECTED" ? "error" : "success",
+        isEn ? report.messageEn : report.messageVi
+      );
+    } catch (err) {
+      pushToast("error", String(err));
+    } finally {
+      setWatchdogBusyId(null);
+    }
+  };
+
   const heldBackups = jobs.filter((j) => j.status === "SAFETY_HOLD");
   const totalSaved = relocated.reduce((acc, i) => acc + i.sizeBytes, 0);
-  const healthyCount = relocated.filter((i) => i.healthStatus === "HEALTHY").length;
+  const healthyCount = relocated.filter(
+    (i) => i.healthStatus === "HEALTHY"
+  ).length;
 
   const handleRecheck = async () => {
     setRefreshing(true);
-    await refreshVault();
+    await Promise.all([refreshVault(), scanVolumeRelink()]);
     setRefreshing(false);
     pushToast(
       "info",
       isEn
-        ? "Verified health of all links in Vault."
-        : "Đã xác minh sức khỏe toàn bộ liên kết trong Vault."
+        ? "Verified Link Health & Win32 Volume Serials."
+        : "Đã xác minh sức khỏe liên kết & Volume Serial Win32."
     );
   };
 
@@ -175,377 +254,545 @@ export function VaultPage() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Page Title */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            {isEn ? "Link Vault" : "Kho liên kết (Vault)"}
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            {isEn
-              ? "Monitor NTFS Junction & Known Folder health, sync Portable Vault Survival Kit, or restore in 1 click."
-              : "Theo dõi sức khỏe các thư mục đã chuyển bằng NTFS Junction / Known Folder và hoàn tác 1 chạm bất kỳ lúc nào."}
-          </p>
+    <div className="space-y-5">
+      {/* Top Sub-Tab Switcher: Links & Survival Kit | Plan Sessions & History */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1">
+          <button
+            type="button"
+            onClick={() => setVaultSubTab("links")}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-[12.5px] font-semibold transition",
+              vaultSubTab === "links"
+                ? "bg-[var(--accent)] text-white"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            )}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>
+              {isEn
+                ? `Vault & Survival Kit (${relocated.length})`
+                : `Kho liên kết & Cứu hộ (${relocated.length})`}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setVaultSubTab("history")}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-[12.5px] font-semibold transition",
+              vaultSubTab === "history"
+                ? "bg-[var(--accent)] text-white"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            )}
+          >
+            <History className="h-3.5 w-3.5" />
+            <span>
+              {isEn
+                ? `Plan Sessions & History (${planSessions.length + jobs.length})`
+                : `Phiên Autopilot & Lịch sử (${planSessions.length + jobs.length})`}
+            </span>
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void handleExportManifest()}
-            className="surface-card inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 transition"
-          >
-            <Download className="h-3.5 w-3.5 text-blue-500" />
-            {tVault.exportBtn}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowPortablePanel((v) => !v)}
-            className="surface-card inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40 transition"
-          >
-            <FolderSync className="h-3.5 w-3.5" />
-            {tVault.importBtn}
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleRecheck()}
-            className="surface-card inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 transition"
-          >
-            <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
-            {isEn ? "Check Link Health" : "Kiểm tra Link Health"}
-          </button>
-        </div>
-      </div>
-
-      {/* Reinstall Windows Survival Kit (Portable Vault Re-Attach) */}
-      {showPortablePanel && (
-        <section className="surface-card rounded-2xl !border-blue-400/60 p-5 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="max-w-2xl space-y-1">
-              <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-                <FolderSync className="h-4 w-4 text-blue-500" />
-                {tVault.panelTitle}
-              </h3>
-              <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                {tVault.panelDesc}
-              </p>
-            </div>
+        {vaultSubTab === "links" && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={portableBusy}
-              onClick={() => void handleInspectPortableVault()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50 transition"
+              onClick={() => void handleExportManifest()}
+              className="surface-card inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition"
             >
-              {tVault.pickVault}
+              <Download className="h-3.5 w-3.5 text-[var(--accent)]" />
+              {tVault.exportBtn}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowPortablePanel((v) => !v)}
+              className="surface-card inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)] transition"
+            >
+              <FolderSync className="h-3.5 w-3.5" />
+              {tVault.importBtn}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRecheck()}
+              className="surface-card inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition"
+            >
+              <RefreshCw
+                className={cn("h-3.5 w-3.5", refreshing && "animate-spin")}
+              />
+              {isEn ? "Verify Health" : "Kiểm tra Health"}
             </button>
           </div>
-
-          {portableInspection && (
-            <div className="space-y-3 border-t border-slate-200/70 pt-3 dark:border-slate-800">
-              {!portableInspection.manifestFound ? (
-                <p className="text-xs text-amber-600 dark:text-amber-400">
-                  {tVault.noManifest} ({portableInspection.manifestPath})
-                </p>
-              ) : (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] text-slate-500">
-                      {portableInspection.manifestPath} ({portableInspection.items.length}{" "}
-                      {isEn ? "items" : "mục"})
-                    </span>
-                    {portableInspection.items.some(
-                      (i) => i.status === "READY_TO_REATTACH"
-                    ) && (
-                      <button
-                        type="button"
-                        disabled={portableBusy}
-                        onClick={() => void handleReattachReady()}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 transition"
-                      >
-                        <Link2 className="h-3.5 w-3.5" />
-                        {tVault.reattachAll}
-                      </button>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    {portableInspection.items.map((it) => (
-                      <div
-                        key={it.entry.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-slate-50/70 px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/50"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="font-bold text-slate-900 dark:text-white">
-                            {it.entry.label}{" "}
-                            <span className="font-mono text-[10px] font-normal text-slate-400">
-                              ({formatBytes(it.entry.sizeBytes)})
-                            </span>
-                          </p>
-                          <p className="truncate font-mono text-[10.5px] text-slate-500">
-                            {it.entry.originalSourcePath} → {it.resolvedVaultPath}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                            {it.reason}
-                          </p>
-                        </div>
-                        <span
-                          className={cn(
-                            "shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold",
-                            it.status === "READY_TO_REATTACH" &&
-                              "bg-blue-500/15 text-blue-700 dark:text-blue-300",
-                            it.status === "ALREADY_HEALTHY" &&
-                              "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-                            it.status === "CONFLICT_SOURCE_EXISTS" &&
-                              "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-                            (it.status === "MISSING_VAULT_DATA" ||
-                              it.status === "BLOCKED_BY_SAFETY") &&
-                              "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                          )}
-                        >
-                          {it.status}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* 3 Executive Summary Metrics */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="surface-card flex items-center gap-3.5 rounded-2xl p-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
-            <HardDriveDownload className="h-5 w-5" />
-          </div>
-          <div className="tabular-nums">
-            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              {isEn ? "Space Freed on Source" : "Đã giải phóng trên ổ gốc"}
-            </p>
-            <p className="text-xl font-bold text-slate-900 dark:text-white">
-              {formatBytes(totalSaved)}
-            </p>
-          </div>
-        </div>
-
-        <div className="surface-card flex items-center gap-3.5 rounded-2xl p-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/12 text-blue-600 dark:text-blue-400">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
-          <div className="tabular-nums">
-            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              {isEn ? "Healthy Active Links" : "Liên kết đang hoạt động tốt"}
-            </p>
-            <p className="text-xl font-bold text-slate-900 dark:text-white">
-              {healthyCount}{" "}
-              <span className="text-sm font-medium text-slate-400">
-                / {relocated.length}
-              </span>
-            </p>
-          </div>
-        </div>
-
-        <div className="surface-card flex items-center gap-3.5 rounded-2xl p-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400">
-            <ShieldHalf className="h-5 w-5" />
-          </div>
-          <div className="tabular-nums">
-            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              {isEn ? "24h Backups Pending" : "Dự phòng 24h chờ dọn"}
-            </p>
-            <p className="text-xl font-bold text-slate-900 dark:text-white">
-              {heldBackups.length}
-            </p>
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* Safety Net 24h Backups waiting for cleanup */}
-      {heldBackups.length > 0 && (
-        <section className="space-y-2.5">
-          <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-            <ShieldHalf className="h-4 w-4" />
-            {isEn
-              ? `24h Safety Backups Awaiting Cleanup (${heldBackups.length})`
-              : `Bản dự phòng 24h đang chờ xác nhận dọn (${heldBackups.length})`}
-          </h3>
-          <div className="space-y-2.5">
-            {heldBackups.map((job) => (
-              <div
-                key={job.id}
-                className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl !border-amber-300/80 !bg-amber-50/45 p-4 dark:!border-amber-700/60 dark:!bg-amber-950/20"
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-slate-900 dark:text-white">
-                    {baseName(job.sourcePath)} —{" "}
-                    {isEn ? "holding" : "đang giữ"}{" "}
-                    <span className="tabular-nums">{formatBytes(job.totalBytes)}</span>{" "}
-                    {isEn ? "on source drive" : "trên ổ gốc"}
-                  </p>
-                  <p className="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                    {job.backupTempPath || job.sourcePath}
+      {vaultSubTab === "history" ? (
+        <div className="space-y-6">
+          {/* v3.0 Autopilot Plan Sessions Audit Log */}
+          {planSessions.length > 0 && (
+            <section className="surface-card overflow-hidden rounded-xl">
+              <div className="hairline-b bg-[var(--bg-elevated)] px-4 py-2.5 text-[12px] font-semibold text-[var(--text-primary)]">
+                {isEn
+                  ? `Autopilot Plan Sessions (${planSessions.length})`
+                  : `Nhật ký phiên Autopilot (${planSessions.length})`}
+              </div>
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {planSessions.map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-[12px]"
+                  >
+                    <div>
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        {s.goalLabel}
+                      </span>
+                      <span className="ml-2 font-mono text-[11px] text-[var(--text-muted)]">
+                        {formatDateTimeVi(s.createdAt, lang)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 font-mono">
+                      <span className="font-bold text-[var(--ok)] tabular-nums">
+                        +{formatBytes(s.reclaimedBytes)}
+                      </span>
+                      <span
+                        className={cn(
+                          "rounded px-2 py-0.5 text-[10px] font-bold",
+                          s.status === "COMPLETED"
+                            ? "bg-[var(--ok-soft)] text-[var(--ok)]"
+                            : "bg-[var(--warn-soft)] text-[var(--warn)]"
+                        )}
+                      >
+                        {s.status}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+          <HistoryPage />
+        </div>
+      ) : (
+        <>
+          {/* Compact Telemetry Ribbon — ZERO AI-slop rainbow icon cards */}
+          <div className="surface-card flex flex-wrap items-center justify-between gap-4 rounded-xl px-4 py-3 font-mono text-[12px]">
+            <div className="flex flex-wrap items-center gap-6">
+              <div>
+                <span className="block text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  {isEn ? "Space Freed on Source" : "Đã giải phóng trên ổ gốc"}
+                </span>
+                <span className="text-[17px] font-bold tabular-nums text-[var(--ok)]">
+                  {formatBytes(totalSaved)}
+                </span>
+              </div>
+              <div className="h-7 w-px bg-[var(--border-subtle)]" />
+              <div>
+                <span className="block text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  {isEn ? "Link Health" : "Sức khỏe liên kết"}
+                </span>
+                <span className="text-[17px] font-bold tabular-nums text-[var(--text-primary)]">
+                  {healthyCount}
+                  <span className="text-[12px] text-[var(--text-muted)]">
+                    {" "}
+                    / {relocated.length}
+                  </span>
+                </span>
+              </div>
+              <div className="h-7 w-px bg-[var(--border-subtle)]" />
+              <div>
+                <span className="block text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  {isEn ? "24h Backups Held" : "Dự phòng 24h chờ dọn"}
+                </span>
+                <span className="text-[17px] font-bold tabular-nums text-[var(--text-primary)]">
+                  {heldBackups.length}
+                </span>
+              </div>
+            </div>
+            <span className="text-[11px] text-[var(--text-muted)]">
+              NTFS Reparse · Win32 Volume Serial · Atomic Rollback
+            </span>
+          </div>
+
+          {/* USB Volume Serial Auto-Relink Banner */}
+          {volumeRelinkCandidates.length > 0 && (
+            <section className="rounded-xl border border-[var(--accent)]/50 bg-[var(--accent-soft)] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <Usb className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" />
+                  <div>
+                    <h3 className="text-[13.5px] font-bold text-[var(--text-primary)]">
+                      {isEn
+                        ? `Detected ${volumeRelinkCandidates.length} moved drive letter(s) via Win32 Volume Serial`
+                        : `Phát hiện ${volumeRelinkCandidates.length} ổ đĩa đổi ký tự qua Win32 Volume Serial`}
+                    </h3>
+                    <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                      {isEn
+                        ? "DriveShift located your exact Vault folders on their new drive letters and can re-point every NTFS Junction in 1 click."
+                        : "DriveShift đã tìm thấy chính xác dữ liệu Vault trên ký tự ổ đĩa mới và có thể nối lại mọi NTFS Junction trong 1 chạm."}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void applyVolumeRelinkAll()}
+                  className="btn-vermilion inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-[12px]"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  <span>
+                    {isEn ? "Auto-Relink All" : "Tự nối lại tất cả"}
+                  </span>
+                </button>
+              </div>
+
+              <div className="space-y-1.5 font-mono text-[11px]">
+                {volumeRelinkCandidates.map((c) => (
+                  <div
+                    key={c.relocatedId}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2"
+                  >
+                    <span className="truncate text-[var(--text-secondary)]">
+                      {c.oldTargetPath} →{" "}
+                      <strong className="text-[var(--ok)]">
+                        {c.detectedNewTargetPath}
+                      </strong>
+                    </span>
+                    <span className="text-[10px] text-[var(--text-muted)]">
+                      SERIAL {c.volumeSerial.toString(16).toUpperCase().padStart(8, "0")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Reinstall Windows Survival Kit (Portable Vault Re-Attach) */}
+          {showPortablePanel && (
+            <section className="surface-card rounded-xl border-[var(--accent)]/40 p-4 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="max-w-2xl space-y-1">
+                  <h3 className="flex items-center gap-2 text-[13.5px] font-bold text-[var(--text-primary)]">
+                    <FolderSync className="h-4 w-4 text-[var(--accent)]" />
+                    {tVault.panelTitle}
+                  </h3>
+                  <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                    {tVault.panelDesc}
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => void purgeSafetyBackup(job.id)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+                  disabled={portableBusy}
+                  onClick={() => void handleInspectPortableVault()}
+                  className="btn-vermilion inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[12px]"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  {isEn ? "Purge Backup & Free Space" : "Dọn bản dự phòng & giải phóng"}
+                  {tVault.pickVault}
                 </button>
               </div>
-            ))}
-          </div>
-        </section>
-      )}
 
-      {/* Relocated Items List */}
-      <section className="space-y-3">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          {isEn
-            ? `Linked Vault Entries (${relocated.length})`
-            : `Danh sách mục đang liên kết (${relocated.length})`}
-        </h3>
-
-        {relocated.length === 0 ? (
-          <div className="surface-card rounded-2xl px-6 py-14 text-center space-y-1.5">
-            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-              {isEn ? "Link Vault is empty" : "Kho liên kết đang trống"}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {isEn
-                ? "Items moved with Smart Junction or Known Folder appear here for live health monitoring and 1-click restore."
-                : "Khi bạn di chuyển ứng dụng hoặc thư mục bằng Liên kết thông minh, chúng sẽ xuất hiện tại đây để theo dõi và hoàn tác 1 chạm."}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {relocated.map((item) => (
-              <div
-                key={item.id}
-                className="surface-card rounded-2xl p-4 space-y-3 transition-all hover:border-slate-300 dark:hover:border-slate-600"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/12 text-blue-600 dark:bg-blue-400/15 dark:text-blue-300">
-                      <Link2 className="h-4.5 w-4.5" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-sm font-bold text-slate-900 dark:text-white">
-                          {baseName(item.originalPath)}
+              {portableInspection && (
+                <div className="hairline-t space-y-3 pt-3">
+                  {!portableInspection.manifestFound ? (
+                    <p className="text-[12px] text-[var(--warn)]">
+                      {tVault.noManifest} ({portableInspection.manifestPath})
+                    </p>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                          {portableInspection.manifestPath} (
+                          {portableInspection.items.length}{" "}
+                          {isEn ? "items" : "mục"})
                         </span>
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {item.linkType === "JUNCTION"
-                            ? "NTFS Junction"
-                            : "Known Folder"}
-                        </span>
-                        <span className="rounded-md bg-emerald-500/12 px-2 py-0.5 text-[11px] font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
-                          {formatBytes(item.sizeBytes)}
-                        </span>
+                        {portableInspection.items.some(
+                          (i) => i.status === "READY_TO_REATTACH"
+                        ) && (
+                          <button
+                            type="button"
+                            disabled={portableBusy}
+                            onClick={() => void handleReattachReady()}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--ok)] px-3 py-1.5 text-[12px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                          >
+                            <Link2 className="h-3.5 w-3.5" />
+                            {tVault.reattachAll}
+                          </button>
+                        )}
                       </div>
-                      <p className="mt-0.5 text-[11px] text-slate-400">
-                        {isEn ? "Moved on" : "Chuyển lúc"}{" "}
-                        {formatDateTimeVi(item.movedAt, lang)}
+                      <div className="space-y-2">
+                        {portableInspection.items.map((it) => (
+                          <div
+                            key={it.entry.id}
+                            className="surface-elevated flex flex-wrap items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-[12px]"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="font-bold text-[var(--text-primary)]">
+                                {it.entry.label}{" "}
+                                <span className="font-mono text-[10.5px] font-normal text-[var(--text-muted)]">
+                                  ({formatBytes(it.entry.sizeBytes)})
+                                </span>
+                              </p>
+                              <p className="truncate font-mono text-[10.5px] text-[var(--text-secondary)]">
+                                {it.entry.originalSourcePath} →{" "}
+                                {it.resolvedVaultPath}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                                {it.reason}
+                              </p>
+                            </div>
+                            <span className="shrink-0 rounded border border-[var(--border-strong)] bg-[var(--bg-card)] px-2 py-0.5 font-mono text-[10px] font-bold text-[var(--text-primary)]">
+                              {it.status}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Safety Net 24h Backups waiting for cleanup */}
+          {heldBackups.length > 0 && (
+            <section className="space-y-2.5">
+              <h3 className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--warn)]">
+                <ShieldHalf className="h-3.5 w-3.5" />
+                {isEn
+                  ? `24h Safety Backups Awaiting Cleanup (${heldBackups.length})`
+                  : `Bản dự phòng 24h chờ dọn (${heldBackups.length})`}
+              </h3>
+              <div className="space-y-2">
+                {heldBackups.map((job) => (
+                  <div
+                    key={job.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--warn)]/40 bg-[var(--warn-soft)] p-3.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-bold text-[var(--text-primary)]">
+                        {baseName(job.sourcePath)} —{" "}
+                        <span className="font-mono tabular-nums">
+                          {formatBytes(job.totalBytes)}
+                        </span>
+                      </p>
+                      <p className="truncate font-mono text-[11px] text-[var(--text-secondary)]">
+                        {job.backupTempPath || job.sourcePath}
                       </p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => void purgeSafetyBackup(job.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--warn)] px-3 py-1.5 text-[12px] font-semibold text-white hover:opacity-90"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {isEn ? "Purge Backup" : "Dọn dự phòng"}
+                    </button>
                   </div>
-                  <HealthPill status={item.healthStatus} lang={lang} />
-                </div>
-
-                {/* Source -> Target link bar */}
-                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50/90 px-3 py-2 font-mono text-[11px] text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">
-                  <span className="truncate max-w-[46%]" title={item.originalPath}>
-                    {item.originalPath}
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-blue-500" />
-                  <span
-                    className="truncate max-w-[46%] font-semibold text-blue-700 dark:text-blue-300"
-                    title={item.currentTargetPath}
-                  >
-                    {item.currentTargetPath}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void api.openPathInExplorer(item.currentTargetPath)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    {isEn ? "Open Target" : "Mở thư mục đích"}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void handleRelink(item)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition"
-                    title={
-                      isEn
-                        ? "Use if a removable drive letter changed or target folder was moved manually"
-                        : "Dùng khi đổi ký tự ổ đĩa rời hoặc di chuyển thủ công thư mục đích"
-                    }
-                  >
-                    <Link2 className="h-3.5 w-3.5" />
-                    {isEn ? "Relink" : "Cập nhật liên kết"}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={item.healthStatus !== "HEALTHY"}
-                    onClick={() => setConfirmRestore(item)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-45 transition"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    {isEn ? "Restore to Source" : "Hoàn tác về ổ cũ"}
-                  </button>
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
-        )}
-      </section>
+            </section>
+          )}
+
+          {/* Relocated Items List */}
+          <section className="space-y-2.5">
+            {relocated.length === 0 ? (
+              <div className="surface-card rounded-xl px-6 py-14 text-center space-y-1.5">
+                <p className="text-[14px] font-semibold text-[var(--text-primary)]">
+                  {isEn ? "Link Vault is empty" : "Kho liên kết đang trống"}
+                </p>
+                <p className="text-[12px] text-[var(--text-secondary)]">
+                  {isEn
+                    ? "Relocated apps and Known Folders appear here for live health monitoring, 15s Crash Watchdog testing, and 1-click restore."
+                    : "Các ứng dụng và thư mục đã chuyển sẽ hiện tại đây để theo dõi sức khỏe, test chạy thử Watchdog 15s và hoàn tác 1 chạm."}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {relocated.map((item) => {
+                  const wd = watchdogResults[item.id];
+                  const wdBusy = watchdogBusyId === item.id;
+                  return (
+                    <div
+                      key={item.id}
+                      className="surface-card rounded-xl p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-[14px] font-bold text-[var(--text-primary)]">
+                              {baseName(item.originalPath)}
+                            </span>
+                            <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-secondary)]">
+                              {item.linkType === "JUNCTION"
+                                ? "NTFS JUNCTION"
+                                : "KNOWN FOLDER"}
+                            </span>
+                            <span className="font-mono text-[12px] font-bold tabular-nums text-[var(--ok)]">
+                              {formatBytes(item.sizeBytes)}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
+                            {isEn ? "Moved" : "Chuyển lúc"}{" "}
+                            {formatDateTimeVi(item.movedAt, lang)}
+                          </p>
+                        </div>
+                        <HealthPill status={item.healthStatus} lang={lang} />
+                      </div>
+
+                      {/* Source -> Target link path strip */}
+                      <div className="surface-elevated flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 font-mono text-[11px]">
+                        <span
+                          className="truncate max-w-[46%] text-[var(--text-secondary)]"
+                          title={item.originalPath}
+                        >
+                          {item.originalPath}
+                        </span>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                        <span
+                          className="truncate max-w-[46%] font-semibold text-[var(--text-primary)]"
+                          title={item.currentTargetPath}
+                        >
+                          {item.currentTargetPath}
+                        </span>
+                      </div>
+
+                      {/* Inline Post-Move Crash Watchdog Result */}
+                      {wd && (
+                        <div
+                          className={cn(
+                            "flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[12px]",
+                            wd.status === "CRASH_DETECTED" &&
+                              "border-[var(--danger)]/40 bg-[var(--danger-soft)] text-[var(--danger)]",
+                            wd.status === "HEALTHY" &&
+                              "border-[var(--ok)]/40 bg-[var(--ok-soft)] text-[var(--ok)]",
+                            wd.status === "NO_EXECUTABLE_FOUND" &&
+                              "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
+                          )}
+                        >
+                          <span className="flex items-center gap-2 font-medium">
+                            {wd.status === "HEALTHY" ? (
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                            ) : (
+                              <Activity className="h-3.5 w-3.5 shrink-0" />
+                            )}
+                            <span>{isEn ? wd.messageEn : wd.messageVi}</span>
+                          </span>
+                          {wd.status === "CRASH_DETECTED" && (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRestore(item)}
+                              className="rounded bg-[var(--danger)] px-2.5 py-1 text-[11px] font-bold text-white"
+                            >
+                              {isEn ? "1-Click Rollback" : "Hoàn tác ngay"}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Action Row */}
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={wdBusy || item.healthStatus !== "HEALTHY"}
+                          onClick={() => void handleTestLaunchWatchdog(item)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--ok)] disabled:opacity-45 transition"
+                          title={
+                            isEn
+                              ? "Launch the app via its original path and monitor for crashes (Event ID 1000/1001)"
+                              : "Khởi chạy thử app qua đường dẫn gốc và giám sát crash trong 8 giây"
+                          }
+                        >
+                          {wdBusy ? (
+                            <RefreshCw className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
+                          ) : (
+                            <Play className="h-3 w-3 text-[var(--ok)]" />
+                          )}
+                          {wdBusy
+                            ? isEn
+                              ? "Watching..."
+                              : "Đang giám sát..."
+                            : isEn
+                              ? "Test Launch"
+                              : "Chạy thử Watchdog"}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void api.openPathInExplorer(item.currentTargetPath)
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] transition"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          {isEn ? "Open Vault" : "Mở thư mục"}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleRelink(item)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] transition"
+                        >
+                          <Link2 className="h-3.5 w-3.5" />
+                          {isEn ? "Relink" : "Nối lại"}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={item.healthStatus !== "HEALTHY"}
+                          onClick={() => setConfirmRestore(item)}
+                          className="btn-vermilion inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px]"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          {isEn ? "Restore" : "Hoàn tác"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </>
+      )}
 
       {/* Restore Confirmation Dialog */}
       {confirmRestore && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]">
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            initial={{ opacity: 0, scale: 0.96, y: 6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            className="surface-card w-full max-w-md rounded-2xl p-5 shadow-2xl space-y-4"
+            className="surface-card w-full max-w-md rounded-xl p-5 shadow-2xl space-y-4"
           >
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
-                <RotateCcw className="h-5 w-5" />
-              </div>
-              <h4 className="text-base font-bold text-slate-900 dark:text-white">
-                {isEn ? "Restore to original drive?" : "Hoàn tác về vị trí ban đầu?"}
+            <div className="flex items-center gap-2.5">
+              <RotateCcw className="h-5 w-5 text-[var(--accent)]" />
+              <h4 className="text-[15px] font-bold text-[var(--text-primary)]">
+                {isEn
+                  ? "Restore to original drive?"
+                  : "Hoàn tác về vị trí ban đầu?"}
               </h4>
             </div>
-            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
               {isEn ? (
                 <>
                   DriveShift will safely copy{" "}
-                  <strong className="tabular-nums">
+                  <strong className="font-mono text-[var(--text-primary)]">
                     {formatBytes(confirmRestore.sizeBytes)}
                   </strong>{" "}
                   back from{" "}
-                  <code className="font-mono">{confirmRestore.currentTargetPath}</code>,
-                  verify <strong>BLAKE3</strong> 100%, then replace the Junction and clean
-                  up the vault copy.
+                  <code className="font-mono text-[var(--text-primary)]">
+                    {confirmRestore.currentTargetPath}
+                  </code>
+                  , verify <strong>BLAKE3</strong> 100%, then swap the Junction
+                  and clean up the vault copy.
                 </>
               ) : (
                 <>
                   DriveShift sẽ sao chép ngược an toàn{" "}
-                  <strong className="tabular-nums">
+                  <strong className="font-mono text-[var(--text-primary)]">
                     {formatBytes(confirmRestore.sizeBytes)}
                   </strong>{" "}
                   từ{" "}
-                  <code className="font-mono">{confirmRestore.currentTargetPath}</code> về
-                  vùng đệm trên ổ gốc, xác minh <strong>BLAKE3</strong> khớp 100% rồi mới
+                  <code className="font-mono text-[var(--text-primary)]">
+                    {confirmRestore.currentTargetPath}
+                  </code>{" "}
+                  về ổ gốc, xác minh <strong>BLAKE3</strong> khớp 100% rồi mới
                   thay thế Junction và dọn bản trên ổ phụ.
                 </>
               )}
@@ -554,7 +801,7 @@ export function VaultPage() {
               <button
                 type="button"
                 onClick={() => setConfirmRestore(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="rounded-lg border border-[var(--border-strong)] px-4 py-2 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
               >
                 {isEn ? "Cancel" : "Hủy"}
               </button>
@@ -565,7 +812,7 @@ export function VaultPage() {
                   setConfirmRestore(null);
                   void restoreVaultItem(target.id);
                 }}
-                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                className="btn-vermilion rounded-lg px-4 py-2 text-[12px]"
               >
                 {isEn ? "Confirm Restore" : "Xác nhận hoàn tác"}
               </button>

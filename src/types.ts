@@ -10,6 +10,7 @@ export interface DriveInfo {
   driveKind: DriveKind;
   supportsJunction: boolean;
   isSystemDrive: boolean;
+  volumeSerial: number;
 }
 
 export type MoveMode = "STANDARD" | "JUNCTION" | "KNOWN_FOLDER";
@@ -209,6 +210,7 @@ export interface AppSettings {
   defaultKeepSafetyBackup: boolean;
   theme: "system" | "light" | "dark";
   language: Language;
+  minimizeToTray: boolean;
 }
 
 export interface AppBootstrapInfo {
@@ -420,11 +422,209 @@ export interface ContextMenuDetails {
   exePath: string;
 }
 
-export type ActiveTab =
-  | "move"
-  | "presets"
-  | "scanner"
-  | "dedup"
-  | "vault"
-  | "history"
-  | "settings";
+// ============================================================================
+// DriveShift v3.0 Pure-Rust Autopilot & Guardian Models
+// ============================================================================
+
+export type SolveStrategy = "CONSERVATIVE" | "BALANCED" | "MAXIMUM";
+
+export interface SolveGoalRequest {
+  sourceDrive: string;
+  targetVaultRoot: string;
+  targetFreeBytes: number;
+  strategy: SolveStrategy;
+  includeDedupRoot: string | null;
+}
+
+export type PlanStepKind =
+  | {
+      type: "CLEAN_SAFE_CACHE";
+      cacheId: string;
+      useRecycleBin: boolean;
+    }
+  | {
+      type: "HARDLINK_DUPLICATES";
+      keepPath: string;
+      duplicatePaths: string[];
+    }
+  | {
+      type: "RELOCATE_FOLDER";
+      sourcePath: string;
+      targetPath: string;
+      mode: MoveMode;
+      knownFolderGuid: string | null;
+    };
+
+export interface AutopilotPlanStep {
+  id: string;
+  kind: PlanStepKind;
+  titleVi: string;
+  titleEn: string;
+  reasonVi: string;
+  reasonEn: string;
+  path: string;
+  reclaimableBytes: number;
+  safetyScore: number;
+  reversible: boolean;
+  requiresAppClose: boolean;
+  selected: boolean;
+  estimatedSeconds: number;
+}
+
+export interface AutopilotPlan {
+  id: string;
+  sourceDrive: string;
+  targetVaultRoot: string;
+  targetFreeBytes: number;
+  currentFreeBytes: number;
+  projectedFreeBytes: number;
+  totalSelectedBytes: number;
+  totalAvailableBytes: number;
+  goalMet: boolean;
+  strategy: SolveStrategy;
+  steps: AutopilotPlanStep[];
+  durationMs: number;
+}
+
+export interface PlanStepOutcome {
+  stepId: string;
+  title: string;
+  succeeded: boolean;
+  reclaimedBytes: number;
+  relocatedItemId: string | null;
+  error: string | null;
+}
+
+export interface PlanExecutionReport {
+  sessionId: string;
+  succeededCount: number;
+  failedCount: number;
+  totalReclaimedBytes: number;
+  relocatedIds: string[];
+  outcomes: PlanStepOutcome[];
+}
+
+export interface PlanSessionRecord {
+  id: string;
+  goalLabel: string;
+  requestedBytes: number;
+  plannedBytes: number;
+  reclaimedBytes: number;
+  status: string;
+  stepsJson: string;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export type ParsedIntent =
+  | {
+      type: "SOLVE_GOAL";
+      targetBytes: number;
+      sourceDrive: string;
+      strategy: SolveStrategy;
+      summaryVi: string;
+      summaryEn: string;
+    }
+  | {
+      type: "CLEAN_CACHES";
+      summaryVi: string;
+      summaryEn: string;
+    }
+  | {
+      type: "FILTER_PRESETS";
+      category: PresetCategory | null;
+      query: string | null;
+      summaryVi: string;
+      summaryEn: string;
+    }
+  | {
+      type: "SCAN_DUPLICATES";
+      minSizeMb: number;
+      summaryVi: string;
+      summaryEn: string;
+    }
+  | {
+      type: "INSPECT_VAULT";
+      reattachMode: boolean;
+      summaryVi: string;
+      summaryEn: string;
+    }
+  | {
+      type: "OPEN_RULES";
+      summaryVi: string;
+      summaryEn: string;
+    }
+  | {
+      type: "UNKNOWN";
+      raw: string;
+      suggestionsVi: string[];
+      suggestionsEn: string[];
+    };
+
+export type AutopilotRuleKind =
+  | "LOW_DRIVE_SPACE"
+  | "HEAVY_CACHE_THRESHOLD"
+  | "COLD_DOWNLOADS"
+  | "STALE_SAFETY_BACKUP";
+
+export interface AutopilotRule {
+  id: string;
+  kind: AutopilotRuleKind;
+  nameVi: string;
+  nameEn: string;
+  descriptionVi: string;
+  descriptionEn: string;
+  enabled: boolean;
+  thresholdBytes: number;
+  minAgeDays: number;
+  targetRoot: string;
+  lastTriggeredAt: string | null;
+  updatedAt: string;
+}
+
+export interface TriggeredRuleAlert {
+  ruleId: string;
+  kind: AutopilotRuleKind;
+  severity: "INFO" | "WARNING" | "CRITICAL" | string;
+  titleVi: string;
+  titleEn: string;
+  detailVi: string;
+  detailEn: string;
+  reclaimableBytes: number;
+  suggestedPaths: string[];
+}
+
+export interface VolumeRelinkCandidate {
+  relocatedId: string;
+  originalPath: string;
+  oldTargetPath: string;
+  detectedNewTargetPath: string;
+  oldDriveLetter: string;
+  newDriveLetter: string;
+  volumeSerial: number;
+  matchedBySerial: boolean;
+}
+
+export interface RuleEvaluationReport {
+  evaluatedAt: string;
+  enabledRuleCount: number;
+  alerts: TriggeredRuleAlert[];
+  volumeRelinkCandidates: VolumeRelinkCandidate[];
+}
+
+export type WatchdogStatus = "HEALTHY" | "CRASH_DETECTED" | "NO_EXECUTABLE_FOUND";
+
+export interface WatchdogReport {
+  status: WatchdogStatus;
+  exePath: string | null;
+  exitCode: number | null;
+  watchedMs: number;
+  eventLogExcerpt: string | null;
+  messageVi: string;
+  messageEn: string;
+}
+
+export type CockpitSubTab = "manual" | "presets" | "scanner" | "dedup";
+export type VaultSubTab = "links" | "history";
+
+export type ActiveTab = "autopilot" | "cockpit" | "vault" | "guardian";

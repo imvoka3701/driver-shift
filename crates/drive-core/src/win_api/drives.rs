@@ -91,12 +91,13 @@ fn query_drive_root(root_str: &str, drive_type: u32, system_drive: &str) -> Resu
     let root_wide = to_wide_null(root_str);
     let mut vol_name = vec![0u16; 261];
     let mut fs_name = vec![0u16; 64];
+    let mut vol_serial: u32 = 0;
 
     let vol_ok = unsafe {
         GetVolumeInformationW(
             PCWSTR(root_wide.as_ptr()),
             Some(&mut vol_name),
-            None,
+            Some(&mut vol_serial),
             None,
             None,
             Some(&mut fs_name),
@@ -144,6 +145,7 @@ fn query_drive_root(root_str: &str, drive_type: u32, system_drive: &str) -> Resu
         free_bytes: free_available,
         drive_kind,
         supports_junction,
+        volume_serial: vol_serial,
     })
 }
 

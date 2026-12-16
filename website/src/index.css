@@ -5,34 +5,42 @@
 @layer base {
   :root {
     color-scheme: light;
-    --bg: #fafafa;
+    --bg: #f5f4f0;
     --bg-elevated: #ffffff;
-    --bg-muted: #f4f4f5;
-    --fg: #09090b;
-    --fg-muted: #52525b;
-    --fg-subtle: #71717a;
-    --line: rgba(9, 9, 11, 0.085);
-    --line-strong: rgba(9, 9, 11, 0.16);
-    --accent: #2563eb;
-    --grid-line: rgba(9, 9, 11, 0.045);
-    --scroll-thumb: rgba(9, 9, 11, 0.18);
-    --scroll-thumb-hover: rgba(37, 99, 235, 0.55);
+    --bg-muted: #eceae3;
+    --fg: #111317;
+    --fg-muted: #4f5561;
+    --fg-subtle: #78808d;
+    --line: rgba(17, 19, 23, 0.09);
+    --line-strong: rgba(17, 19, 23, 0.18);
+    --accent: #e04810;
+    --accent-hover: #c93e0b;
+    --accent-soft: rgba(224, 72, 16, 0.1);
+    --ok: #059669;
+    --ok-soft: rgba(5, 150, 105, 0.11);
+    --grid-line: rgba(17, 19, 23, 0.045);
+    --scroll-thumb: rgba(17, 19, 23, 0.2);
+    --scroll-thumb-hover: rgba(224, 72, 16, 0.65);
   }
 
   .dark {
     color-scheme: dark;
-    --bg: #050608;
-    --bg-elevated: #0b0d12;
-    --bg-muted: #11141c;
-    --fg: #f4f4f6;
-    --fg-muted: #a1a1aa;
-    --fg-subtle: #71717a;
+    --bg: #0a0b0d;
+    --bg-elevated: #111317;
+    --bg-muted: #171a20;
+    --fg: #f3f4f6;
+    --fg-muted: #929aa6;
+    --fg-subtle: #646c79;
     --line: rgba(255, 255, 255, 0.085);
-    --line-strong: rgba(255, 255, 255, 0.18);
-    --accent: #3b82f6;
-    --grid-line: rgba(255, 255, 255, 0.045);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --accent: #ff5a1f;
+    --accent-hover: #ff6e3a;
+    --accent-soft: rgba(255, 90, 31, 0.13);
+    --ok: #10b981;
+    --ok-soft: rgba(16, 185, 129, 0.12);
+    --grid-line: rgba(255, 255, 255, 0.04);
     --scroll-thumb: rgba(255, 255, 255, 0.16);
-    --scroll-thumb-hover: rgba(96, 165, 250, 0.6);
+    --scroll-thumb-hover: rgba(255, 90, 31, 0.72);
   }
 
   html {
@@ -59,11 +67,11 @@
 }
 
 /* =========================================================
-   Refined Custom Floating Scrollbar (WebKit / Chromium)
+   Refined Mechanical Floating Scrollbar
    ========================================================= */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
 }
 
 ::-webkit-scrollbar-track {
@@ -75,7 +83,7 @@
   border-radius: 9999px;
   border: 2.5px solid transparent;
   background-clip: padding-box;
-  transition: background-color 200ms ease;
+  transition: background-color 180ms ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -84,99 +92,33 @@
   background-clip: padding-box;
 }
 
-::-webkit-scrollbar-thumb:active {
-  background: rgba(59, 130, 246, 0.85);
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
 /* =========================================================
-   Background Atmosphere & Architectural Hairline Grid
+   Architectural Blueprint Grid & Subtle Graphite Warmth
    ========================================================= */
 .bg-arch-grid {
-  background-size: 56px 56px;
+  background-size: 48px 48px;
   background-image:
     linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
-  mask-image: radial-gradient(ellipse 75% 65% at 50% 18%, #000 35%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 18%, #000 35%, transparent 100%);
+  mask-image: radial-gradient(ellipse 80% 65% at 50% 12%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 65% at 50% 12%, #000 35%, transparent 100%);
 }
 
 .hero-atmosphere {
   background:
-    radial-gradient(62% 48% at 50% 0%, rgba(59, 130, 246, 0.15), transparent 72%),
-    radial-gradient(36% 32% at 50% 6%, rgba(148, 163, 184, 0.08), transparent 70%);
+    radial-gradient(58% 42% at 50% 0%, rgba(255, 90, 31, 0.11), transparent 72%),
+    radial-gradient(38% 30% at 85% 18%, rgba(16, 185, 129, 0.05), transparent 70%);
 }
 
 :root:not(.dark) .hero-atmosphere {
   background:
-    radial-gradient(65% 48% at 50% 0%, rgba(37, 99, 235, 0.08), transparent 72%),
-    radial-gradient(35% 30% at 50% 8%, rgba(15, 23, 42, 0.03), transparent 70%);
+    radial-gradient(58% 42% at 50% 0%, rgba(224, 72, 16, 0.08), transparent 72%),
+    radial-gradient(38% 30% at 85% 18%, rgba(5, 150, 105, 0.045), transparent 70%);
 }
 
 /* =========================================================
-   iOS 27 Liquid Glass — Refractive Optical Material
+   Floating Smoked Glass Navbar + Solid Top Canopy (zero peeking)
    ========================================================= */
-.liquid-glass {
-  position: relative;
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.13) 0%,
-    rgba(147, 197, 253, 0.055) 48%,
-    rgba(255, 255, 255, 0.035) 100%
-  );
-  -webkit-backdrop-filter: blur(22px) saturate(190%);
-  backdrop-filter: blur(22px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.34),
-    inset 0 -1px 0.5px rgba(255, 255, 255, 0.06),
-    inset 1px 0 0 rgba(255, 255, 255, 0.12),
-    0 12px 32px -12px rgba(0, 0, 0, 0.65);
-  transition:
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 240ms ease,
-    box-shadow 260ms ease,
-    background-color 240ms ease;
-}
-
-.liquid-glass:hover {
-  border-color: rgba(255, 255, 255, 0.28);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.45),
-    inset 0 -1px 0.5px rgba(255, 255, 255, 0.1),
-    inset 1px 0 0 rgba(255, 255, 255, 0.18),
-    0 18px 40px -14px rgba(0, 0, 0, 0.78),
-    0 0 24px -6px rgba(96, 165, 250, 0.2);
-}
-
-/* Light-mode porcelain Liquid Glass */
-:root:not(.dark) .liquid-glass {
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.78) 0%,
-    rgba(239, 246, 255, 0.58) 52%,
-    rgba(255, 255, 255, 0.68) 100%
-  );
-  border: 1px solid rgba(15, 23, 42, 0.11);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    inset 0 -1px 0 rgba(15, 23, 42, 0.04),
-    0 10px 28px -14px rgba(15, 23, 42, 0.16);
-}
-
-:root:not(.dark) .liquid-glass:hover {
-  border-color: rgba(15, 23, 42, 0.2);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 16px 36px -14px rgba(15, 23, 42, 0.22);
-}
-
-/* Dedicated high-legibility Smoked Liquid Glass for Floating Navbar */
 .navbar-canopy-scrolled {
   background: linear-gradient(
     180deg,
@@ -186,198 +128,113 @@
   );
 }
 
-.liquid-glass-nav {
-  position: relative;
-  background: linear-gradient(
-    180deg,
-    rgba(10, 12, 18, 0.94) 0%,
-    rgba(6, 8, 12, 0.92) 100%
-  );
-  -webkit-backdrop-filter: blur(32px) saturate(195%);
-  backdrop-filter: blur(32px) saturate(195%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+.nav-shell-scrolled {
+  background: rgba(13, 15, 19, 0.94);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
-    inset 0 -1px 0.5px rgba(255, 255, 255, 0.06),
-    0 14px 36px -10px rgba(0, 0, 0, 0.88);
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 14px 36px -12px rgba(0, 0, 0, 0.85);
 }
 
-:root:not(.dark) .liquid-glass-nav {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.96) 0%,
-    rgba(248, 250, 252, 0.94) 100%
-  );
-  border: 1px solid rgba(15, 23, 42, 0.12);
+:root:not(.dark) .nav-shell-scrolled {
+  background: rgba(255, 255, 255, 0.96);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(17, 19, 23, 0.12);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 12px 30px -12px rgba(15, 23, 42, 0.16);
+    0 12px 30px -14px rgba(17, 19, 23, 0.15);
 }
 
-/* Dark-pinned Liquid Glass for elements floating over dark 3D studio renders */
-.liquid-glass-dark {
-  background: linear-gradient(
-    135deg,
-    rgba(15, 20, 32, 0.62) 0%,
-    rgba(30, 41, 59, 0.36) 50%,
-    rgba(10, 14, 24, 0.56) 100%
-  );
-  -webkit-backdrop-filter: blur(22px) saturate(195%);
-  backdrop-filter: blur(22px) saturate(195%);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.36),
-    inset 0 -1px 0.5px rgba(255, 255, 255, 0.07),
-    0 14px 32px -10px rgba(0, 0, 0, 0.75);
-  transition:
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 240ms ease,
-    box-shadow 260ms ease;
-}
-
-.liquid-glass-dark:hover {
-  transform: translateY(-1px);
-  border-color: rgba(255, 255, 255, 0.32);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.48),
-    0 18px 38px -10px rgba(0, 0, 0, 0.85),
-    0 0 22px -6px rgba(96, 165, 250, 0.24);
-}
-
-/* Precision hairline panel + interactive hover lift & cursor spotlight */
-.bento-card {
-  position: relative;
-  background: var(--bg-elevated);
+/* =========================================================
+   Industrial Precision Cards & Interactive Stage Shell
+   ========================================================= */
+.panel {
+  background-color: var(--bg-elevated);
   border: 1px solid var(--line);
   transition:
-    transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 240ms ease,
-    box-shadow 300ms ease,
-    background-color 240ms ease;
+    border-color 200ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms ease;
 }
 
-.dark .bento-card {
-  background: linear-gradient(180deg, rgba(17, 20, 28, 0.86) 0%, rgba(11, 13, 18, 0.96) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.065),
-    0 14px 34px -22px rgba(0, 0, 0, 0.85);
-}
-
-:root:not(.dark) .bento-card {
-  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.03), 0 10px 30px -22px rgba(9, 9, 11, 0.14);
-}
-
-.bento-card:hover {
+.panel:hover {
   border-color: var(--line-strong);
 }
 
-.bento-lift:hover {
-  transform: translateY(-3px);
+.panel-lift:hover {
+  transform: translateY(-2px);
 }
 
-.dark .bento-lift:hover {
+.stage-window {
+  background-color: #0d0f13;
+  border: 1px solid rgba(255, 255, 255, 0.13);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 24px 50px -20px rgba(0, 0, 0, 0.95),
-    0 0 30px -12px rgba(59, 130, 246, 0.18);
+    0 36px 96px -24px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(0, 0, 0, 0.55);
 }
 
-/* Cursor-tracked optical light reflection */
-.bento-spotlight::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 300ms ease;
-  background: radial-gradient(
-    420px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(96, 165, 250, 0.13),
-    transparent 62%
-  );
+:root:not(.dark) .stage-window {
+  border: 1px solid rgba(17, 19, 23, 0.18);
+  box-shadow:
+    0 32px 84px -24px rgba(17, 19, 23, 0.28),
+    0 8px 20px -10px rgba(17, 19, 23, 0.12);
 }
 
-.bento-spotlight:hover::before {
-  opacity: 1;
-}
-
-/* Diagonal liquid specular sweep on primary interactive buttons */
-.liquid-sheen {
+/* Primary Signal Vermilion CTA */
+.btn-vermilion {
   position: relative;
   overflow: hidden;
-}
-
-.liquid-sheen::after {
-  content: "";
-  position: absolute;
-  inset: -40% auto -40% -120%;
-  width: 65%;
-  transform: skewX(-22deg);
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.35),
-    transparent
-  );
-  pointer-events: none;
-  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.liquid-sheen:hover::after {
-  transform: translateX(460%) skewX(-22deg);
-}
-
-/* Flagship showcase shell */
-.app-stage-shell {
-  position: relative;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: #0c0f16;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 40px 100px -24px rgba(0, 0, 0, 0.85),
-    0 0 0 1px rgba(0, 0, 0, 0.65);
+  background-color: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
   transition:
-    border-color 300ms ease,
-    box-shadow 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    background-color 150ms ease,
+    transform 150ms ease,
+    box-shadow 200ms ease;
 }
 
-.app-stage-shell:hover {
-  border-color: rgba(147, 197, 253, 0.28);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 46px 110px -22px rgba(0, 0, 0, 0.92),
-    0 0 42px -12px rgba(59, 130, 246, 0.24);
+.btn-vermilion:hover {
+  background-color: var(--accent-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 12px 28px -10px rgba(255, 90, 31, 0.55);
 }
 
-:root:not(.dark) .app-stage-shell {
-  border: 1px solid rgba(9, 9, 11, 0.14);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 36px 90px -24px rgba(9, 9, 11, 0.28),
-    0 8px 24px -10px rgba(9, 9, 11, 0.12);
+.btn-vermilion:active {
+  transform: translateY(0);
 }
 
-.specular-edge {
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.1) 20%,
-    rgba(147, 197, 253, 0.6) 50%,
-    rgba(255, 255, 255, 0.1) 80%,
-    transparent 100%
-  );
+/* Precision Range Slider for Hero Goal Solver */
+input[type="range"].hero-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+}
+
+input[type="range"].hero-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: #ff5a1f;
+  border: 2px solid #0d0f13;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(255, 90, 31, 0.55);
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  .bento-lift:hover,
-  .liquid-glass-dark:hover {
+  .panel-lift:hover,
+  .btn-vermilion:hover {
     transform: none;
-  }
-  .liquid-sheen::after {
-    display: none;
   }
 }

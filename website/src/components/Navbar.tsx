@@ -1,37 +1,68 @@
 import { useEffect, useState } from "react";
-import { ArrowDownToLine, Moon, Sun } from "lucide-react";
+import { ArrowDownToLine, Globe, Moon, Sun } from "lucide-react";
 import { RELEASE_INFO } from "../data/release";
+import { BrandMark } from "./BrandMark";
+
+export type SiteLang = "vi" | "en";
 
 interface NavbarProps {
   dark: boolean;
+  lang: SiteLang;
   onToggleTheme: () => void;
+  onToggleLang: () => void;
 }
 
-const NAV_LINKS = [
-  { href: "#audience", id: "audience", label: "Dành cho ai" },
-  { href: "#features", id: "features", label: "Điểm nổi bật" },
-  { href: "#v2-suite", id: "v2-suite", label: "Mới ở v2.0" },
-  { href: "#how-it-works", id: "how-it-works", label: "Cách dùng" },
-  { href: "#faq", id: "faq", label: "Hỏi đáp" },
-];
-
 const SCROLL_SPY_IDS = [
-  "audience",
-  "features",
-  "v2-suite",
-  "how-it-works",
+  "autopilot-demo",
+  "vs-agents",
+  "video-tour",
+  "architecture",
   "download",
   "faq",
 ];
 
-export function Navbar({ dark, onToggleTheme }: NavbarProps) {
+export function Navbar({
+  dark,
+  lang,
+  onToggleTheme,
+  onToggleLang,
+}: NavbarProps) {
+  const isEn = lang === "en";
   const [scrolled, setScrolled] = useState(false);
   const [activeId, setActiveId] = useState<string>("");
+
+  const navLinks = [
+    {
+      href: "#vs-agents",
+      id: "vs-agents",
+      label: isEn ? "vs AI Agents" : "So với AI Agent",
+    },
+    {
+      href: "#video-tour",
+      id: "video-tour",
+      label: isEn ? "Walkthrough" : "Xem hoạt động",
+    },
+    {
+      href: "#architecture",
+      id: "architecture",
+      label: isEn ? "Rust Engine" : "Lõi Rust",
+    },
+    {
+      href: "#download",
+      id: "download",
+      label: isEn ? "Download" : "Tải về",
+    },
+    {
+      href: "#faq",
+      id: "faq",
+      label: isEn ? "FAQ" : "Hỏi đáp",
+    },
+  ];
 
   useEffect(() => {
     const onScroll = () => {
       setScrolled(window.scrollY > 12);
-      if (window.scrollY < 160) {
+      if (window.scrollY < 180) {
         setActiveId("");
         return;
       }
@@ -59,54 +90,31 @@ export function Navbar({ dark, onToggleTheme }: NavbarProps) {
       }`}
     >
       <div
-        className={`relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 sm:gap-4 rounded-2xl px-3 sm:px-5 backdrop-blur-2xl backdrop-saturate-200 transition-all duration-200 ${
+        className={`relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 sm:gap-4 rounded-xl px-3 sm:px-4 transition-all duration-200 ${
           scrolled
-            ? "liquid-glass-nav"
-            : "border border-transparent bg-transparent backdrop-blur-none"
+            ? "nav-shell-scrolled"
+            : "border border-transparent bg-transparent"
         }`}
       >
-        {/* Brand */}
-        <a href="#" className="group flex shrink-0 items-center gap-2 sm:gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-900/10 bg-zinc-950 text-white shadow-xs transition duration-300 group-hover:scale-[1.06] dark:border-white/20 dark:bg-white dark:text-zinc-950">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5"
-              aria-hidden="true"
-            >
-              <path
-                d="M4.5 9.5h11m0 0L12 6m3.5 3.5L12 13"
-                stroke="currentColor"
-                strokeWidth="2.3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <rect
-                x="4.5"
-                y="16"
-                width="15"
-                height="2.6"
-                rx="1.3"
-                fill="currentColor"
-              />
-            </svg>
-          </div>
+        {/* Brand Identity */}
+        <a href="#" className="group flex shrink-0 items-center gap-2.5">
+          <BrandMark size={28} />
           <div className="flex items-baseline gap-2">
-            <span className="text-[15px] font-bold tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 whitespace-nowrap">
+            <span className="text-[14.5px] font-bold tracking-[0.02em] uppercase text-[var(--fg)] whitespace-nowrap">
               DriveShift
             </span>
-            <span className="hidden font-mono text-[11px] font-medium text-zinc-400 sm:inline dark:text-zinc-500">
+            <span className="hidden rounded border border-[var(--line-strong)] bg-[var(--bg-muted)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--fg-muted)] sm:inline">
               v{RELEASE_INFO.version}
             </span>
           </div>
         </a>
 
-        {/* Clean Consumer Navigation with Scroll-Spy Active Highlight */}
+        {/* Primary Navigation */}
         <nav
-          aria-label="Điều hướng chính"
-          className="hidden items-center gap-0.5 lg:gap-1 text-[13px] font-medium text-zinc-600 md:flex dark:text-zinc-300"
+          aria-label={isEn ? "Primary navigation" : "Điều hướng chính"}
+          className="hidden items-center gap-0.5 lg:gap-1 text-[13px] font-medium text-[var(--fg-muted)] md:flex"
         >
-          {NAV_LINKS.map((link) => {
+          {navLinks.map((link) => {
             const active = activeId === link.id;
             return (
               <a
@@ -114,8 +122,8 @@ export function Navbar({ dark, onToggleTheme }: NavbarProps) {
                 href={link.href}
                 className={`whitespace-nowrap rounded-lg px-2.5 lg:px-3 py-1.5 transition ${
                   active
-                    ? "bg-zinc-900/[0.08] text-zinc-950 font-semibold dark:bg-white/[0.12] dark:text-white"
-                    : "hover:bg-zinc-900/[0.06] hover:text-zinc-950 dark:hover:bg-white/[0.08] dark:hover:text-white"
+                    ? "bg-[var(--accent-soft)] text-[var(--accent)] font-semibold"
+                    : "hover:bg-[var(--bg-muted)] hover:text-[var(--fg)]"
                 }`}
               >
                 {link.label}
@@ -124,14 +132,25 @@ export function Navbar({ dark, onToggleTheme }: NavbarProps) {
           })}
         </nav>
 
-        {/* Actions */}
+        {/* Actions: Language + GitHub + Theme + Vermilion CTA */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={onToggleLang}
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--bg-elevated)] px-2 font-mono text-[11px] font-bold text-[var(--fg-muted)] hover:border-[var(--line-strong)] hover:text-[var(--fg)] transition"
+            title="Switch Language (VI / EN)"
+            aria-label="Switch Language"
+          >
+            <Globe className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <span>{lang.toUpperCase()}</span>
+          </button>
+
           <a
             href={RELEASE_INFO.githubRepoUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="liquid-glass flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-700 hover:-translate-y-0.5 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
-            title="Xem mã nguồn trên GitHub"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:border-[var(--line-strong)] hover:text-[var(--fg)] transition"
+            title="GitHub Repository"
             aria-label="GitHub repository"
           >
             <svg
@@ -147,22 +166,36 @@ export function Navbar({ dark, onToggleTheme }: NavbarProps) {
           <button
             type="button"
             onClick={onToggleTheme}
-            className="liquid-glass flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-700 hover:-translate-y-0.5 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
-            title={dark ? "Chuyển sang giao diện Sáng" : "Chuyển sang giao diện Tối"}
-            aria-label="Chuyển giao diện Sáng / Tối"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:border-[var(--line-strong)] hover:text-[var(--fg)] transition"
+            title={
+              dark
+                ? isEn
+                  ? "Switch to Light Mode"
+                  : "Chuyển sang giao diện Sáng"
+                : isEn
+                  ? "Switch to Dark Mode"
+                  : "Chuyển sang giao diện Tối"
+            }
+            aria-label="Toggle color theme"
           >
-            {dark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            {dark ? (
+              <Sun className="h-3.5 w-3.5 text-[#ff5a1f]" />
+            ) : (
+              <Moon className="h-3.5 w-3.5" />
+            )}
           </button>
 
           <a
             href="#download"
-            className={`liquid-sheen group inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-zinc-950 px-3 sm:px-3.5 text-[12.5px] font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-100 ${
-              isDownloadActive ? "ring-2 ring-blue-500/60 dark:ring-sky-400/70" : ""
+            className={`btn-vermilion inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 sm:px-3.5 text-[12.5px] ${
+              isDownloadActive ? "ring-2 ring-[#ff5a1f]/50" : ""
             }`}
           >
-            <ArrowDownToLine className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-y-0.5" />
-            <span className="sm:hidden">Tải về</span>
-            <span className="hidden sm:inline">Tải miễn phí</span>
+            <ArrowDownToLine className="h-3.5 w-3.5 shrink-0" />
+            <span className="sm:hidden">{isEn ? "Get" : "Tải"}</span>
+            <span className="hidden sm:inline">
+              {isEn ? "Download Free" : "Tải miễn phí"}
+            </span>
           </a>
         </div>
       </div>

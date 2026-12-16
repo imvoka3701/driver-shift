@@ -4,7 +4,10 @@ import type {
   ActiveTab,
   AppBootstrapInfo,
   AppSettings,
+  AutopilotPlan,
+  AutopilotRule,
   CacheCleanResult,
+  CockpitSubTab,
   ContextMenuDetails,
   DetectedPreset,
   DraftQueueItem,
@@ -14,15 +17,22 @@ import type {
   JobStatus,
   LockingProcess,
   MoveMode,
+  PlanExecutionReport,
+  PlanSessionRecord,
+  PresetCategory,
   RecoveryAction,
   RelocatedItem,
+  RuleEvaluationReport,
   SafeCacheCandidate,
   SafetySeverity,
   ScannedCandidate,
+  SolveStrategy,
   StorageGrowthReport,
   TransferJob,
   TransferProgress,
+  VaultSubTab,
   VerifyLevel,
+  VolumeRelinkCandidate,
 } from "../types";
 
 export interface LockModalState {
@@ -39,6 +49,12 @@ export interface ToastMessage {
 
 interface AppStoreState {
   activeTab: ActiveTab;
+  cockpitSubTab: CockpitSubTab;
+  vaultSubTab: VaultSubTab;
+  commandPaletteOpen: boolean;
+  presetCategoryFilter: PresetCategory | "ALL";
+  vaultAutoOpenSurvivalKit: boolean;
+
   bootstrap: AppBootstrapInfo | null;
   drives: DriveInfo[];
   targetRoot: string;
@@ -83,11 +99,31 @@ interface AppStoreState {
   safeCachesLoading: boolean;
   safeCachesCleaning: boolean;
 
+  // DriveShift v3.0 Pure-Rust Autopilot & Guardian State
+  autopilotGoalGb: number;
+  autopilotStrategy: SolveStrategy;
+  autopilotIncludeDedup: boolean;
+  autopilotPlan: AutopilotPlan | null;
+  autopilotSelectedStepIds: string[];
+  autopilotSolving: boolean;
+  autopilotExecuting: boolean;
+  autopilotLastReport: PlanExecutionReport | null;
+  planSessions: PlanSessionRecord[];
+  autopilotRules: AutopilotRule[];
+  guardianReport: RuleEvaluationReport | null;
+  guardianEvaluating: boolean;
+  volumeRelinkCandidates: VolumeRelinkCandidate[];
+
   // Toast feedback
   toasts: ToastMessage[];
 
   // Actions
   setActiveTab: (tab: ActiveTab) => void;
+  setCockpitSubTab: (sub: CockpitSubTab) => void;
+  setVaultSubTab: (sub: VaultSubTab) => void;
+  setCommandPaletteOpen: (open: boolean) => void;
+  setPresetCategoryFilter: (cat: PresetCategory | "ALL") => void;
+  setVaultAutoOpenSurvivalKit: (open: boolean) => void;
   setTargetRoot: (path: string) => void;
   setVerifyLevel: (v: VerifyLevel) => void;
   setKeepSafetyBackup: (v: boolean) => void;
@@ -140,6 +176,31 @@ interface AppStoreState {
   ) => Promise<CacheCleanResult | null>;
   handleForwardedShiftPaths: (paths: string[]) => Promise<void>;
 
+  // v3.0 Autopilot & Guardian Actions
+  setAutopilotGoalGb: (gb: number) => void;
+  setAutopilotStrategy: (strategy: SolveStrategy) => void;
+  setAutopilotIncludeDedup: (include: boolean) => void;
+  togglePlanStepSelection: (stepId: string) => void;
+  solveAutopilotPlan: (overrides?: {
+    targetGb?: number;
+    sourceDrive?: string;
+    strategy?: SolveStrategy;
+  }) => Promise<void>;
+  executeCurrentAutopilotPlan: () => Promise<void>;
+  loadPlanSessions: () => Promise<void>;
+  loadAutopilotRules: () => Promise<void>;
+  updateAutopilotRule: (
+    ruleId: string,
+    enabled: boolean,
+    thresholdBytes: number,
+    minAgeDays: number,
+    targetRoot: string
+  ) => Promise<void>;
+  evaluateGuardianNow: (silent?: boolean) => Promise<void>;
+  scanVolumeRelink: () => Promise<void>;
+  applyVolumeRelinkAll: () => Promise<void>;
+  handleGuardianReportEvent: (report: RuleEvaluationReport) => void;
+
   // Event handlers
   handleDropSizeUpdated: (sourcePath: string, sizeBytes: number, fileCount: number) => void;
   handleDropLocksUpdated: (sourcePath: string, lockingProcesses: LockingProcess[]) => void;
@@ -170,7 +231,12 @@ function aggregateSeverity(issues: { severity: SafetySeverity }[]): SafetySeveri
 }
 
 export const useAppStore = create<AppStoreState>((set, get) => ({
-  activeTab: "move",
+  activeTab: "autopilot",
+  cockpitSubTab: "manual",
+  vaultSubTab: "links",
+  commandPaletteOpen: false,
+  presetCategoryFilter: "ALL",
+  vaultAutoOpenSurvivalKit: false,
   bootstrap: null,
   drives: [],
   targetRoot: "D:\\DriveShift_Vault",
@@ -211,9 +277,30 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   safeCachesLoading: false,
   safeCachesCleaning: false,
 
+  autopilotGoalGb: 25,
+  autopilotStrategy: "BALANCED",
+  autopilotIncludeDedup: false,
+  autopilotPlan: null,
+  autopilotSelectedStepIds: [],
+  autopilotSolving: false,
+  autopilotExecuting: false,
+  autopilotLastReport: null,
+  planSessions: [],
+  autopilotRules: [],
+  guardianReport: null,
+  guardianEvaluating: false,
+  volumeRelinkCandidates: [],
+
   toasts: [],
 
   setActiveTab: (activeTab) => set({ activeTab }),
+  setCockpitSubTab: (cockpitSubTab) => set({ cockpitSubTab }),
+  setVaultSubTab: (vaultSubTab) => set({ vaultSubTab }),
+  setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
+  setPresetCategoryFilter: (presetCategoryFilter) =>
+    set({ presetCategoryFilter }),
+  setVaultAutoOpenSurvivalKit: (vaultAutoOpenSurvivalKit) =>
+    set({ vaultAutoOpenSurvivalKit }),
   setTargetRoot: (targetRoot) => set({ targetRoot }),
   setVerifyLevel: (verifyLevel) => set({ verifyLevel }),
   setKeepSafetyBackup: (keepSafetyBackup) => set({ keepSafetyBackup }),
@@ -265,12 +352,17 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
       // If launched via Windows Explorer right-click ("--shift <path>"), auto-enqueue!
       if (pendingShift.length > 0) {
-        set({ activeTab: "move" });
+        set({ activeTab: "cockpit", cockpitSubTab: "manual" });
         await get().addDroppedPaths(pendingShift);
       }
 
-      // Load initial growth timeline for user profile silently
-      void get().loadGrowthDiff(info.userProfilePath);
+      // Load initial growth timeline, v3.0 rules, plan sessions & USB relink scan silently
+      void Promise.all([
+        get().loadGrowthDiff(info.userProfilePath),
+        get().loadAutopilotRules(),
+        get().loadPlanSessions(),
+        get().scanVolumeRelink(),
+      ]);
     } catch (err) {
       const isEn = get().bootstrap?.settings.language === "en";
       get().pushToast(
@@ -430,7 +522,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   handleForwardedShiftPaths: async (paths) => {
     if (paths.length === 0) return;
-    set({ activeTab: "move" });
+    set({ activeTab: "cockpit", cockpitSubTab: "manual" });
     await get().addDroppedPaths(paths);
     const lang = get().bootstrap?.settings.language ?? "vi";
     get().pushToast(
@@ -439,6 +531,215 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         ? `Received ${paths.length} folder(s) from Windows Explorer.`
         : `Đã nhận ${paths.length} thư mục từ menu chuột phải Explorer.`
     );
+  },
+
+  setAutopilotGoalGb: (autopilotGoalGb) => set({ autopilotGoalGb }),
+  setAutopilotStrategy: (autopilotStrategy) => set({ autopilotStrategy }),
+  setAutopilotIncludeDedup: (autopilotIncludeDedup) =>
+    set({ autopilotIncludeDedup }),
+
+  togglePlanStepSelection: (stepId) => {
+    set((s) => {
+      const exists = s.autopilotSelectedStepIds.includes(stepId);
+      const next = exists
+        ? s.autopilotSelectedStepIds.filter((id) => id !== stepId)
+        : [...s.autopilotSelectedStepIds, stepId];
+      return { autopilotSelectedStepIds: next };
+    });
+  },
+
+  solveAutopilotPlan: async (overrides) => {
+    const state = get();
+    const targetGb = overrides?.targetGb ?? state.autopilotGoalGb;
+    const strategy = overrides?.strategy ?? state.autopilotStrategy;
+    const sysDrive = state.drives.find((d) => d.isSystemDrive);
+    const sourceDrive =
+      overrides?.sourceDrive ??
+      (sysDrive ? `${sysDrive.letter.toUpperCase()}:` : "C:");
+    const includeDedupRoot =
+      state.autopilotIncludeDedup && state.bootstrap?.userProfilePath
+        ? state.bootstrap.userProfilePath
+        : null;
+
+    set({
+      autopilotGoalGb: targetGb,
+      autopilotStrategy: strategy,
+      autopilotSolving: true,
+      autopilotLastReport: null,
+    });
+    try {
+      const plan = await api.solveStorageGoal({
+        sourceDrive,
+        targetVaultRoot: state.targetRoot,
+        targetFreeBytes: Math.round(targetGb * 1024 * 1024 * 1024),
+        strategy,
+        includeDedupRoot,
+      });
+      set({
+        autopilotPlan: plan,
+        autopilotSelectedStepIds: plan.steps
+          .filter((s) => s.selected)
+          .map((s) => s.id),
+        autopilotSolving: false,
+      });
+    } catch (err) {
+      set({ autopilotSolving: false });
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "error",
+        isEn
+          ? `Goal Solver failed: ${String(err)}`
+          : `Lỗi lập kế hoạch Autopilot: ${String(err)}`
+      );
+    }
+  },
+
+  executeCurrentAutopilotPlan: async () => {
+    const state = get();
+    const plan = state.autopilotPlan;
+    if (!plan || state.autopilotSelectedStepIds.length === 0) return;
+    set({ autopilotExecuting: true });
+    try {
+      const report = await api.executeAutopilotPlan(
+        plan,
+        state.autopilotSelectedStepIds
+      );
+      set({ autopilotExecuting: false, autopilotLastReport: report });
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        report.failedCount === 0 ? "success" : "warning",
+        isEn
+          ? `Autopilot executed ${report.succeededCount} step(s), ${report.failedCount} failed.`
+          : `Autopilot hoàn tất ${report.succeededCount} bước (${report.failedCount} lỗi).`
+      );
+      await Promise.all([
+        get().refreshDrives(),
+        get().refreshVault(),
+        get().refreshJobs(),
+        get().loadPlanSessions(),
+      ]);
+      // Re-solve fresh state after execution
+      await get().solveAutopilotPlan();
+    } catch (err) {
+      set({ autopilotExecuting: false });
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "error",
+        isEn
+          ? `Autopilot execution failed: ${String(err)}`
+          : `Lỗi thực thi Autopilot: ${String(err)}`
+      );
+    }
+  },
+
+  loadPlanSessions: async () => {
+    try {
+      const planSessions = await api.listPlanSessions(25);
+      set({ planSessions });
+    } catch {
+      /* ignore */
+    }
+  },
+
+  loadAutopilotRules: async () => {
+    try {
+      const autopilotRules = await api.listAutopilotRules();
+      set({ autopilotRules });
+    } catch {
+      /* ignore */
+    }
+  },
+
+  updateAutopilotRule: async (
+    ruleId,
+    enabled,
+    thresholdBytes,
+    minAgeDays,
+    targetRoot
+  ) => {
+    try {
+      const autopilotRules = await api.updateAutopilotRule(
+        ruleId,
+        enabled,
+        thresholdBytes,
+        minAgeDays,
+        targetRoot
+      );
+      set({ autopilotRules });
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "success",
+        isEn ? "Autopilot rule updated." : "Đã cập nhật luật Autopilot."
+      );
+    } catch (err) {
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "error",
+        isEn
+          ? `Failed to update rule: ${String(err)}`
+          : `Lỗi cập nhật luật: ${String(err)}`
+      );
+    }
+  },
+
+  evaluateGuardianNow: async (silent = false) => {
+    set({ guardianEvaluating: true });
+    try {
+      const report = await api.evaluateAutopilotRules();
+      set({
+        guardianReport: report,
+        volumeRelinkCandidates: report.volumeRelinkCandidates,
+        guardianEvaluating: false,
+      });
+      if (!silent) {
+        const isEn = get().bootstrap?.settings.language === "en";
+        get().pushToast(
+          report.alerts.length > 0 ? "info" : "success",
+          isEn
+            ? `Guardian evaluated ${report.enabledRuleCount} rules: ${report.alerts.length} alert(s).`
+            : `Guardian đã kiểm tra ${report.enabledRuleCount} luật: ${report.alerts.length} cảnh báo.`
+        );
+      }
+    } catch (err) {
+      set({ guardianEvaluating: false });
+      if (!silent) {
+        get().pushToast("error", String(err));
+      }
+    }
+  },
+
+  scanVolumeRelink: async () => {
+    try {
+      const volumeRelinkCandidates = await api.scanVolumeRelink();
+      set({ volumeRelinkCandidates });
+    } catch {
+      /* ignore */
+    }
+  },
+
+  applyVolumeRelinkAll: async () => {
+    const candidates = get().volumeRelinkCandidates;
+    if (candidates.length === 0) return;
+    try {
+      const fixed = await api.applyVolumeRelink(candidates);
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "success",
+        isEn
+          ? `Auto-relinked ${fixed} vault link(s) via Win32 Volume Serial.`
+          : `Đã tự nối lại ${fixed} liên kết Vault qua Win32 Volume Serial.`
+      );
+      await Promise.all([get().refreshVault(), get().scanVolumeRelink()]);
+    } catch (err) {
+      get().pushToast("error", String(err));
+    }
+  },
+
+  handleGuardianReportEvent: (report) => {
+    set({
+      guardianReport: report,
+      volumeRelinkCandidates: report.volumeRelinkCandidates,
+    });
   },
 
   refreshDrives: async () => {

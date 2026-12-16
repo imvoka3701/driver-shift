@@ -172,6 +172,7 @@ export function ScannerPage() {
   const cancelActiveScan = useAppStore((s) => s.cancelActiveScan);
   const addDroppedPaths = useAppStore((s) => s.addDroppedPaths);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
+  const setCockpitSubTab = useAppStore((s) => s.setCockpitSubTab);
   const pushToast = useAppStore((s) => s.pushToast);
   const growthReport = useAppStore((s) => s.growthReport);
   const growthCapturing = useAppStore((s) => s.growthCapturing);
@@ -296,7 +297,8 @@ export function ScannerPage() {
     if (paths.length === 0) return;
     await addDroppedPaths(paths);
     setSelected(new Set());
-    setActiveTab("move");
+    setActiveTab("cockpit");
+    setCockpitSubTab("manual");
   };
 
   const togglePathSelected = (path: string) => {
@@ -575,7 +577,8 @@ export function ScannerPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        setActiveTab("move");
+                        setActiveTab("cockpit");
+                        setCockpitSubTab("manual");
                         void addDroppedPaths([g.folderPath]);
                       }}
                       className="shrink-0 font-mono font-bold text-rose-600 hover:underline dark:text-rose-400"

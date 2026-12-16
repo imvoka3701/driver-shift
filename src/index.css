@@ -5,22 +5,48 @@
 @layer base {
   :root {
     color-scheme: light;
-    --bg-canvas: #f5f7fb;
-    --bg-sidebar: rgba(248, 250, 252, 0.92);
+    --bg-canvas: #f5f4f0;
+    --bg-chrome: #eeece6;
+    --bg-sidebar: #efede8;
     --bg-card: #ffffff;
-    --border-subtle: rgba(15, 23, 42, 0.075);
-    --text-primary: #0f172a;
-    --text-secondary: #475569;
+    --bg-elevated: #eceae3;
+    --border-subtle: rgba(10, 11, 13, 0.09);
+    --border-strong: rgba(10, 11, 13, 0.16);
+    --text-primary: #111317;
+    --text-secondary: #505662;
+    --text-muted: #78808d;
+    --accent: #e04810;
+    --accent-hover: #c93e0b;
+    --accent-soft: rgba(224, 72, 16, 0.1);
+    --ok: #059669;
+    --ok-soft: rgba(5, 150, 105, 0.11);
+    --warn: #d97706;
+    --warn-soft: rgba(217, 119, 6, 0.12);
+    --danger: #dc2626;
+    --danger-soft: rgba(220, 38, 38, 0.11);
   }
 
   .dark {
     color-scheme: dark;
-    --bg-canvas: #0b0e14;
-    --bg-sidebar: rgba(15, 19, 27, 0.94);
-    --bg-card: #131823;
-    --border-subtle: rgba(255, 255, 255, 0.075);
-    --text-primary: #f1f5f9;
-    --text-secondary: #94a3b8;
+    --bg-canvas: #0a0b0d;
+    --bg-chrome: #0d0f12;
+    --bg-sidebar: #0e1014;
+    --bg-card: #111317;
+    --bg-elevated: #171a20;
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.15);
+    --text-primary: #f3f4f6;
+    --text-secondary: #929aa6;
+    --text-muted: #646c79;
+    --accent: #ff5a1f;
+    --accent-hover: #ff6e3a;
+    --accent-soft: rgba(255, 90, 31, 0.13);
+    --ok: #10b981;
+    --ok-soft: rgba(16, 185, 129, 0.12);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.13);
+    --danger: #ef4444;
+    --danger-soft: rgba(239, 68, 68, 0.13);
   }
 
   * {
@@ -29,40 +55,84 @@
 
   body {
     margin: 0;
-    font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-family: "Segoe UI Variable Text", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     overflow: hidden;
     -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  input,
+  textarea,
+  code,
+  pre,
+  .selectable {
+    user-select: text;
   }
 }
 
-/* Crisp elevated desktop surfaces */
+/* Industrial machined surface panels — zero AI-slop glow blobs */
 .surface-card {
-  background: var(--bg-card);
+  background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.04),
-    0 8px 24px -16px rgba(15, 23, 42, 0.14);
 }
 
-.dark .surface-card {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.04),
-    0 10px 28px -16px rgba(0, 0, 0, 0.6);
+.surface-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
 }
 
-/* Ambient subtle Fluent backdrop gradient */
+.hairline-b {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.hairline-t {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.hairline-r {
+  border-right: 1px solid var(--border-subtle);
+}
+
+/* Subtle engineering blueprint micro-grid in main canvas */
 .ambient-canvas {
-  background-image:
-    radial-gradient(640px circle at 88% -8%, rgba(14, 165, 233, 0.085), transparent 60%),
-    radial-gradient(520px circle at 18% 108%, rgba(99, 102, 241, 0.065), transparent 60%);
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(
+    rgba(10, 11, 13, 0.045) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
 }
 
 .dark .ambient-canvas {
-  background-image:
-    radial-gradient(640px circle at 88% -8%, rgba(56, 189, 248, 0.09), transparent 60%),
-    radial-gradient(520px circle at 18% 108%, rgba(99, 102, 241, 0.08), transparent 60%);
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(
+    rgba(255, 255, 255, 0.035) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+}
+
+/* Primary Signal Vermilion action button */
+.btn-vermilion {
+  background-color: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+  transition: background-color 140ms ease, transform 120ms ease, opacity 140ms ease;
+}
+
+.btn-vermilion:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.btn-vermilion:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.btn-vermilion:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* Shimmer for active transfer bar */
@@ -79,18 +149,40 @@
   animation: shimmer 1.8s infinite linear;
 }
 
-/* Custom slim Fluent scrollbar */
+/* Precision thin range slider */
+input[type="range"].ds-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  outline: none;
+}
+
+input[type="range"].ds-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--accent);
+  border: 2px solid var(--bg-card);
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+/* Refined mechanical scrollbar */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.28);
-  border-radius: 9999px;
+  background: rgba(128, 134, 148, 0.28);
+  border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.48);
+  background: rgba(128, 134, 148, 0.5);
 }

@@ -25,6 +25,8 @@ pub struct DriveInfo {
     pub drive_kind: DriveKind,
     pub supports_junction: bool,
     pub is_system_drive: bool,
+    #[serde(default)]
+    pub volume_serial: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -2,64 +2,28 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   AlertOctagon,
-  ArrowRightLeft,
-  CopyCheck,
-  Globe,
-  History,
-  Moon,
-  Radar,
-  Settings,
+  Cpu,
+  LayoutGrid,
   ShieldCheck,
-  Sparkles,
-  Sun,
+  SlidersHorizontal,
   Vault,
   X,
 } from "lucide-react";
+import { CommandPalette } from "./components/CommandPalette";
 import { CrashRecoveryModal } from "./components/CrashRecoveryModal";
 import { LockResolveModal } from "./components/LockResolveModal";
 import { ProgressDrawer } from "./components/ProgressDrawer";
+import { StatusBar } from "./components/StatusBar";
+import { TitleBar } from "./components/TitleBar";
 import { cn, formatBytes } from "./lib/format";
-import { useLanguage, useT } from "./lib/i18n";
+import { useLanguage } from "./lib/i18n";
 import { onNativeDragDrop, subscribeCoreEvents } from "./lib/tauri";
-import { DedupPage } from "./pages/DedupPage";
-import { HistoryPage } from "./pages/HistoryPage";
-import { MovePage } from "./pages/MovePage";
-import { PresetsPage } from "./pages/PresetsPage";
-import { ScannerPage } from "./pages/ScannerPage";
-import { SettingsPage } from "./pages/SettingsPage";
+import { AutopilotPage } from "./pages/AutopilotPage";
+import { CockpitPage } from "./pages/CockpitPage";
+import { GuardianPage } from "./pages/GuardianPage";
 import { VaultPage } from "./pages/VaultPage";
 import { useAppStore } from "./stores/useAppStore";
 import type { ActiveTab } from "./types";
-
-function BrandMark() {
-  return (
-    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-sky-500 to-cyan-400 shadow-md shadow-blue-600/25">
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        className="h-5 w-5 text-white"
-        aria-hidden="true"
-      >
-        <path
-          d="M4 10h11m0 0-3.5-3.5M15 10l-3.5 3.5"
-          stroke="currentColor"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <rect
-          x="4"
-          y="16.5"
-          width="16"
-          height="3"
-          rx="1.5"
-          fill="currentColor"
-          opacity="0.92"
-        />
-      </svg>
-    </div>
-  );
-}
 
 export default function App() {
   const activeTab = useAppStore((s) => s.activeTab);
@@ -67,29 +31,17 @@ export default function App() {
   const bootstrap = useAppStore((s) => s.bootstrap);
   const draftCount = useAppStore((s) => s.draftQueue.length);
   const relocatedItems = useAppStore((s) => s.relocatedItems);
-  const jobsCount = useAppStore((s) => s.jobs.length);
   const interruptedCount = useAppStore((s) => s.interruptedJobs.length);
+  const guardianAlerts = useAppStore(
+    (s) => s.guardianReport?.alerts.length ?? 0
+  );
+  const volumeRelinks = useAppStore((s) => s.volumeRelinkCandidates.length);
   const setShowCrashModal = useAppStore((s) => s.setShowCrashModal);
   const toasts = useAppStore((s) => s.toasts);
   const dismissToast = useAppStore((s) => s.dismissToast);
-  const saveSettings = useAppStore((s) => s.saveSettings);
   const drawerVisible = useAppStore((s) => s.drawerVisible);
-  const presetsActionableCount = useAppStore((s) => {
-    const sysDrive = s.drives.find((d) => d.isSystemDrive);
-    const sysLetter = sysDrive ? `${sysDrive.letter.toUpperCase()}:` : "C:";
-    const targetLetter = s.targetRoot.trim().charAt(0)
-      ? `${s.targetRoot.trim().charAt(0).toUpperCase()}:`
-      : "D:";
-    return s.presets.filter(
-      (p) =>
-        !p.alreadyRelocated &&
-        p.driveLetter.toUpperCase() === sysLetter &&
-        p.driveLetter.toUpperCase() !== targetLetter
-    ).length;
-  });
-  const dedupGroupsCount = useAppStore((s) => s.dedupReport?.groups.length ?? 0);
   const lang = useLanguage();
-  const t = useT();
+  const isEn = lang === "en";
 
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -98,8 +50,8 @@ export default function App() {
     0
   );
 
-  // Apply Dark/Light theme class to <html>
-  const themePref = bootstrap?.settings.theme ?? "system";
+  // Apply Dark/Light theme class to <html> (default industrial dark)
+  const themePref = bootstrap?.settings.theme ?? "dark";
   useEffect(() => {
     const root = document.documentElement;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -113,7 +65,7 @@ export default function App() {
     return () => mq.removeEventListener("change", apply);
   }, [themePref]);
 
-  // Bootstrap + subscribe native Tauri v2 drag-drop & Rust engine events
+  // Bootstrap + subscribe native Tauri v2 drag-drop & Rust engine + Tray Guardian events
   useEffect(() => {
     const store = useAppStore.getState();
     void store.bootstrapApp();
@@ -144,7 +96,8 @@ export default function App() {
             e.reason,
             e.lockingProcesses
           ),
-      onCompleted: (e) => useAppStore.getState().handleTransferCompleted(e.job),
+      onCompleted: (e) =>
+        useAppStore.getState().handleTransferCompleted(e.job),
       onFailed: (e) =>
         useAppStore.getState().handleTransferFailed(e.jobId, e.message),
       onQueueFinished: () => useAppStore.getState().handleQueueFinished(),
@@ -159,6 +112,19 @@ export default function App() {
       onShiftPathsForwarded: (paths) => {
         void useAppStore.getState().handleForwardedShiftPaths(paths);
       },
+      onGuardianReport: (report) => {
+        useAppStore.getState().handleGuardianReportEvent(report);
+      },
+      onTrayQuickPlan: (targetGb) => {
+        const st = useAppStore.getState();
+        st.setActiveTab("autopilot");
+        void st.solveAutopilotPlan({ targetGb });
+      },
+      onTrayOpenGuardian: () => {
+        const st = useAppStore.getState();
+        st.setActiveTab("guardian");
+        void st.evaluateGuardianNow(false);
+      },
     }).then((fn) => {
       unlistenEvents = fn;
     });
@@ -168,7 +134,8 @@ export default function App() {
       onLeave: () => setIsDragOver(false),
       onDrop: (paths) => {
         const st = useAppStore.getState();
-        st.setActiveTab("move");
+        st.setActiveTab("cockpit");
+        st.setCockpitSubTab("manual");
         void st.addDroppedPaths(paths);
       },
     }).then((fn) => {
@@ -181,245 +148,196 @@ export default function App() {
     };
   }, []);
 
-  const toggleQuickTheme = () => {
-    const isDark = document.documentElement.classList.contains("dark");
-    if (!bootstrap) return;
-    void saveSettings(
-      {
-        ...bootstrap.settings,
-        theme: isDark ? "light" : "dark",
-      },
-      { silent: true }
-    );
-  };
-
-  const toggleQuickLanguage = () => {
-    if (!bootstrap) return;
-    void saveSettings(
-      {
-        ...bootstrap.settings,
-        language: lang === "vi" ? "en" : "vi",
-      },
-      { silent: true }
-    );
-  };
-
   const navItems: {
     id: ActiveTab;
     label: string;
-    icon: typeof ArrowRightLeft;
+    hint: string;
+    icon: typeof Cpu;
     badge?: number;
   }[] = [
-    { id: "move", label: t.nav.move, icon: ArrowRightLeft, badge: draftCount },
     {
-      id: "presets",
-      label: t.nav.presets,
-      icon: Sparkles,
-      badge: presetsActionableCount,
+      id: "autopilot",
+      label: "Autopilot",
+      hint: isEn ? "Goal Solver" : "Giải phóng mục tiêu",
+      icon: Cpu,
     },
-    { id: "scanner", label: t.nav.scanner, icon: Radar },
     {
-      id: "dedup",
-      label: t.nav.dedup,
-      icon: CopyCheck,
-      badge: dedupGroupsCount,
+      id: "cockpit",
+      label: isEn ? "Cockpit" : "Công cụ ổ đĩa",
+      hint: isEn ? "Move · Presets · Dedup" : "Chuyển · Gợi ý · Trùng",
+      icon: LayoutGrid,
+      badge: draftCount,
     },
     {
       id: "vault",
-      label: t.nav.vault,
+      label: isEn ? "Link Vault" : "Kho liên kết",
+      hint: isEn ? "Watchdog · Survival" : "Watchdog · Cứu hộ",
       icon: Vault,
-      badge: relocatedItems.length,
+      badge: volumeRelinks > 0 ? volumeRelinks : relocatedItems.length,
     },
-    { id: "history", label: t.nav.history, icon: History, badge: jobsCount },
-    { id: "settings", label: t.nav.settings, icon: Settings },
+    {
+      id: "guardian",
+      label: isEn ? "Guardian" : "Luật & Cài đặt",
+      hint: isEn ? "Rules · Tray · HKCU" : "Luật · Tray · Hệ thống",
+      icon: SlidersHorizontal,
+      badge: guardianAlerts,
+    },
   ];
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden">
-      {/* Left Windows 11 Fluent 2 Navigation Sidebar */}
-      <aside className="flex w-[232px] shrink-0 flex-col border-r border-slate-200/80 bg-[var(--bg-sidebar)] px-3.5 py-4 backdrop-blur-xl dark:border-slate-800/80">
-        {/* Brand Header */}
-        <div className="flex items-center gap-3 px-1.5 pb-5">
-          <BrandMark />
-          <div className="min-w-0">
-            <h1 className="text-[15px] font-bold leading-tight tracking-tight text-slate-900 dark:text-white">
-              DriveShift
-            </h1>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-              Zero-Data-Loss
-            </p>
-          </div>
-        </div>
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Custom Industrial Frameless TitleBar with Ctrl+K Omnibar */}
+      <TitleBar />
 
-        {/* Crash recovery alert pill if interrupted jobs exist */}
-        {interruptedCount > 0 && (
-          <button
-            type="button"
-            onClick={() => setShowCrashModal(true)}
-            className="mb-3 flex items-center gap-2 rounded-xl border border-amber-300/80 bg-amber-500/12 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-500/20 dark:border-amber-700/70 dark:text-amber-300 transition"
-          >
-            <AlertOctagon className="h-4 w-4 shrink-0" />
-            <span>
-              {interruptedCount} {t.sidebar.interruptedJobs}
-            </span>
-          </button>
-        )}
+      {/* Center Workspace Row */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Slim Industrial Rail Sidebar (4 Focused Workspaces) */}
+        <aside className="hairline-r flex w-[208px] shrink-0 flex-col bg-[var(--bg-sidebar)] p-3">
+          {interruptedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowCrashModal(true)}
+              className="mb-3 flex items-center gap-2 rounded-lg border border-[var(--warn)]/50 bg-[var(--warn-soft)] px-2.5 py-2 text-[11.5px] font-semibold text-[var(--warn)] hover:opacity-90 transition"
+            >
+              <AlertOctagon className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {interruptedCount}{" "}
+                {isEn ? "interrupted job(s)" : "tác vụ dở dang"}
+              </span>
+            </button>
+          )}
 
-        {/* Primary Navigation Links */}
-        <nav className="flex-1 space-y-1">
-          {navItems.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "relative flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-semibold transition-colors",
-                  active
-                    ? "text-blue-700 dark:text-blue-300"
-                    : "text-slate-600 hover:bg-slate-200/55 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100"
-                )}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="activeNavSurface"
-                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 rounded-xl bg-blue-500/10 dark:bg-blue-400/12"
-                  />
-                )}
-                {active && (
-                  <motion.span
-                    layoutId="activeNavBar"
-                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                    className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-blue-600 dark:bg-blue-400"
-                  />
-                )}
+          <nav className="flex-1 space-y-1">
+            {navItems.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={cn(
+                    "relative flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors",
+                    active
+                      ? "bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-strong)]"
+                      : "border border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                  )}
+                >
+                  {active && (
+                    <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-[var(--accent)]" />
+                  )}
 
-                <span className="relative flex items-center gap-2.5">
-                  <Icon className="h-4 w-4" />
-                  <span>{tab.label}</span>
-                </span>
-
-                {typeof tab.badge === "number" && tab.badge > 0 && (
-                  <span
-                    className={cn(
-                      "relative rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums",
-                      active
-                        ? "bg-blue-600 text-white dark:bg-blue-500"
-                        : "bg-slate-200/90 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                    )}
-                  >
-                    {tab.badge}
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Icon
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"
+                      )}
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-[12.5px] font-semibold leading-tight">
+                        {tab.label}
+                      </span>
+                      <span className="block truncate text-[10px] text-[var(--text-muted)]">
+                        {tab.hint}
+                      </span>
+                    </span>
                   </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
 
-        {/* Anchored Bottom Reclaimed Summary & Theme Switch */}
-        <div className="mt-4 space-y-2.5 pt-3 border-t border-slate-200/75 dark:border-slate-800/80">
+                  {typeof tab.badge === "number" && tab.badge > 0 && (
+                    <span
+                      className={cn(
+                        "shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums",
+                        active
+                          ? "bg-[var(--accent)] text-white"
+                          : "bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
+                      )}
+                    >
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Compact Reclaimed Telemetry Footer */}
           <button
             type="button"
             onClick={() => setActiveTab("vault")}
-            className="surface-card w-full rounded-xl p-3 text-left transition hover:border-emerald-400/60"
+            className="surface-card mt-3 w-full rounded-lg p-3 text-left hover:border-[var(--ok)]/50 transition"
           >
-            <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              <span>{t.sidebar.reclaimed}</span>
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+            <div className="flex items-center justify-between font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <span>{isEn ? "Protected Freed" : "Đã giải phóng"}</span>
+              <ShieldCheck className="h-3.5 w-3.5 text-[var(--ok)]" />
             </div>
-            <p className="mt-1 text-lg font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+            <p className="mt-1 font-mono text-[16px] font-bold tabular-nums text-[var(--ok)]">
               {formatBytes(totalReclaimedBytes)}
             </p>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400">
-              {relocatedItems.length} {t.sidebar.protectedLinks}
+            <p className="font-mono text-[10px] text-[var(--text-muted)]">
+              {relocatedItems.length}{" "}
+              {isEn ? "active vault links" : "liên kết đang bảo vệ"}
             </p>
           </button>
+        </aside>
 
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[11px] font-medium text-slate-400">
-              v{bootstrap?.appVersion ?? "2.0.0"}
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={toggleQuickLanguage}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800 transition"
-                title="Switch Language (VI / EN)"
+        {/* Main Scrollable Viewport */}
+        <main className="ambient-canvas relative flex-1 overflow-y-auto">
+          <div
+            className={cn(
+              "mx-auto max-w-5xl px-6 py-5",
+              drawerVisible && "pb-48"
+            )}
+          >
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeTab}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -3 }}
+                transition={{ duration: 0.12 }}
               >
-                <Globe className="h-3 w-3 text-blue-500" />
-                <span>{lang.toUpperCase()}</span>
-              </button>
-              <button
-                type="button"
-                onClick={toggleQuickTheme}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800 transition"
-                title={lang === "en" ? "Toggle Light / Dark theme" : "Chuyển nhanh Sáng / Tối"}
-              >
-                <Sun className="h-3.5 w-3.5 hidden dark:block text-amber-400" />
-                <Moon className="h-3.5 w-3.5 block dark:hidden text-indigo-600" />
-              </button>
-            </div>
+                {activeTab === "autopilot" && <AutopilotPage />}
+                {activeTab === "cockpit" && (
+                  <CockpitPage isDragOver={isDragOver} />
+                )}
+                {activeTab === "vault" && <VaultPage />}
+                {activeTab === "guardian" && <GuardianPage />}
+              </motion.div>
+            </AnimatePresence>
           </div>
-        </div>
-      </aside>
+        </main>
+      </div>
 
-      {/* Main Scrollable Content Viewport */}
-      <main className="ambient-canvas relative flex-1 overflow-y-auto">
-        <div
-          className={cn(
-            "mx-auto max-w-5xl px-6 py-6",
-            drawerVisible && "pb-48"
-          )}
-        >
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.14 }}
-            >
-              {activeTab === "move" && <MovePage isDragOver={isDragOver} />}
-              {activeTab === "presets" && <PresetsPage />}
-              {activeTab === "scanner" && <ScannerPage />}
-              {activeTab === "dedup" && <DedupPage />}
-              {activeTab === "vault" && <VaultPage />}
-              {activeTab === "history" && <HistoryPage />}
-              {activeTab === "settings" && <SettingsPage />}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      </main>
+      {/* Bottom Live Hardware Status Bar */}
+      <StatusBar />
 
       {/* Elevated Toast Notifications */}
-      <div className="pointer-events-none fixed right-5 top-5 z-50 flex w-84 flex-col gap-2">
+      <div className="pointer-events-none fixed right-4 top-14 z-50 flex w-84 flex-col gap-2">
         <AnimatePresence>
-          {toasts.map((t) => (
+          {toasts.map((toast) => (
             <motion.div
-              key={t.id}
-              initial={{ opacity: 0, x: 24, scale: 0.96 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 24, scale: 0.96 }}
-              transition={{ duration: 0.16 }}
+              key={toast.id}
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 20 }}
+              transition={{ duration: 0.14 }}
               className={cn(
-                "pointer-events-auto flex items-start justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold shadow-xl backdrop-blur-xl",
-                t.tone === "success" &&
-                  "border-emerald-300/90 bg-emerald-50/95 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/95 dark:text-emerald-200",
-                t.tone === "error" &&
-                  "border-rose-300/90 bg-rose-50/95 text-rose-900 dark:border-rose-800 dark:bg-rose-950/95 dark:text-rose-200",
-                t.tone === "warning" &&
-                  "border-amber-300/90 bg-amber-50/95 text-amber-900 dark:border-amber-800 dark:bg-amber-950/95 dark:text-amber-200",
-                t.tone === "info" &&
-                  "border-blue-300/90 bg-blue-50/95 text-blue-900 dark:border-blue-800 dark:bg-blue-950/95 dark:text-blue-200"
+                "pointer-events-auto flex items-start justify-between gap-2.5 rounded-lg border bg-[var(--bg-card)] px-3.5 py-2.5 text-[12px] font-semibold shadow-xl",
+                toast.tone === "success" &&
+                  "border-[var(--ok)]/50 text-[var(--ok)]",
+                toast.tone === "error" &&
+                  "border-[var(--danger)]/50 text-[var(--danger)]",
+                toast.tone === "warning" &&
+                  "border-[var(--warn)]/50 text-[var(--warn)]",
+                toast.tone === "info" &&
+                  "border-[var(--accent)]/50 text-[var(--text-primary)]"
               )}
             >
-              <span className="leading-relaxed">{t.text}</span>
+              <span className="leading-relaxed">{toast.text}</span>
               <button
                 type="button"
-                onClick={() => dismissToast(t.id)}
+                onClick={() => dismissToast(toast.id)}
                 className="shrink-0 opacity-60 hover:opacity-100"
               >
                 <X className="h-3.5 w-3.5" />
@@ -430,6 +348,7 @@ export default function App() {
       </div>
 
       {/* Overlays & Modals */}
+      <CommandPalette />
       <ProgressDrawer />
       <LockResolveModal />
       <CrashRecoveryModal />

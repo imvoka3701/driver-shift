@@ -40,23 +40,24 @@ const ALL_CATEGORIES: ("ALL" | PresetCategory)[] = [
 ];
 
 function CategoryIcon({ category }: { category: PresetCategory }) {
+  const cls = "h-4 w-4 text-[var(--text-secondary)]";
   switch (category) {
     case "AI_MODELS":
-      return <Cpu className="h-4.5 w-4.5 text-violet-500" />;
+      return <Cpu className={cls} />;
     case "GAMES":
-      return <Gamepad2 className="h-4.5 w-4.5 text-blue-500" />;
+      return <Gamepad2 className={cls} />;
     case "WSL_DOCKER":
-      return <Server className="h-4.5 w-4.5 text-cyan-500" />;
+      return <Server className={cls} />;
     case "MOBILE_BACKUP":
-      return <Smartphone className="h-4.5 w-4.5 text-pink-500" />;
+      return <Smartphone className={cls} />;
     case "CREATIVE":
-      return <Film className="h-4.5 w-4.5 text-amber-500" />;
+      return <Film className={cls} />;
     case "DEVELOPER":
-      return <Code2 className="h-4.5 w-4.5 text-emerald-500" />;
+      return <Code2 className={cls} />;
     case "MESSAGING":
-      return <MessageSquare className="h-4.5 w-4.5 text-sky-500" />;
+      return <MessageSquare className={cls} />;
     case "KNOWN_FOLDER":
-      return <FolderOpen className="h-4.5 w-4.5 text-indigo-500" />;
+      return <FolderOpen className={cls} />;
   }
 }
 
@@ -70,10 +71,14 @@ export function PresetsPage() {
   const loadPresets = useAppStore((s) => s.loadPresets);
   const addDroppedPaths = useAppStore((s) => s.addDroppedPaths);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
+  const setCockpitSubTab = useAppStore((s) => s.setCockpitSubTab);
+  const presetCategoryFilter = useAppStore((s) => s.presetCategoryFilter);
+  const setPresetCategoryFilter = useAppStore((s) => s.setPresetCategoryFilter);
   const targetRoot = useAppStore((s) => s.targetRoot);
   const drives = useAppStore((s) => s.drives);
 
-  const [category, setCategory] = useState<"ALL" | PresetCategory>("ALL");
+  const category = presetCategoryFilter;
+  const setCategory = setPresetCategoryFilter;
   const [minSizeMb, setMinSizeMb] = useState<number>(20);
   const [onlySystemDrive, setOnlySystemDrive] = useState<boolean>(true);
 
@@ -132,13 +137,15 @@ export function PresetsPage() {
   );
 
   const handleQueueSingle = async (item: DetectedPreset) => {
-    setActiveTab("move");
+    setActiveTab("cockpit");
+    setCockpitSubTab("manual");
     await addDroppedPaths([item.path]);
   };
 
   const handleQueueRecommended = async () => {
     if (recommendedActionable.length === 0) return;
-    setActiveTab("move");
+    setActiveTab("cockpit");
+    setCockpitSubTab("manual");
     await addDroppedPaths(recommendedActionable.map((p) => p.path));
   };
 
@@ -148,8 +155,8 @@ export function PresetsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="max-w-2xl">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-blue-500" />
-            <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <Sparkles className="h-4.5 w-4.5 text-[var(--accent)]" />
+            <h2 className="text-[19px] font-bold tracking-tight text-[var(--text-primary)]">
               {t.title}
             </h2>
           </div>
@@ -188,7 +195,7 @@ export function PresetsPage() {
             <button
               type="button"
               onClick={() => void handleQueueRecommended()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm shadow-blue-600/25 hover:bg-blue-700 transition"
+              className="btn-vermilion inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[12px]"
             >
               <Plus className="h-3.5 w-3.5" />
               {t.addRecommended} ({recommendedActionable.length})
@@ -197,29 +204,31 @@ export function PresetsPage() {
         </div>
       </div>
 
-      {/* 3 Summary Metrics */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="surface-card rounded-2xl p-4 tabular-nums">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+      {/* Compact Telemetry Ribbon — ZERO AI-slop KPI card bloat */}
+      <div className="surface-card flex flex-wrap items-center gap-6 rounded-xl px-4 py-3 font-mono tabular-nums">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
             {t.totalFound}
           </p>
-          <p className="mt-1 text-2xl font-bold text-blue-600 dark:text-blue-400">
+          <p className="text-[18px] font-bold text-[var(--accent)]">
             {formatBytes(totalReclaimable)}
           </p>
         </div>
-        <div className="surface-card rounded-2xl p-4 tabular-nums">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+        <div className="h-7 w-px bg-[var(--border-subtle)]" />
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
             {t.detectedApps}
           </p>
-          <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
+          <p className="text-[18px] font-bold text-[var(--text-primary)]">
             {actionable.length}
           </p>
         </div>
-        <div className="surface-card rounded-2xl p-4 tabular-nums">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+        <div className="h-7 w-px bg-[var(--border-subtle)]" />
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
             {t.alreadyProtected}
           </p>
-          <p className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+          <p className="text-[18px] font-bold text-[var(--ok)]">
             {alreadyRelocatedCount}
           </p>
         </div>

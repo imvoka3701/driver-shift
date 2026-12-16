@@ -3,6 +3,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use drive_core::autopilot::{
+    apply_volume_auto_relink as core_apply_volume_auto_relink,
+    ensure_default_rules as core_ensure_default_rules,
+    evaluate_autopilot_rules as core_evaluate_autopilot_rules,
+    scan_volume_relink_opportunities as core_scan_volume_relink, AutopilotRule,
+    RuleEvaluationReport, VolumeRelinkCandidate,
+};
 use drive_core::cleaner::{
     clean_safe_caches as core_clean_safe_caches, discover_safe_caches as core_discover_safe_caches,
     CacheCleanResult, SafeCacheCandidate,
@@ -17,6 +24,7 @@ use drive_core::growth::{
     capture_storage_snapshot as core_capture_storage_snapshot,
     compute_growth_diff as core_compute_growth_diff, StorageGrowthReport, StorageSnapshotSummary,
 };
+use drive_core::intent::{parse_command_intent as core_parse_command_intent, ParsedIntent};
 use drive_core::models::{
     CloseResult, DriveInfo, DropInspection, InterruptedJobInfo, JobRequest, JobStatus,
     LockingProcess, MoveMode, RecoveryAction, RelocatedItem, SafetyIssue, TransferJob,
@@ -27,11 +35,20 @@ use drive_core::safety::{
     evaluate_safety_rules, inspect_drop_fast as core_inspect_drop_fast, validate_queue_consistency,
 };
 use drive_core::scanner::{calculate_path_size, scan_candidates, ScannedCandidate};
+use drive_core::solver::{
+    execute_autopilot_plan as core_execute_autopilot_plan,
+    solve_storage_goal as core_solve_storage_goal, AutopilotPlan, PlanExecutionReport,
+    PlanSessionRecord, SolveGoalRequest,
+};
 use drive_core::vault_portable::{
     inspect_portable_vault as core_inspect_portable_vault,
     reattach_portable_vault as core_reattach_portable_vault,
     sync_portable_vault_manifest as core_sync_portable_vault_manifest, PortableVaultInspection,
     ReattachSummary,
+};
+use drive_core::watchdog::{
+    discover_launchable_exe as core_discover_launchable_exe,
+    launch_and_watch_exe as core_launch_and_watch_exe, WatchdogReport,
 };
 use drive_core::win_api::context_menu::{
     is_ephemeral_exe_path, is_explorer_context_menu_enabled, set_explorer_context_menu,
@@ -92,6 +109,8 @@ pub struct AppSettings {
     pub theme: String, // "system" | "light" | "dark"
     #[serde(default = "default_language")]
     pub language: String, // "vi" | "en"
+    #[serde(default)]
+    pub minimize_to_tray: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -251,12 +270,21 @@ fn load_settings(state: &AppState) -> AppSettings {
         .filter(|s| s == "vi" || s == "en")
         .unwrap_or_else(default_language);
 
+    let minimize_to_tray = state
+        .db
+        .get_setting("minimize_to_tray")
+        .ok()
+        .flatten()
+        .map(|s| s == "true")
+        .unwrap_or(false);
+
     AppSettings {
         default_target_root,
         default_verify_level,
         default_keep_safety_backup,
         theme,
         language,
+        minimize_to_tray,
     }
 }
 
@@ -703,6 +731,14 @@ pub async fn update_settings(
         )?;
         db.set_setting("theme", &settings.theme)?;
         db.set_setting("language", &settings.language)?;
+        db.set_setting(
+            "minimize_to_tray",
+            if settings.minimize_to_tray {
+                "true"
+            } else {
+                "false"
+            },
+        )?;
         Ok::<_, DriveShiftError>(settings)
     })
     .await
@@ -919,6 +955,150 @@ pub async fn take_pending_shift_paths(
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, CommandError> {
     Ok(state.take_pending_shift_paths())
+}
+
+// ============================================================================
+// DriveShift v3.0 Pure-Rust Storage Autopilot & Guardian Commands
+// ============================================================================
+
+#[tauri::command]
+pub async fn parse_intent(query: String) -> Result<ParsedIntent, CommandError> {
+    Ok(core_parse_command_intent(&query))
+}
+
+#[tauri::command]
+pub async fn solve_storage_goal(
+    state: State<'_, AppState>,
+    request: SolveGoalRequest,
+) -> Result<AutopilotPlan, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        let cancel = Arc::new(AtomicBool::new(false));
+        core_solve_storage_goal(Some(&db), &request, &cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn execute_autopilot_plan(
+    state: State<'_, AppState>,
+    plan: AutopilotPlan,
+    selected_step_ids: Vec<String>,
+) -> Result<PlanExecutionReport, CommandError> {
+    let db = state.db.clone();
+    let ctrl = TransferControl::new();
+    tokio::task::spawn_blocking(move || {
+        core_execute_autopilot_plan(&db, &plan, &selected_step_ids, &ctrl)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn list_plan_sessions(
+    state: State<'_, AppState>,
+    limit: Option<usize>,
+) -> Result<Vec<PlanSessionRecord>, CommandError> {
+    let db = state.db.clone();
+    let cap = limit.unwrap_or(20);
+    tokio::task::spawn_blocking(move || db.list_plan_sessions(cap))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn list_autopilot_rules(
+    state: State<'_, AppState>,
+) -> Result<Vec<AutopilotRule>, CommandError> {
+    let db = state.db.clone();
+    let default_target = load_settings(&state).default_target_root;
+    tokio::task::spawn_blocking(move || core_ensure_default_rules(&db, &default_target))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn update_autopilot_rule(
+    state: State<'_, AppState>,
+    rule_id: String,
+    enabled: bool,
+    threshold_bytes: u64,
+    min_age_days: u32,
+    target_root: String,
+) -> Result<Vec<AutopilotRule>, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        db.update_autopilot_rule_params(&rule_id, enabled, threshold_bytes, min_age_days, &target_root)?;
+        db.list_autopilot_rules()
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn evaluate_autopilot_rules(
+    state: State<'_, AppState>,
+) -> Result<RuleEvaluationReport, CommandError> {
+    let db = state.db.clone();
+    let default_target = load_settings(&state).default_target_root;
+    tokio::task::spawn_blocking(move || {
+        let cancel = Arc::new(AtomicBool::new(false));
+        core_evaluate_autopilot_rules(&db, &default_target, &cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn scan_volume_relink(
+    state: State<'_, AppState>,
+) -> Result<Vec<VolumeRelinkCandidate>, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || core_scan_volume_relink(&db))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn apply_volume_relink(
+    state: State<'_, AppState>,
+    candidates: Vec<VolumeRelinkCandidate>,
+) -> Result<usize, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || core_apply_volume_auto_relink(&db, &candidates))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn discover_relocated_exe(folder_path: String) -> Result<Option<String>, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        core_discover_launchable_exe(Path::new(&folder_path))
+            .map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn run_crash_watchdog(
+    exe_path: String,
+    watch_seconds: Option<u64>,
+) -> Result<WatchdogReport, CommandError> {
+    let secs = watch_seconds.unwrap_or(8);
+    tokio::task::spawn_blocking(move || core_launch_and_watch_exe(Path::new(&exe_path), secs))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
 }
 
 fn emit_job_outcome(

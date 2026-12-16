@@ -981,6 +981,7 @@ fn test_exhaustive_red_block_and_filesystem_matrix() {
         drive_kind: DriveKind::Removable,
         supports_junction: false,
         is_system_drive: false,
+        volume_serial: 0x1111_2222,
     };
     let ntfs_drive = DriveInfo {
         letter: "D".into(),
@@ -992,6 +993,7 @@ fn test_exhaustive_red_block_and_filesystem_matrix() {
         drive_kind: DriveKind::Ssd,
         supports_junction: true,
         is_system_drive: false,
+        volume_serial: 0x3333_4444,
     };
     let usb_ntfs_drive = DriveInfo {
         drive_kind: DriveKind::Removable,

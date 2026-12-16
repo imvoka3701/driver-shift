@@ -31,6 +31,7 @@ export function MovePage({ isDragOver }: MovePageProps) {
   const addDroppedPaths = useAppStore((s) => s.addDroppedPaths);
   const startTransferQueue = useAppStore((s) => s.startTransferQueue);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
+  const setCockpitSubTab = useAppStore((s) => s.setCockpitSubTab);
 
   const runnableItems = draftQueue.filter((i) => i.safetyStatus !== "BLOCKED");
   const totalBytes = runnableItems.reduce((s, i) => s + (i.sizeBytes ?? 0), 0);
@@ -93,57 +94,60 @@ export function MovePage({ isDragOver }: MovePageProps) {
         isDragOver={isDragOver}
         compact={hasItems}
         onPathsSelected={(paths) => void addDroppedPaths(paths)}
-        onOpenScanner={() => setActiveTab("scanner")}
+        onOpenScanner={() => {
+          setActiveTab("cockpit");
+          setCockpitSubTab("scanner");
+        }}
       />
 
-      {/* Empty-State Safety Trust Guarantees */}
+      {/* Compact Engineering Trust Strip (no rainbow pastel cards) */}
       {!hasItems && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          <div className="surface-card rounded-2xl p-4 space-y-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
-              <ShieldCheck className="h-4 w-4" />
+        <div className="surface-card grid grid-cols-1 divide-y divide-[var(--border-subtle)] rounded-xl md:grid-cols-3 md:divide-x md:divide-y-0">
+          <div className="p-4 space-y-1">
+            <div className="flex items-center gap-2 text-[12px] font-bold text-[var(--text-primary)]">
+              <ShieldCheck className="h-3.5 w-3.5 text-[var(--ok)]" />
+              <span>
+                {isEn
+                  ? "BLAKE3 Disk Re-Read Verify"
+                  : "Xác minh BLAKE3 hai chiều từ đĩa"}
+              </span>
             </div>
-            <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+            <p className="text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
               {isEn
-                ? "BLAKE3 Disk Re-Read Verification"
-                : "Xác minh BLAKE3 hai chiều từ đĩa"}
-            </h3>
-            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-              {isEn
-                ? "Originals are never removed until every single byte on the destination drive is re-read from disk and verified 100%."
-                : "Bản gốc tuyệt đối không bị xóa cho tới khi từng byte trên ổ đích được đọc lại và đối chiếu khớp 100%."}
+                ? "Originals are untouched until every destination byte is re-read from disk and verified 100%."
+                : "Bản gốc tuyệt đối không bị xóa cho tới khi từng byte trên ổ đích khớp 100%."}
             </p>
           </div>
 
-          <div className="surface-card rounded-2xl p-4 space-y-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-500/12 text-blue-600 dark:text-blue-400">
-              <Link2 className="h-4 w-4" />
+          <div className="p-4 space-y-1">
+            <div className="flex items-center gap-2 text-[12px] font-bold text-[var(--text-primary)]">
+              <Link2 className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <span>
+                {isEn
+                  ? "Transparent NTFS Junctions"
+                  : "Liên kết ảo NTFS trong suốt"}
+              </span>
             </div>
-            <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+            <p className="text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
               {isEn
-                ? "Transparent NTFS Junction Linking"
-                : "Liên kết ảo NTFS trong suốt"}
-            </h3>
-            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-              {isEn
-                ? "Apps like Steam games, Adobe, CapCut, and Gradle continue using their original C: path while data lives on D:."
-                : "Phần mềm như Zalo, CapCut, Gradle vẫn truy cập đúng đường dẫn cũ trên C: mà dung lượng thật nằm ở ổ D:."}
+                ? "Steam, Adobe, CapCut, and Gradle keep using their original C: path while data lives on D:."
+                : "Zalo, CapCut, Gradle vẫn dùng đúng đường dẫn C: cũ trong khi dữ liệu nằm ở ổ D:."}
             </p>
           </div>
 
-          <div className="surface-card rounded-2xl p-4 space-y-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-500/12 text-indigo-600 dark:text-indigo-400">
-              <RotateCcw className="h-4 w-4" />
+          <div className="p-4 space-y-1">
+            <div className="flex items-center gap-2 text-[12px] font-bold text-[var(--text-primary)]">
+              <RotateCcw className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+              <span>
+                {isEn
+                  ? "1-Click Undo & Power-Loss WAL"
+                  : "Hoàn tác 1 chạm & Phục hồi WAL"}
+              </span>
             </div>
-            <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+            <p className="text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
               {isEn
-                ? "1-Click Restore & Power-Loss Recovery"
-                : "Hoàn tác 1 chạm & Phục hồi mất điện"}
-            </h3>
-            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-              {isEn
-                ? "SQLite WAL (synchronous=FULL) recovers cleanly after power loss and lets you restore any folder back to C: anytime."
-                : "Nhật ký SQLite WAL (FULL) tự động phục hồi sau sự cố mất điện và cho phép trả nguyên vẹn về ổ gốc bất kỳ lúc nào."}
+                ? "SQLite WAL (FULL) recovers cleanly after power loss and restores any app back to C: anytime."
+                : "SQLite WAL (FULL) tự phục hồi khi mất điện và hoàn tác nguyên vẹn về ổ cũ bất cứ lúc nào."}
             </p>
           </div>
         </div>
@@ -196,7 +200,7 @@ export function MovePage({ isDragOver }: MovePageProps) {
             type="button"
             disabled={runnableItems.length === 0 || isQueueRunning}
             onClick={() => void startTransferQueue()}
-            className="inline-flex items-center gap-2.5 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-600/25 hover:bg-blue-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 transition"
+            className="btn-vermilion inline-flex items-center gap-2.5 rounded-lg px-5 py-2.5 text-[12.5px]"
           >
             <Play className="h-4 w-4 fill-current" />
             <span>{isEn ? "Start Relocation" : "Bắt đầu di chuyển"}</span>

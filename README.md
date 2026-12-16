@@ -1,60 +1,61 @@
-# DriveShift v2.0
+# DriveShift v3.0 — Pure-Rust Storage Autopilot for Windows 10/11
 
-![DriveShift — Zero-Data-Loss Windows Storage Relocation](docs/marketing/hero-drives.jpg)
+Zero-data-loss, 100% offline Windows 10/11 storage autopilot built with **Pure Rust + Tauri v2 + React 19 + Tailwind CSS v4**. Designed to beat cloud AI agents in speed (`<500 ms` vs minutes), cost (`$0 / 0 tokens`), safety (**0% hallucination**, **BLAKE3 disk re-read verification**, **SQLite WAL power-loss recovery**), and 24/7 OS integration (**System Tray Guardian**, **USB Volume Serial Auto-Relink**, **Post-Move 15s Crash Watchdog**, and **Headless `driveshift-cli.exe`**) — running strictly as a standard user (`asInvoker`, no Admin UAC required).
 
-Zero-data-loss Windows 10/11 desktop storage utility built with **Rust + Tauri v2 + React 19 + Tailwind CSS v4** to relocate heavy apps, games, developer caches, AI models, and folders off your `C:` drive onto `D:`/`E:` via **NTFS Directory Junctions**, **Windows Known Folder API**, **BLAKE3 disk re-read verification**, **BLAKE3 Deduplication + NTFS Hardlinks**, **Portable Vault Survival Kit**, and **SQLite WAL crash recovery** — running strictly as a standard user (`asInvoker`, no Admin UAC required).
+## What's New in v3.0.0
 
-## Marketing & Visual Pack
-Ready-to-use high-resolution marketing visuals are located in `docs/marketing/` (and bundled in `website/public/marketing/`):
-- `hero-drives.jpg` — Hero key visual / GitHub Social Preview (`og:image`)
-- `audience-personas.jpg` — Gamers, Creators, Everyday Users & Developers showcase
-- `feature-junction.jpg` — Seamless NTFS Junction linking visual
-- `feature-vault.jpg` — Byte-verified cryptographic vault & crash-protection visual
-
-## What's New in v2.0.0
-- **Smart App & Ecosystem Presets (`crates/drive-core/src/presets`)**: Offline auto-discovery for **Steam** (`libraryfolders.vdf` + `appmanifest_*.acf`), **Epic Games**, **Riot Games**, **WSL2**, **Docker Desktop**, **Local AI Models** (`Ollama`, `HuggingFace`, `LM Studio`, `PyTorch`), **Apple iPhone/iPad Backups**, **Adobe / CapCut / Blender**, **Developer Caches** (`.gradle`, `.android`, `Android\Sdk`, `.m2`, `.cargo`, `.nuget`, `npm-cache`, `pnpm`, `pip`, `uv`), **Messaging** (`Zalo`, `Telegram`), and **Windows Known Folders** — with one-click relocation and OneDrive cloud-reparse protection.
-- **3-Stage BLAKE3 Deduplicator & Atomic NTFS Hardlink (`crates/drive-core/src/dedup`)**: Finds exact duplicate files via `size → 8KB head+tail BLAKE3 → full BLAKE3` (with `GetFileInformationByHandle` hardlink identity checks), then safely reclaims space via **atomic NTFS Hardlinks** (same-volume rename-to-temp → `CreateHardLinkW` → identity verification → automatic rollback) or **Windows Recycle Bin** (`SHFileOperationW` + `FOF_ALLOWUNDO`), with Zero-TOCTOU full re-hashing before any disk mutation.
-- **Reinstall Windows Survival Kit — Portable Vault (`crates/drive-core/src/vault_portable.rs`)**: Automatically maintains an atomic `.driveshift-vault.json` manifest inside every Vault root on move/relink/restore, allowing instant inspection and safe bulk Junction re-attachment after a fresh Windows reinstall (strictly refusing to overwrite existing files or accept path traversal).
-- **Storage Cockpit (`crates/drive-core/src/growth`, `crates/drive-core/src/cleaner`, `src/components/StorageTreemap.tsx`)**: Interactive **Squarified Treemap** + **Drive Growth Timeline** (Top Growers / Shrinkers via SQLite snapshots) + **Zero-Data-Loss Safe Cache Cleaner** (Temp >24h, CrashDumps, GPU Shader & package caches sent safely to Windows Recycle Bin, strictly refusing Junction traversal or protected system/personal roots).
-- **Windows Explorer Right-Click Context Menu & Single-Instance IPC (`crates/drive-core/src/win_api/context_menu.rs`, `single_instance.rs`)**: Per-user `HKCU\Software\Classes\Directory\shell\DriveShift` integration (`asInvoker`, no Admin required) + Win32 Named Mutex/Pipe single-instance forwarding so right-clicking a folder pushes `--shift "%1"` directly into your already-open DriveShift window and focuses it.
-- **100% Bilingual UI (Vietnamese / English) & GitHub Actions CI**: Full live VI/EN toggle across every tab, modal, progress drawer, and toast notification plus automated Windows CI & Release workflow (`.github/workflows/ci-release.yml`).
+- **Goal-Based Storage Solver (`crates/drive-core/src/solver`)**: Pick how many GB you want back on `C:` (`+15 GB`, `+25 GB`, `+40 GB`, `+60 GB`, `Max`) and strategy (`Conservative` / `Balanced` / `Maximum`). Pure Rust ranks Safe Caches, BLAKE3 NTFS Hardlinks, and Smart App Presets by safety score and builds a verifiable Dry-Run plan in `<500 ms` before touching a single disk byte.
+- **Zero-LLM `Ctrl+K` Command Omnibar (`crates/drive-core/src/intent`)**: Type natural Vietnamese (with or without diacritics) or English commands (`"trống 30gb ổ C"`, `"free 50gb max"`, `"dọn cache gpu"`, `"chuyển model ai"`, `"tìm file trùng > 20mb"`, `"khôi phục sau cài lại win"`) — deterministic `<1 ms` local parsing with zero cloud APIs or tokens.
+- **Offline Autopilot Rule Engine & System Tray Guardian (`crates/drive-core/src/autopilot`, `src-tauri/src/lib.rs`)**: 4 SQLite-persisted local rules (Low `C:` Free Space, Heavy Dev/AI/Creative Cache Spikes, Cold Large Downloads, 24h Safety Net Cleanup) running silently in Windows System Tray with optional Close-to-Tray protection.
+- **Win32 Volume Serial USB Auto-Relink**: Captures the hardware `Volume Serial` from `GetVolumeInformationW` on every relocation. When an external SSD or USB drive changes letter (`E:` → `F:`), DriveShift detects the exact Vault on the new letter and relinks every NTFS Junction in 1 click.
+- **Post-Move 15s Crash Watchdog (`crates/drive-core/src/watchdog`)**: Test-launch relocated apps straight from Link Vault; monitors process exit code and Windows Application Event Log (`Event ID 1000/1001`) and surfaces immediate 1-click atomic rollback if anything crashes.
+- **Headless `driveshift-cli.exe` (`crates/drive-cli`)**: Zero-dependency Pure-Rust CLI supporting `drives`, `plan`, `intent`, `rules evaluate`, `vault inspect`, `vault reattach`, and `vault auto-relink` with `--json` output for developers & automation scripts.
+- **Graphite & Signal Vermilion Industrial Rebrand**: Bespoke geometric BrandMark SVG, custom frameless Tauri v2 TitleBar (`decorations: false`) with integrated `Ctrl+K` Omnibar, live bottom Hardware Telemetry Status Bar, 4 streamlined workspaces (*Autopilot*, *Cockpit*, *Vault*, *Guardian*), and a completely rebuilt bilingual (VI/EN) Landing Page with an interactive Goal Solver hero stage and a video-ready Demo Theater (`website/src/data/media.ts`).
 
 ## Core Zero-Data-Loss Architecture
-- **True Disk Re-Read BLAKE3 SIMD Verification** (`2.24 GB/s` measured on NVMe SSD) before any source byte is ever removed.
+
+- **True Disk Re-Read BLAKE3 SIMD Verification** (`2.24 GB/s` on NVMe SSD) before any source byte is ever removed.
 - **Zero-TOCTOU** rename → 100ns NTFS final delta sync → verify → Junction swap.
 - **SQLite `WAL + PRAGMA synchronous = FULL`** transaction log for instant resume or clean rollback after `SIGKILL` / sudden power loss.
-- **Win32 Safety Guardrails**: Preserves **NTFS Sparse** files (`FSCTL_SET_SPARSE`), handles extended `\\?\` paths up to 32,767 chars, detects locked files via **Windows Restart Manager**, and blocks Windows system directories + 16 **OneDrive Files On-Demand** cloud reparse tags.
-- **Native Win32 Parallel Scanner**: `FindFirstFileExW` (`FindExInfoBasic | FIND_FIRST_EX_LARGE_FETCH`) + Rayon parallel traversal scanning 200,000+ AppData files in `< 2s`.
-- **Multi-Drive Support**: Seamless relocation across 2, 3, 4+ fixed/removable drives, one-click Vault Link Health & Atomic Restore, and native drag-and-drop from Windows Explorer.
-- **Landing Page (`website/`)**: Static React 19 + Tailwind CSS v4 marketing & download site featuring iOS 27 Liquid Glass surfaces, smooth scroll/hover animations, custom floating scrollbar, interactive Windows 11 simulator, crash-recovery & BLAKE3 bit-flip demos, and verified `SHA-256` checksums.
+- **Reinstall Windows Survival Kit (`.driveshift-vault.json`)**: Re-attaches all NTFS Junctions & Known Folders in 2 seconds after a fresh Windows reinstall, strictly refusing to overwrite existing folders.
+- **3-Stage BLAKE3 Duplicate Finder + Atomic NTFS Hardlinks**: Reclaims gigabytes while preserving every file path and shortcut.
+- **Win32 Safety Guardrails**: Preserves **NTFS Sparse** files, handles `\\?\` extended paths up to 32,767 chars, detects locked files via **Windows Restart Manager**, and blocks Windows OS folders + 16 **OneDrive Files On-Demand** cloud reparse tags.
 
 ## Repository Structure
-- `crates/drive-core`: Pure Rust relocation engine, Win32 APIs, Smart Presets, BLAKE3 Dedup/Hardlink, Portable Vault, Growth Timeline, Safe Cache Cleaner, Single-Instance Named Pipe, Explorer Context Menu, SQLite WAL persistence, and **51 unit, integration & adversarial safety tests**.
-- `src-tauri`: Tauri v2 desktop host, `--shift` CLI handler, and IPC command layer.
-- `src`: Windows 11 Fluent 2 React 19 frontend (`MovePage`, `PresetsPage`, `ScannerPage`, `DedupPage`, `VaultPage`, `HistoryPage`, `SettingsPage`) with VI/EN i18n.
-- `website`: Static landing page and download center (deployable directly to Cloudflare Pages, Vercel, or GitHub Pages).
-- [docs/SPEC_v1.1.md](docs/SPEC_v1.1.md) & [docs/ROADMAP_V2_PROPOSAL.md](docs/ROADMAP_V2_PROPOSAL.md): Hardened technical architecture & v2.0 roadmap specifications.
+
+- `crates/drive-core`: Pure Rust engine — Relocation, Win32 APIs, Goal Solver, Zero-LLM Intent Parser, Autopilot Rules, USB Volume Serial Relinker, Crash Watchdog, Smart Presets, BLAKE3 Dedup/Hardlink, Portable Vault, Growth Timeline, Safe Cache Cleaner, SQLite WAL, and **69 unit, integration & adversarial safety tests**.
+- `crates/drive-cli`: Headless `driveshift-cli.exe` binary (`--json` support, zero external crates beyond `drive-core` + `serde_json`).
+- `src-tauri`: Tauri v2 frameless desktop host, System Tray Guardian, background rule monitor, Win32 Single-Instance Named Pipe, and IPC layer.
+- `src`: React 19 + Tailwind CSS v4 Desktop UI (*Graphite & Signal Vermilion* dark + warm-stone light, full VI/EN).
+- `website`: Bilingual (VI/EN) Landing Page v3.0 with Interactive Goal Solver, *DriveShift vs AI Agents* comparison, Video-Ready Demo Theater, Power-Loss simulator, and SHA-256 Download Center.
 
 ## Development & Build
 
 ```powershell
-# Run all 51 Rust core unit, integration & adversarial safety tests
-cargo test --workspace
+# Run all 69 Rust tests & enforce 0 Clippy warnings
 cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 
-# Run desktop app in dev mode
+# Run headless CLI locally
+cargo run -p drive-cli -- plan --free 25 --drive C: --vault D:\DriveShift_Vault
+cargo run -p drive-cli -- intent "trống 30gb ổ C" --json
+
+# Build release binaries & Windows MSI installer
+cargo build --release -p drive-cli
 npm install
-npm run tauri dev
-
-# Build optimized Windows MSI release bundle
 npm run tauri build -- --bundles msi
 
-# Run & build the landing page
+# Run & build the Landing Page
 cd website
 npm install
 npm run dev
 npm run build
 ```
+
+### Adding Your Recorded Demo Video to the Landing Page
+1. Drop your 1080p screen recording at `website/public/media/driveshift-demo.mp4`.
+2. Update `demoVideoUrl` in `website/src/data/media.ts` from `null` to `"./media/driveshift-demo.mp4"`.
+3. Rebuild `website/` — the custom HD player + chapter timeline automatically activates!
 
 ## License
 [MIT](LICENSE)

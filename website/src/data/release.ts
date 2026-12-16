@@ -1,8 +1,11 @@
 export interface ReleaseArtifact {
-  id: "msi" | "portable" | "standalone";
-  title: string;
-  badge: string;
-  description: string;
+  id: "msi" | "portable" | "standalone" | "cli";
+  titleVi: string;
+  titleEn: string;
+  badgeVi: string;
+  badgeEn: string;
+  descriptionVi: string;
+  descriptionEn: string;
   filename: string;
   sizeLabel: string;
   sha256: string;
@@ -11,51 +14,76 @@ export interface ReleaseArtifact {
 }
 
 /**
- * Release metadata wired to real build outputs from `npm run tauri build`.
- * Files in `website/public/downloads/` are all under 15 MB, so they can be
- * served directly on Cloudflare Pages / Vercel / GitHub Pages, or pointed
- * to GitHub Releases URLs when publishing public tags.
+ * Release metadata wired to real build outputs from `npm run tauri build -- --bundles msi`
+ * and `cargo build --release -p drive-cli`.
  */
 export const RELEASE_INFO = {
-  version: "2.0.0",
-  releaseDate: "15/12/2026",
+  version: "3.0.0",
+  releaseDate: "16/12/2026",
   requirements: "Windows 10 (1809+) & Windows 11 (x64)",
   githubRepoUrl: "https://github.com/imvoka3701/driver-shift",
   sha256SumsUrl: "./downloads/SHA256SUMS.txt",
   artifacts: [
     {
       id: "msi",
-      title: "Bộ cài Windows Installer (.msi)",
-      badge: "Khuyến nghị",
-      description:
-        "Chuẩn Microsoft Windows Installer (WiX): tự tạo shortcut Start Menu, gỡ cài đặt sạch sẽ qua Settings/Control Panel và cài ở quyền User không cần Admin.",
-      filename: "DriveShift_2.0.0_x64_en-US.msi",
-      sizeLabel: "5.22 MB",
-      sha256: "E893F367E4F36211EA70F7E95257F3AD1BE4FB4EB6D570F2492315A24DCEE61A",
-      downloadUrl: "./downloads/DriveShift_2.0.0_x64_en-US.msi",
+      titleVi: "Bộ cài Windows Installer (.msi)",
+      titleEn: "Windows Installer (.msi)",
+      badgeVi: "Khuyến nghị",
+      badgeEn: "Recommended",
+      descriptionVi:
+        "Chuẩn Microsoft WiX: tự tạo shortcut Start Menu, hỗ trợ Tray Guardian + menu chuột phải Explorer và cài ở quyền User (asInvoker) không cần Admin.",
+      descriptionEn:
+        "Standard Microsoft WiX installer: Start Menu shortcut, Tray Guardian + Explorer Context Menu ready, per-user asInvoker install.",
+      filename: "DriveShift_3.0.0_x64_en-US.msi",
+      sizeLabel: "5.51 MB",
+      sha256: "0C2B82384D1F237269E39D0B1B08AE32B42BF20D47E252FDC8BFDE2C0A0FBE59",
+      downloadUrl: "./downloads/DriveShift_3.0.0_x64_en-US.msi",
       recommended: true,
     },
     {
       id: "portable",
-      title: "Bản Portable (.zip)",
-      badge: "Không cần cài",
-      description:
-        "Giải nén là chạy ngay DriveShift.exe (kèm README.txt) — lý tưởng để mang theo USB hoặc trải nghiệm nhanh mà không ghi Registry.",
-      filename: "DriveShift_2.0.0_x64-portable.zip",
-      sizeLabel: "4.95 MB",
-      sha256: "67E08166839093CC609537FFF45413A2FA8D0A73F4F1AB1153269E9CE96BD189",
-      downloadUrl: "./downloads/DriveShift_2.0.0_x64-portable.zip",
+      titleVi: "Bản Portable + CLI (.zip)",
+      titleEn: "Portable Bundle + CLI (.zip)",
+      badgeVi: "Không cần cài",
+      badgeEn: "Zero Install",
+      descriptionVi:
+        "Gồm cả DriveShift.exe (GUI) + driveshift-cli.exe + README.txt — giải nén chạy ngay từ USB mà không ghi Registry.",
+      descriptionEn:
+        "Includes DriveShift.exe (GUI) + driveshift-cli.exe + README.txt — extract and run straight from USB without touching Registry.",
+      filename: "DriveShift_3.0.0_x64-portable.zip",
+      sizeLabel: "6.64 MB",
+      sha256: "B55171BB7518E7DBE6CE10E22A2D1ACF4C66030E26A2F24975E75B5BA8D755F9",
+      downloadUrl: "./downloads/DriveShift_3.0.0_x64-portable.zip",
     },
     {
       id: "standalone",
-      title: "Tệp chạy độc lập (.exe)",
-      badge: "1 tệp duy nhất",
-      description:
-        "Tệp thực thi thuần Rust duy nhất, không cần cài đặt hay giải nén — thuận tiện kiểm định trực tiếp mã SHA-256 hoặc quét VirusTotal trước khi mở.",
-      filename: "DriveShift_2.0.0_x64-standalone.exe",
-      sizeLabel: "14.99 MB",
-      sha256: "9C5928318EE78F6EC8A0E5B4951E914B827DCA950C33DE1BDDE741E046B17CE6",
-      downloadUrl: "./downloads/DriveShift_2.0.0_x64-standalone.exe",
+      titleVi: "Ứng dụng độc lập (.exe)",
+      titleEn: "Standalone App (.exe)",
+      badgeVi: "1 tệp duy nhất",
+      badgeEn: "Single Binary",
+      descriptionVi:
+        "Tệp thực thi thuần Rust duy nhất, 0 DLL ngoài — thuận tiện kiểm định SHA-256 hoặc quét VirusTotal trực tiếp.",
+      descriptionEn:
+        "Single Pure-Rust desktop executable with zero external DLL dependencies — verify SHA-256 or scan on VirusTotal directly.",
+      filename: "DriveShift_3.0.0_x64-standalone.exe",
+      sizeLabel: "16.01 MB",
+      sha256: "712B47690869FE2FB15BCA693A6D0F3FC9A59F385AE7B77979415C19B8A62732",
+      downloadUrl: "./downloads/DriveShift_3.0.0_x64-standalone.exe",
+    },
+    {
+      id: "cli",
+      titleVi: "Công cụ dòng lệnh CLI (.exe)",
+      titleEn: "Headless Pure-Rust CLI (.exe)",
+      badgeVi: "Lập trình viên",
+      badgeEn: "Developers & Scripts",
+      descriptionVi:
+        "driveshift-cli.exe cực gọn: lập kế hoạch giải phóng GB, phân tích intent, kiểm tra luật Autopilot & xuất --json.",
+      descriptionEn:
+        "Ultra-lean driveshift-cli.exe: solve GB storage plans, parse intents, evaluate rules & re-attach vaults with --json output.",
+      filename: "driveshift-cli_3.0.0_x64.exe",
+      sizeLabel: "2.93 MB",
+      sha256: "2527EFB95E7B9B8A92836C0491AC54A2BFF7DD0423E3A70F3F8B47123D85C084",
+      downloadUrl: "./downloads/driveshift-cli_3.0.0_x64.exe",
     },
   ] as ReleaseArtifact[],
 };

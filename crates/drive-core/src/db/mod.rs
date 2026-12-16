@@ -103,6 +103,33 @@ CREATE TABLE IF NOT EXISTS folder_snapshots (
     PRIMARY KEY (snapshot_id, folder_path),
     FOREIGN KEY (snapshot_id) REFERENCES storage_snapshots(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS autopilot_rules (
+    id                TEXT PRIMARY KEY NOT NULL,
+    kind              TEXT NOT NULL,
+    name_vi           TEXT NOT NULL,
+    name_en           TEXT NOT NULL,
+    description_vi    TEXT NOT NULL,
+    description_en    TEXT NOT NULL,
+    enabled           INTEGER NOT NULL DEFAULT 1,
+    threshold_bytes   INTEGER NOT NULL DEFAULT 0,
+    min_age_days      INTEGER NOT NULL DEFAULT 0,
+    target_root       TEXT NOT NULL DEFAULT '',
+    last_triggered_at TEXT,
+    updated_at        TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS plan_sessions (
+    id              TEXT PRIMARY KEY NOT NULL,
+    goal_label      TEXT NOT NULL,
+    requested_bytes INTEGER NOT NULL DEFAULT 0,
+    planned_bytes   INTEGER NOT NULL DEFAULT 0,
+    reclaimed_bytes INTEGER NOT NULL DEFAULT 0,
+    status          TEXT NOT NULL,
+    steps_json      TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    completed_at    TEXT
+);
 "#;
 
 #[derive(Clone)]
@@ -140,6 +167,11 @@ impl Database {
         // Idempotent migration for existing state.db files created prior to target_created tracking
         let _ = conn.execute(
             "ALTER TABLE transfer_jobs ADD COLUMN target_created INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
+        // Idempotent migration for v3.0 USB Volume Serial GUID auto-relink tracking
+        let _ = conn.execute(
+            "ALTER TABLE relocated_items ADD COLUMN target_volume_serial INTEGER NOT NULL DEFAULT 0",
             [],
         );
         Ok(Self {
@@ -519,12 +551,17 @@ impl Database {
     }
 
     pub fn insert_relocated_item(&self, item: &RelocatedItem) -> Result<()> {
+        let vol_serial = crate::win_api::drives::get_drive_info_for_path(Path::new(
+            &item.current_target_path,
+        ))
+        .map(|d| d.volume_serial)
+        .unwrap_or(0);
         let conn = self.lock();
         conn.execute(
             "INSERT INTO relocated_items (
                 id, job_id, original_path, current_target_path, link_type,
-                known_folder_guid, size_bytes, health_status, moved_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                known_folder_guid, size_bytes, health_status, moved_at, target_volume_serial
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 item.id,
                 item.job_id,
@@ -535,6 +572,7 @@ impl Database {
                 item.size_bytes as i64,
                 item.health_status.as_str(),
                 item.moved_at.to_rfc3339(),
+                vol_serial as i64,
             ],
         )?;
         Ok(())
@@ -578,10 +616,34 @@ impl Database {
     }
 
     pub fn update_relocated_target(&self, id: &str, new_target_path: &str) -> Result<()> {
+        let vol_serial = crate::win_api::drives::get_drive_info_for_path(Path::new(new_target_path))
+            .map(|d| d.volume_serial)
+            .unwrap_or(0);
         let conn = self.lock();
         conn.execute(
-            "UPDATE relocated_items SET current_target_path = ?1 WHERE id = ?2",
-            params![new_target_path, id],
+            "UPDATE relocated_items SET current_target_path = ?1, target_volume_serial = ?2 WHERE id = ?3",
+            params![new_target_path, vol_serial as i64, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_relocated_volume_serial(&self, id: &str) -> Result<u32> {
+        let conn = self.lock();
+        let val: Option<i64> = conn
+            .query_row(
+                "SELECT target_volume_serial FROM relocated_items WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(val.unwrap_or(0).max(0) as u32)
+    }
+
+    pub fn set_relocated_volume_serial(&self, id: &str, serial: u32) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE relocated_items SET target_volume_serial = ?1 WHERE id = ?2",
+            params![serial as i64, id],
         )?;
         Ok(())
     }
@@ -730,6 +792,181 @@ impl Database {
                     folder_path: row.get(0)?,
                     size_bytes: row.get::<_, i64>(1)?.max(0) as u64,
                     file_count: row.get::<_, i64>(2)?.max(0) as u64,
+                })
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    // ---- v3.0 Autopilot Rules & Plan Session Persistence ----
+
+    pub fn list_autopilot_rules(&self) -> Result<Vec<crate::autopilot::AutopilotRule>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, kind, name_vi, name_en, description_vi, description_en,
+                    enabled, threshold_bytes, min_age_days, target_root,
+                    last_triggered_at, updated_at
+             FROM autopilot_rules
+             ORDER BY id ASC",
+        )?;
+        let rows = stmt
+            .query_map([], |row| {
+                let kind_s: String = row.get(1)?;
+                let enabled_i: i64 = row.get(6)?;
+                let last_trig: Option<String> = row.get(10)?;
+                let updated: String = row.get(11)?;
+                Ok(crate::autopilot::AutopilotRule {
+                    id: row.get(0)?,
+                    kind: crate::autopilot::AutopilotRuleKind::from_str(&kind_s)
+                        .unwrap_or(crate::autopilot::AutopilotRuleKind::LowDriveSpace),
+                    name_vi: row.get(2)?,
+                    name_en: row.get(3)?,
+                    description_vi: row.get(4)?,
+                    description_en: row.get(5)?,
+                    enabled: enabled_i != 0,
+                    threshold_bytes: row.get::<_, i64>(7)?.max(0) as u64,
+                    min_age_days: row.get::<_, i64>(8)?.max(0) as u32,
+                    target_root: row.get(9)?,
+                    last_triggered_at: last_trig.map(|s| parse_rfc3339(&s)),
+                    updated_at: parse_rfc3339(&updated),
+                })
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn upsert_autopilot_rule(&self, rule: &crate::autopilot::AutopilotRule) -> Result<()> {
+        let now = Utc::now().to_rfc3339();
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO autopilot_rules (
+                id, kind, name_vi, name_en, description_vi, description_en,
+                enabled, threshold_bytes, min_age_days, target_root,
+                last_triggered_at, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+             ON CONFLICT(id) DO UPDATE SET
+                enabled = excluded.enabled,
+                threshold_bytes = excluded.threshold_bytes,
+                min_age_days = excluded.min_age_days,
+                target_root = excluded.target_root,
+                updated_at = excluded.updated_at",
+            params![
+                rule.id,
+                rule.kind.as_str(),
+                rule.name_vi,
+                rule.name_en,
+                rule.description_vi,
+                rule.description_en,
+                if rule.enabled { 1i64 } else { 0i64 },
+                rule.threshold_bytes as i64,
+                rule.min_age_days as i64,
+                rule.target_root,
+                rule.last_triggered_at.map(|t| t.to_rfc3339()),
+                now,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_autopilot_rule_params(
+        &self,
+        id: &str,
+        enabled: bool,
+        threshold_bytes: u64,
+        min_age_days: u32,
+        target_root: &str,
+    ) -> Result<()> {
+        let now = Utc::now().to_rfc3339();
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE autopilot_rules
+             SET enabled = ?1, threshold_bytes = ?2, min_age_days = ?3, target_root = ?4, updated_at = ?5
+             WHERE id = ?6",
+            params![
+                if enabled { 1i64 } else { 0i64 },
+                threshold_bytes as i64,
+                min_age_days as i64,
+                target_root,
+                now,
+                id
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn mark_autopilot_rule_triggered(&self, id: &str) -> Result<()> {
+        let now = Utc::now().to_rfc3339();
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE autopilot_rules SET last_triggered_at = ?1 WHERE id = ?2",
+            params![now, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn insert_plan_session(&self, session: &crate::solver::PlanSessionRecord) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO plan_sessions (
+                id, goal_label, requested_bytes, planned_bytes, reclaimed_bytes,
+                status, steps_json, created_at, completed_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                session.id,
+                session.goal_label,
+                session.requested_bytes as i64,
+                session.planned_bytes as i64,
+                session.reclaimed_bytes as i64,
+                session.status,
+                session.steps_json,
+                session.created_at.to_rfc3339(),
+                session.completed_at.map(|t| t.to_rfc3339()),
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn complete_plan_session(
+        &self,
+        id: &str,
+        status: &str,
+        reclaimed_bytes: u64,
+        steps_json: &str,
+    ) -> Result<()> {
+        let now = Utc::now().to_rfc3339();
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE plan_sessions
+             SET status = ?1, reclaimed_bytes = ?2, steps_json = ?3, completed_at = ?4
+             WHERE id = ?5",
+            params![status, reclaimed_bytes as i64, steps_json, now, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_plan_sessions(&self, limit: usize) -> Result<Vec<crate::solver::PlanSessionRecord>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, goal_label, requested_bytes, planned_bytes, reclaimed_bytes,
+                    status, steps_json, created_at, completed_at
+             FROM plan_sessions
+             ORDER BY created_at DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt
+            .query_map(params![limit as i64], |row| {
+                let created_s: String = row.get(7)?;
+                let completed_s: Option<String> = row.get(8)?;
+                Ok(crate::solver::PlanSessionRecord {
+                    id: row.get(0)?,
+                    goal_label: row.get(1)?,
+                    requested_bytes: row.get::<_, i64>(2)?.max(0) as u64,
+                    planned_bytes: row.get::<_, i64>(3)?.max(0) as u64,
+                    reclaimed_bytes: row.get::<_, i64>(4)?.max(0) as u64,
+                    status: row.get(5)?,
+                    steps_json: row.get(6)?,
+                    created_at: parse_rfc3339(&created_s),
+                    completed_at: completed_s.map(|s| parse_rfc3339(&s)),
                 })
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?;

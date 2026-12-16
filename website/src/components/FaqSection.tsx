@@ -1,100 +1,95 @@
 import { useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { Plus } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import type { SiteLang } from "./Navbar";
 import { ScrollReveal } from "./ScrollReveal";
 
-const FAQS = [
+interface FaqItem {
+  qVi: string;
+  qEn: string;
+  aVi: string;
+  aEn: string;
+}
+
+const FAQS: FaqItem[] = [
   {
-    q: "Chuyển game hoặc phần mềm sang ổ D: xong có phải cài đặt lại không?",
-    a: "Không. DriveShift dùng liên kết ảo chuẩn Windows ngay tại vị trí cũ, nên hệ điều hành và ứng dụng vẫn đọc/ghi bình thường mà không hề biết dữ liệu đã chuyển sang ổ khác.",
+    qVi: "DriveShift v3.0 khác gì so với việc nhờ AI Agent tự viết lệnh dọn ổ?",
+    qEn: "How is DriveShift v3.0 better than asking an AI Agent to clean my drive?",
+    aVi: "AI Agent phải tốn token, chờ hàng chục giây chạy PowerShell và có rủi ro ảo giác xóa nhầm đường dẫn quan trọng. DriveShift v3.0 dùng lõi Rust thuần chạy offline trong <500 ms: tính toán Dry-Run xác định 100%, kiểm định từng byte bằng BLAKE3, lưu vết SQLite WAL chống mất điện và có sẵn Tray Guardian chạy ngầm 24/7.",
+    aEn: "AI agents burn tokens, take 30–90 seconds running shell commands, and can hallucinate destructive paths. DriveShift v3.0 runs 100% offline in pure Rust under 500 ms: deterministic Dry-Run plans, BLAKE3 byte verification, power-loss SQLite WAL, and a 24/7 System Tray Guardian.",
   },
   {
-    q: "Đang chuyển dữ liệu nặng mà mất điện hoặc treo máy thì có mất tệp không?",
-    a: "Tuyệt đối không. DriveShift không bao giờ xóa bản gốc cho tới khi bản sao trên ổ đích được kiểm tra khớp 100%. Khi mở lại ứng dụng, bạn có thể tiếp tục ngay từ điểm dừng hoặc hoàn tác sạch về ổ cũ.",
+    qVi: "Chuyển game Steam, Ollama AI hay CapCut sang ổ D: có cần cài đặt lại không?",
+    qEn: "Do I need to reinstall Steam games, Ollama models, or CapCut after moving?",
+    aVi: "Không. DriveShift tạo liên kết NTFS Junction (hoặc Known Folder API với Downloads/Videos) ngay tại vị trí cũ trên ổ C:. Windows và ứng dụng vẫn đọc ghi đúng đường dẫn cũ như chưa từng thay đổi, đồng thời bạn có thể chạy thử ngay bằng Post-Move Watchdog 15 giây trong Vault.",
+    aEn: "No. DriveShift places a transparent NTFS Junction (or Windows Known Folder API redirect) at the original C: location. Windows and apps operate identically, and you can immediately test-launch moved apps with the 15s Crash Watchdog.",
   },
   {
-    q: "Máy có 3 ổ đĩa (C:, D:, E:) hoặc ổ cứng rời USB thì dùng như thế nào?",
-    a: "Ứng dụng tự nhận diện tất cả ổ đĩa, chọn sẵn ổ trống nhiều nhất và cho phép bạn chọn đích riêng cho từng thư mục trong 1 chạm. Nếu ổ rời đổi ký tự ổ, bạn có thể cập nhật lại liên kết ngay trong mục Kho liên kết.",
+    qVi: "Nếu đang di chuyển giữa chừng mà bị mất điện đột ngột thì sao?",
+    qEn: "What happens if my PC loses power in the middle of a transfer?",
+    aVi: "Bản gốc trên ổ C: hoàn toàn không bị đụng tới trong suốt quá trình copy và kiểm định BLAKE3. Ngay cả ở bước hoán đổi Junction, bản gốc được đổi tên tạm ._driveshift_bak trước khi gắn liên kết. Khi bật lại máy, SQLite WAL (synchronous=FULL) tự phát hiện tác vụ dở dang để tiếp tục hoặc hoàn tác nguyên vẹn.",
+    aEn: "Your original folder on C: is never deleted during copy or BLAKE3 verification. Even during the final swap, the original is renamed to ._driveshift_bak first. On reboot, SQLite WAL (synchronous=FULL) detects the interrupted job for clean resume or rollback.",
   },
   {
-    q: "Tôi có thể chuyển ngược dữ liệu về lại ổ C: như ban đầu không?",
-    a: "Có, chỉ cần 1 chạm trong mục Kho liên kết (Vault). DriveShift sẽ tự kiểm tra dung lượng trống trên ổ C:, sao chép ngược lại an toàn, xác minh khớp hoàn toàn rồi mới dọn bản sao trên ổ phụ.",
+    qVi: "Cài lại Windows trên ổ C: hoặc ổ cứng rời đổi từ E: sang F: có bị mất liên kết không?",
+    qEn: "What if I reinstall Windows on C: or my external SSD changes from E: to F:?",
+    aVi: "DriveShift tự đồng bộ tệp .driveshift-vault.json trong thư mục Vault (Reinstall Survival Kit) và ghi nhớ mã phần cứng Win32 Volume Serial. Sau khi cài lại Win, chọn thư mục Vault cũ để gắn lại toàn bộ NTFS Junction trong 2 giây; nếu ổ rời đổi ký tự, Vault tự phát hiện và nối lại 1 chạm.",
+    aEn: "DriveShift maintains .driveshift-vault.json inside your Vault root (Reinstall Survival Kit) and tracks Win32 Volume Serials. After reinstalling Windows, point to your Vault to re-attach all junctions in 2 seconds; if a USB drive letter changes, Auto-Relink fixes it in 1 click.",
   },
   {
-    q: "Nếu sau này tôi cài lại Windows trên ổ C: thì dữ liệu đã chuyển sang D: có bị mất liên kết không?",
-    a: "Không hề. DriveShift v2.0 tự động lưu một tệp manifest di động (.driveshift-vault.json) ngay bên trong thư mục Vault trên ổ D:. Sau khi cài mới Windows, bạn chỉ cần mở Kho liên kết → chọn Khôi phục sau cài lại Win và trỏ vào ổ D: để tự động nối lại toàn bộ Junction trong 2 giây mà không bao giờ ghi đè tệp hiện có.",
-  },
-  {
-    q: "Gộp tệp trùng lặp bằng NTFS Hardlink khác gì với xóa tệp bình thường?",
-    a: "Khi bạn có 2 hoặc nhiều bản sao giống hệt nhau trên cùng phân vùng NTFS, tính năng Gộp NTFS Hardlink hợp nhất chúng trỏ chung về 1 vùng dữ liệu vật lý duy nhất — giải phóng ngay phần dung lượng thừa mà tất cả đường dẫn cũ vẫn mở đọc bình thường. Mọi thao tác đều đối chiếu lại toàn bộ mã băm BLAKE3 ngay trước khi xử lý.",
+    qVi: "Tại sao DriveShift không yêu cầu quyền Administrator (UAC)?",
+    qEn: "Why does DriveShift never ask for Administrator (UAC) elevation?",
+    aVi: "NTFS Junction (FSCTL_SET_REPARSE_POINT), NTFS Hardlink, Windows Known Folder API và menu chuột phải HKCU đều hoạt động chuẩn ở quyền người dùng (asInvoker). Không chạy quyền Admin giúp ứng dụng tự động có lớp hàng rào bảo vệ hệ điều hành, không bao giờ phá nhầm thư mục lõi Windows.",
+    aEn: "NTFS Junctions, NTFS Hardlinks, Windows Known Folder API, and per-user HKCU Explorer menus all work natively asInvoker. Running least-privilege guarantees DriveShift can never corrupt protected OS internals.",
   },
 ];
 
-export function FaqSection() {
+export function FaqSection({ lang }: { lang: SiteLang }) {
+  const isEn = lang === "en";
   const [openIdx, setOpenIdx] = useState<number | null>(0);
 
   return (
-    <section
-      id="faq"
-      className="scroll-mt-24 border-t border-zinc-900/[0.07] py-24 sm:py-32 dark:border-white/[0.07]"
-    >
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-12 px-6 lg:grid-cols-12">
-        <ScrollReveal className="space-y-3 lg:col-span-4 lg:sticky lg:top-24 lg:self-start">
-          <p className="font-mono text-[12px] font-medium uppercase tracking-[0.14em] text-zinc-500">
-            Hỏi đáp
+    <section id="faq" className="border-t border-[var(--line)] py-20 sm:py-24">
+      <div className="mx-auto max-w-4xl px-6 space-y-10">
+        <ScrollReveal className="space-y-3">
+          <p className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--accent)]">
+            {isEn ? "TECHNICAL FAQ" : "HỎI ĐÁP KỸ THUẬT"}
           </p>
-          <h2 className="text-3xl font-bold tracking-[-0.035em] leading-[1.15] text-zinc-950 dark:text-white">
-            Câu hỏi thường gặp
+          <h2 className="text-[clamp(1.75rem,3vw,2.5rem)] font-bold tracking-[-0.03em] text-[var(--fg)]">
+            {isEn
+              ? "Straight answers for skeptical engineers."
+              : "Câu trả lời thẳng thắn cho người dùng kỹ tính."}
           </h2>
-          <p className="text-[14.5px] leading-relaxed text-zinc-600 dark:text-zinc-400">
-            Giải đáp nhanh những câu hỏi quan trọng nhất trước khi tải về sử dụng.
-          </p>
         </ScrollReveal>
 
-        <ScrollReveal delay={0.08} className="lg:col-span-8">
-          <div className="divide-y divide-zinc-900/[0.08] border-y border-zinc-900/[0.08] dark:divide-white/[0.08] dark:border-white/[0.08]">
-            {FAQS.map((item, idx) => {
-              const isOpen = openIdx === idx;
-              return (
-                <div key={item.q}>
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    aria-controls={`faq-panel-${idx}`}
-                    onClick={() => setOpenIdx(isOpen ? null : idx)}
-                    className="group flex w-full cursor-pointer items-center justify-between gap-6 py-5 text-left"
-                  >
-                    <span className="text-[15.5px] font-semibold tracking-[-0.015em] text-zinc-950 transition group-hover:text-blue-600 dark:text-zinc-100 dark:group-hover:text-blue-400">
-                      {item.q}
-                    </span>
-                    <Plus
-                      className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-250 ${
-                        isOpen ? "rotate-45 text-zinc-950 dark:text-white" : ""
-                      }`}
-                    />
-                  </button>
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
-                      <motion.div
-                        id={`faq-panel-${idx}`}
-                        role="region"
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                        className="overflow-hidden"
-                      >
-                        <p className="pb-6 pr-8 text-[14.5px] leading-relaxed text-zinc-600 dark:text-zinc-400">
-                          {item.a}
-                        </p>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              );
-            })}
-          </div>
-        </ScrollReveal>
+        <div className="divide-y divide-[var(--line)] rounded-2xl border border-[var(--line)] bg-[var(--bg-elevated)]">
+          {FAQS.map((item, idx) => {
+            const open = openIdx === idx;
+            return (
+              <div key={item.qEn}>
+                <button
+                  type="button"
+                  onClick={() => setOpenIdx(open ? null : idx)}
+                  aria-expanded={open}
+                  className="flex w-full cursor-pointer items-center justify-between gap-4 px-5 py-4.5 text-left transition hover:bg-[var(--bg-muted)]/60"
+                >
+                  <span className="text-[14.5px] font-semibold text-[var(--fg)]">
+                    {isEn ? item.qEn : item.qVi}
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-[var(--fg-muted)] transition-transform duration-200 ${
+                      open ? "rotate-180 text-[var(--accent)]" : ""
+                    }`}
+                  />
+                </button>
+                {open && (
+                  <div className="px-5 pb-5 text-[13.5px] leading-relaxed text-[var(--fg-muted)]">
+                    {isEn ? item.aEn : item.aVi}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

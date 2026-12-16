@@ -32,7 +32,7 @@ jobs:
       - name: Rust Clippy (zero warnings)
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Rust Core Unit, Integration & Adversarial Tests
+      - name: Rust Core Unit, Integration & Adversarial Tests (69+ tests)
         run: cargo test --workspace
 
       - name: Landing Page Typecheck & Build
@@ -62,6 +62,11 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Build Headless Pure-Rust CLI (driveshift-cli.exe, static CRT)
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release -p drive-cli
+
       - name: Build Windows MSI & Standalone Executable
         run: npm run tauri build -- --bundles msi
 
@@ -72,8 +77,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path release_out | Out-Null
           Copy-Item target/release/bundle/msi/*.msi release_out/
           Copy-Item target/release/driveshift-app.exe "release_out/DriveShift_${ver}_x64-standalone.exe"
+          Copy-Item target/release/driveshift-cli.exe "release_out/driveshift-cli_${ver}_x64.exe"
           New-Item -ItemType Directory -Force -Path _stage | Out-Null
           Copy-Item target/release/driveshift-app.exe _stage/DriveShift.exe
+          Copy-Item target/release/driveshift-cli.exe _stage/driveshift-cli.exe
           Compress-Archive -Path _stage/* -DestinationPath "release_out/DriveShift_${ver}_x64-portable.zip" -CompressionLevel Optimal
           Get-ChildItem release_out | ForEach-Object {
             $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToUpper()

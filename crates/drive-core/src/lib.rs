@@ -13,15 +13,19 @@
 //! - Drive Growth Timeline (SQLite folder snapshots & signed growth delta reports)
 //! - Per-user (`HKCU`) Windows Explorer right-click Context Menu integration (`asInvoker`)
 
+pub mod autopilot;
 pub mod cleaner;
 pub mod db;
 pub mod dedup;
 pub mod engine;
 pub mod error;
 pub mod growth;
+pub mod intent;
 pub mod models;
 pub mod presets;
 pub mod safety;
 pub mod scanner;
+pub mod solver;
 pub mod vault_portable;
+pub mod watchdog;
 pub mod win_api;

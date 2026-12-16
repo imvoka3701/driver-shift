@@ -5,6 +5,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type {
   AppBootstrapInfo,
   AppSettings,
+  AutopilotPlan,
+  AutopilotRule,
   CacheCleanResult,
   CloseResult,
   ContextMenuDetails,
@@ -19,17 +21,24 @@ import type {
   JobStatus,
   LockingProcess,
   MoveMode,
+  ParsedIntent,
+  PlanExecutionReport,
+  PlanSessionRecord,
   PortableVaultInspection,
   ReattachSummary,
   RecoveryAction,
   RelocatedItem,
+  RuleEvaluationReport,
   SafeCacheCandidate,
   SafetyIssue,
   ScannedCandidate,
+  SolveGoalRequest,
   StorageGrowthReport,
   StorageSnapshotSummary,
   TransferJob,
   TransferProgress,
+  VolumeRelinkCandidate,
+  WatchdogReport,
 } from "../types";
 
 export const api = {
@@ -154,6 +163,54 @@ export const api = {
 
   cleanSafeCaches: (cacheIds: string[], useRecycleBin: boolean) =>
     invoke<CacheCleanResult>("clean_safe_caches", { cacheIds, useRecycleBin }),
+
+  // DriveShift v3.0 Pure-Rust Autopilot & Guardian IPC
+  parseIntent: (query: string) =>
+    invoke<ParsedIntent>("parse_intent", { query }),
+
+  solveStorageGoal: (request: SolveGoalRequest) =>
+    invoke<AutopilotPlan>("solve_storage_goal", { request }),
+
+  executeAutopilotPlan: (plan: AutopilotPlan, selectedStepIds: string[]) =>
+    invoke<PlanExecutionReport>("execute_autopilot_plan", {
+      plan,
+      selectedStepIds,
+    }),
+
+  listPlanSessions: (limit?: number) =>
+    invoke<PlanSessionRecord[]>("list_plan_sessions", { limit }),
+
+  listAutopilotRules: () => invoke<AutopilotRule[]>("list_autopilot_rules"),
+
+  updateAutopilotRule: (
+    ruleId: string,
+    enabled: boolean,
+    thresholdBytes: number,
+    minAgeDays: number,
+    targetRoot: string
+  ) =>
+    invoke<AutopilotRule[]>("update_autopilot_rule", {
+      ruleId,
+      enabled,
+      thresholdBytes,
+      minAgeDays,
+      targetRoot,
+    }),
+
+  evaluateAutopilotRules: () =>
+    invoke<RuleEvaluationReport>("evaluate_autopilot_rules"),
+
+  scanVolumeRelink: () =>
+    invoke<VolumeRelinkCandidate[]>("scan_volume_relink"),
+
+  applyVolumeRelink: (candidates: VolumeRelinkCandidate[]) =>
+    invoke<number>("apply_volume_relink", { candidates }),
+
+  discoverRelocatedExe: (folderPath: string) =>
+    invoke<string | null>("discover_relocated_exe", { folderPath }),
+
+  runCrashWatchdog: (exePath: string, watchSeconds?: number) =>
+    invoke<WatchdogReport>("run_crash_watchdog", { exePath, watchSeconds }),
 };
 
 export async function pickFolders(title?: string): Promise<string[]> {
@@ -241,6 +298,9 @@ export interface EventHandlers {
   onScannerCancelled: (scanId: string) => void;
   onScannerError: (e: { scanId: string; message: string }) => void;
   onShiftPathsForwarded?: (paths: string[]) => void;
+  onGuardianReport?: (report: RuleEvaluationReport) => void;
+  onTrayQuickPlan?: (targetGb: number) => void;
+  onTrayOpenGuardian?: () => void;
 }
 
 export async function subscribeCoreEvents(
@@ -293,6 +353,13 @@ export async function subscribeCoreEvents(
     listen<string[]>("app:shift_paths", (ev) =>
       h.onShiftPathsForwarded?.(ev.payload)
     ),
+    listen<RuleEvaluationReport>("guardian:report", (ev) =>
+      h.onGuardianReport?.(ev.payload)
+    ),
+    listen<number>("tray:quick_plan", (ev) =>
+      h.onTrayQuickPlan?.(ev.payload)
+    ),
+    listen("tray:open_guardian", () => h.onTrayOpenGuardian?.()),
   ]);
 
   return () => {

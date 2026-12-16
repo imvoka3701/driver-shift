@@ -72,12 +72,12 @@ function DriveCard({
       type="button"
       onClick={() => onSelectTarget(drive)}
       className={cn(
-        "surface-card group relative flex flex-col gap-3 rounded-2xl p-4 text-left transition-all duration-200",
-        "hover:-translate-y-0.5 hover:border-slate-300/90 dark:hover:border-slate-600/80",
+        "surface-card group relative flex flex-col gap-3 rounded-xl p-4 text-left transition-all duration-150",
+        "hover:border-[var(--border-strong)]",
         isOver
-          ? "!border-blue-500 ring-2 ring-blue-500/35 scale-[1.015] bg-blue-50/70 dark:bg-blue-950/35"
+          ? "!border-[var(--accent)] bg-[var(--accent-soft)]"
           : isSelectedTarget
-            ? "!border-blue-500/75 ring-1 ring-blue-500/25"
+            ? "!border-[var(--accent)]/75"
             : ""
       )}
     >
@@ -86,12 +86,10 @@ function DriveCard({
         <div className="flex items-center gap-3 min-w-0">
           <div
             className={cn(
-              "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-bold text-sm transition-colors",
-              drive.isSystemDrive
-                ? "bg-indigo-500/12 text-indigo-600 dark:bg-indigo-400/15 dark:text-indigo-300"
-                : isSelectedTarget
-                  ? "bg-blue-600 text-white shadow-sm shadow-blue-600/30"
-                  : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border font-mono font-bold text-sm transition-colors",
+              isSelectedTarget
+                ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                : "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
             )}
           >
             {drive.driveKind === "REMOVABLE" ? (
