@@ -3,6 +3,7 @@
  * narrated in natural Vietnamese (`vi-VN-HoaiMyNeural`).
  */
 export const MEDIA_CONFIG = {
-  demoVideoUrl: "./media/driveshift-demo.mp4",
+  demoVideoWebmUrl: "./media/driveshift-demo.webm?v=3.0.2",
+  demoVideoUrl: "./media/driveshift-demo.mp4?v=3.0.2",
   demoPosterUrl: "./media/driveshift-poster.jpg",
 };

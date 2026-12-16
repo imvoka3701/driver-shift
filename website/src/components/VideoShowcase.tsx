@@ -25,13 +25,15 @@ export function VideoShowcase({ lang }: { lang: SiteLang }) {
         <ScrollReveal delay={0.08}>
           <div className="media-frame !bg-[#111317]">
             <video
-              src={MEDIA_CONFIG.demoVideoUrl}
               poster={MEDIA_CONFIG.demoPosterUrl}
               controls
               playsInline
               preload="metadata"
               className="block aspect-video w-full bg-[#111317] object-cover"
-            />
+            >
+              <source src={MEDIA_CONFIG.demoVideoWebmUrl} type="video/webm" />
+              <source src={MEDIA_CONFIG.demoVideoUrl} type="video/mp4" />
+            </video>
           </div>
         </ScrollReveal>
       </div>
