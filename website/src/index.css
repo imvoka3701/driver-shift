@@ -5,42 +5,38 @@
 @layer base {
   :root {
     color-scheme: light;
-    /* Warm Editorial Alabaster Tonal Ramp — blends seamlessly with studio illustrations, ZERO borders */
-    --surface-0: #f6f4ef;
-    --surface-1: #edeae1;
-    --surface-2: #ffffff;
-    --surface-3: #e4e0d5;
+    --surface-0: #f3eee5;
+    --surface-glass: rgba(255, 255, 255, 0.56);
+    --surface-glass-hover: rgba(255, 255, 255, 0.78);
+    --surface-tint: rgba(20, 22, 26, 0.045);
+    --surface-tint-hover: rgba(20, 22, 26, 0.085);
     --fg: #14161a;
-    --fg-muted: #525864;
-    --fg-subtle: #7f8794;
+    --fg-muted: #4b525e;
+    --fg-subtle: #78808d;
     --accent: #ea4e17;
     --accent-hover: #d4420f;
-    --accent-soft: rgba(234, 78, 23, 0.11);
+    --accent-soft: rgba(234, 78, 23, 0.12);
     --ok: #0d9468;
-    --ok-soft: rgba(13, 148, 104, 0.12);
-    --shadow-soft: 0 12px 34px -16px rgba(20, 22, 26, 0.1), 0 2px 8px -4px rgba(20, 22, 26, 0.05);
-    --shadow-elevated: 0 28px 64px -24px rgba(20, 22, 26, 0.16), 0 6px 18px -8px rgba(20, 22, 26, 0.06);
-    --scroll-thumb: rgba(20, 22, 26, 0.18);
+    --ok-soft: rgba(13, 148, 104, 0.13);
+    --scroll-thumb: rgba(20, 22, 26, 0.2);
     --scroll-thumb-hover: rgba(234, 78, 23, 0.65);
   }
 
   .dark {
     color-scheme: dark;
-    /* Deep Warm Graphite Tonal Ramp — pure tonal elevation, ZERO box borders */
-    --surface-0: #0d0f13;
-    --surface-1: #14171e;
-    --surface-2: #1b1f29;
-    --surface-3: #232836;
+    --surface-0: #0c0e13;
+    --surface-glass: rgba(255, 255, 255, 0.045);
+    --surface-glass-hover: rgba(255, 255, 255, 0.085);
+    --surface-tint: rgba(255, 255, 255, 0.055);
+    --surface-tint-hover: rgba(255, 255, 255, 0.1);
     --fg: #f4f5f7;
-    --fg-muted: #9ca3b0;
-    --fg-subtle: #6b7280;
+    --fg-muted: #9fa6b4;
+    --fg-subtle: #6e7685;
     --accent: #ff5a1f;
     --accent-hover: #ff6e3a;
-    --accent-soft: rgba(255, 90, 31, 0.15);
+    --accent-soft: rgba(255, 90, 31, 0.16);
     --ok: #10b981;
-    --ok-soft: rgba(16, 185, 129, 0.14);
-    --shadow-soft: 0 16px 40px -18px rgba(0, 0, 0, 0.55);
-    --shadow-elevated: 0 34px 76px -24px rgba(0, 0, 0, 0.78);
+    --ok-soft: rgba(16, 185, 129, 0.15);
     --scroll-thumb: rgba(255, 255, 255, 0.16);
     --scroll-thumb-hover: rgba(255, 90, 31, 0.72);
   }
@@ -69,6 +65,154 @@
 }
 
 /* =========================================================
+   Rich Layered Atmospheric Canvas (NEVER blank/empty white!)
+   ========================================================= */
+.page-atmosphere {
+  position: relative;
+  background-color: var(--surface-0);
+  background-image:
+    radial-gradient(ellipse 68% 42% at 15% 4%, rgba(255, 114, 60, 0.17), transparent 62%),
+    radial-gradient(ellipse 56% 38% at 86% 12%, rgba(16, 185, 129, 0.12), transparent 64%),
+    radial-gradient(ellipse 62% 36% at 80% 42%, rgba(251, 146, 60, 0.13), transparent 64%),
+    radial-gradient(ellipse 58% 36% at 18% 66%, rgba(16, 185, 129, 0.11), transparent 65%),
+    radial-gradient(ellipse 64% 38% at 55% 94%, rgba(255, 107, 53, 0.14), transparent 64%),
+    radial-gradient(rgba(20, 22, 26, 0.052) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 26px 26px;
+}
+
+.dark .page-atmosphere {
+  background-image:
+    radial-gradient(ellipse 64% 40% at 16% 5%, rgba(255, 90, 31, 0.13), transparent 62%),
+    radial-gradient(ellipse 54% 36% at 86% 14%, rgba(16, 185, 129, 0.1), transparent 64%),
+    radial-gradient(ellipse 58% 36% at 82% 45%, rgba(255, 90, 31, 0.09), transparent 64%),
+    radial-gradient(ellipse 56% 36% at 16% 70%, rgba(16, 185, 129, 0.085), transparent 64%),
+    radial-gradient(ellipse 60% 36% at 52% 95%, rgba(255, 90, 31, 0.11), transparent 64%),
+    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 26px 26px;
+}
+
+/* Soft feathered section atmosphere wash (no hard borders or rectangular cuts) */
+.section-wash-warm {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(255, 108, 55, 0.055) 20%,
+    rgba(255, 108, 55, 0.055) 80%,
+    transparent 100%
+  );
+}
+
+.dark .section-wash-warm {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(255, 90, 31, 0.045) 20%,
+    rgba(255, 90, 31, 0.045) 80%,
+    transparent 100%
+  );
+}
+
+.section-wash-mint {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(16, 185, 129, 0.05) 20%,
+    rgba(16, 185, 129, 0.05) 80%,
+    transparent 100%
+  );
+}
+
+.dark .section-wash-mint {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(16, 185, 129, 0.04) 20%,
+    rgba(16, 185, 129, 0.04) 80%,
+    transparent 100%
+  );
+}
+
+/* =========================================================
+   Seamless Borderless 3D Illustrations (Zero Box / Zero Frame)
+   ========================================================= */
+.illust-seamless {
+  mix-blend-mode: multiply;
+  filter: contrast(1.03) saturate(1.06);
+  -webkit-mask-image: radial-gradient(ellipse 92% 90% at 50% 50%, #000 72%, transparent 100%);
+  mask-image: radial-gradient(ellipse 92% 90% at 50% 50%, #000 72%, transparent 100%);
+}
+
+.dark .illust-seamless {
+  mix-blend-mode: normal;
+  filter: brightness(0.96) saturate(1.04);
+  -webkit-mask-image: radial-gradient(ellipse 88% 86% at 50% 50%, #000 66%, transparent 100%);
+  mask-image: radial-gradient(ellipse 88% 86% at 50% 50%, #000 66%, transparent 100%);
+}
+
+/* =========================================================
+   Borderless Soft Glass Surfaces (Zero Borders, Zero Box Lines)
+   ========================================================= */
+.glass-soft {
+  background: var(--surface-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  backdrop-filter: blur(18px) saturate(165%);
+  transition: background-color 200ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.glass-soft:hover {
+  background: var(--surface-glass-hover);
+}
+
+.nav-bar-scrolled {
+  background: rgba(243, 238, 229, 0.88);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+}
+
+.dark .nav-bar-scrolled {
+  background: rgba(12, 14, 19, 0.88);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  backdrop-filter: blur(24px) saturate(185%);
+}
+
+/* Primary Signal Vermilion CTA — zero borders */
+.btn-vermilion {
+  background-color: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 14px 32px -12px rgba(234, 78, 23, 0.58);
+  transition:
+    background-color 160ms ease,
+    transform 160ms ease,
+    box-shadow 220ms ease;
+}
+
+.btn-vermilion:hover {
+  background-color: var(--accent-hover);
+  transform: translateY(-1.5px);
+  box-shadow: 0 20px 38px -10px rgba(234, 78, 23, 0.68);
+}
+
+.btn-vermilion:active {
+  transform: translateY(0);
+}
+
+/* Borderless Soft Tonal Button */
+.btn-tonal {
+  background-color: var(--surface-tint);
+  color: var(--fg);
+  font-weight: 600;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.btn-tonal:hover {
+  background-color: var(--surface-tint-hover);
+  transform: translateY(-1px);
+}
+
+/* =========================================================
    Refined Minimal Scrollbar
    ========================================================= */
 ::-webkit-scrollbar {
@@ -94,112 +238,10 @@
   background-clip: padding-box;
 }
 
-/* =========================================================
-   Flush Borderless Frosted Header Bar (0px Top-Gap Peeking)
-   ========================================================= */
-.nav-bar-scrolled {
-  background: rgba(246, 244, 239, 0.94);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  backdrop-filter: blur(22px) saturate(180%);
-  box-shadow: 0 10px 30px -18px rgba(20, 22, 26, 0.14);
-}
-
-.dark .nav-bar-scrolled {
-  background: rgba(13, 15, 19, 0.94);
-  -webkit-backdrop-filter: blur(24px) saturate(185%);
-  backdrop-filter: blur(24px) saturate(185%);
-  box-shadow: 0 14px 36px -16px rgba(0, 0, 0, 0.72);
-}
-
-/* =========================================================
-   Borderless Tonal Surfaces (pbakaus/impeccable anti-slop craft)
-   Depth comes strictly from tonal value shifts + soft ambient lift
-   ========================================================= */
-.tonal-card {
-  background-color: var(--surface-2);
-  box-shadow: var(--shadow-soft);
-  transition:
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 260ms ease,
-    background-color 200ms ease;
-}
-
-.tonal-card-lift:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--shadow-elevated);
-}
-
-.tonal-recessed {
-  background-color: var(--surface-1);
-}
-
-.tonal-stage {
-  background-color: #f5f4f0;
-  box-shadow: var(--shadow-elevated);
-}
-
-.dark .tonal-stage {
-  background-color: #f5f4f0;
-  box-shadow: 0 36px 84px -26px rgba(0, 0, 0, 0.82);
-}
-
-.floating-chip {
-  background: rgba(255, 255, 255, 0.88);
-  -webkit-backdrop-filter: blur(18px) saturate(175%);
-  backdrop-filter: blur(18px) saturate(175%);
-  box-shadow: 0 14px 32px -12px rgba(20, 22, 26, 0.22);
-}
-
-.dark .floating-chip {
-  background: rgba(17, 19, 25, 0.86);
-  -webkit-backdrop-filter: blur(18px) saturate(175%);
-  backdrop-filter: blur(18px) saturate(175%);
-  box-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.65);
-}
-
-/* Primary Signal Vermilion CTA — solid color, zero borders */
-.btn-vermilion {
-  background-color: var(--accent);
-  color: #ffffff;
-  font-weight: 600;
-  box-shadow: 0 12px 28px -10px rgba(234, 78, 23, 0.55);
-  transition:
-    background-color 160ms ease,
-    transform 160ms ease,
-    box-shadow 220ms ease;
-}
-
-.btn-vermilion:hover {
-  background-color: var(--accent-hover);
-  transform: translateY(-1.5px);
-  box-shadow: 0 18px 36px -10px rgba(234, 78, 23, 0.65);
-}
-
-.btn-vermilion:active {
-  transform: translateY(0);
-}
-
-/* Soft Tonal Secondary Button — zero border */
-.btn-tonal {
-  background-color: var(--surface-1);
-  color: var(--fg);
-  font-weight: 600;
-  transition:
-    background-color 160ms ease,
-    transform 160ms ease,
-    color 160ms ease;
-}
-
-.btn-tonal:hover {
-  background-color: var(--surface-3);
-  transform: translateY(-1px);
-}
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  .tonal-card-lift:hover,
   .btn-vermilion:hover,
   .btn-tonal:hover {
     transform: none;

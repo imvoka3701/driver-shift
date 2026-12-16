@@ -102,26 +102,24 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
 
   return (
     <div id="stories" className="space-y-24 sm:space-y-32 py-20 sm:py-28">
-      {/* STORY 1: Power-Loss Rescue & Zero-Data-Loss (Replaces old nested-border Power-Loss box!) */}
+      {/* STORY 1: Power-Loss Rescue — seamless floating 3D illustration, ZERO box frames */}
       <section className="mx-auto max-w-6xl px-6">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
           <ScrollReveal className="lg:col-span-6">
-            <div className="tonal-stage overflow-hidden rounded-[28px]">
-              <img
-                src="./illustrations/rescue-fun.jpg"
-                alt={
-                  isEn
-                    ? "Playful 3D illustration of a smiling quilted vermilion and emerald shield cushion catching floating game discs, photos, and folders mid-air during a power outage"
-                    : "Minh họa 3D vui nhộn: chiếc khiên đệm mềm DriveShift đỡ trọn đĩa game, ảnh, cuộn phim và thư mục đang bay khi phích cắm bị rút đột ngột"
-                }
-                className="block aspect-[16/9] w-full object-cover transition-transform duration-700 hover:scale-[1.03]"
-              />
-            </div>
+            <img
+              src="./illustrations/rescue-fun.jpg"
+              alt={
+                isEn
+                  ? "Playful 3D illustration of a smiling quilted vermilion and emerald shield cushion catching floating game discs, photos, and folders mid-air during a power outage"
+                  : "Minh họa 3D vui nhộn: chiếc khiên đệm mềm DriveShift đỡ trọn đĩa game, ảnh, cuộn phim và thư mục đang bay khi phích cắm bị rút đột ngột"
+              }
+              className="illust-seamless block aspect-[16/9] w-full object-contain transition-transform duration-700 hover:scale-[1.03]"
+            />
           </ScrollReveal>
 
           <ScrollReveal delay={0.08} className="lg:col-span-6 space-y-6">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[var(--ok-soft)] px-3.5 py-1.5 text-[12px] font-bold text-[var(--ok)]">
-              <ShieldCheck className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-2 text-[12.5px] font-bold uppercase tracking-[0.12em] text-[var(--ok)]">
+              <ShieldCheck className="h-4 w-4" />
               <span>
                 {isEn
                   ? "69 Adversarial Zero-Data-Loss Tests"
@@ -135,14 +133,14 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
                 : "Rút dây nguồn giữa chừng? Tệp gốc vẫn cười tươi."}
             </h2>
 
-            <p className="text-[15.5px] leading-[1.68] text-[var(--fg-muted)]">
+            <p className="text-[15.5px] leading-[1.7] text-[var(--fg-muted)]">
               {isEn
                 ? "DriveShift never touches your original files on C: until every single byte on the destination drive is re-read from disk and verified 100% with BLAKE3. Even if power drops at the exact swap millisecond, SQLite WAL automatically resumes or rolls back cleanly."
                 : "DriveShift tuyệt đối không xóa bản gốc trên ổ C: cho tới khi từng byte trên ổ đích được đọc lại và đối chiếu BLAKE3 khớp 100%. Kể cả mất điện đúng tích tắc hoán đổi, nhật ký SQLite WAL tự động phục hồi nguyên vẹn khi mở lại máy."}
             </p>
 
-            {/* Borderless tonal highlights — zero nested boxes */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 pt-1">
+            {/* Open airy stat points — zero boxes, zero borders */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-2">
               {[
                 {
                   title: "BLAKE3 2.24 GB/s",
@@ -157,14 +155,11 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
                   sub: isEn ? "Test app & 1-click undo" : "Chạy thử & hoàn tác ngay",
                 },
               ].map((pill) => (
-                <div
-                  key={pill.title}
-                  className="tonal-recessed rounded-2xl px-4 py-3.5"
-                >
-                  <p className="text-[13.5px] font-bold text-[var(--fg)]">
+                <div key={pill.title} className="space-y-0.5">
+                  <p className="text-[14px] font-extrabold text-[var(--fg)]">
                     {pill.title}
                   </p>
-                  <p className="mt-0.5 text-[12px] text-[var(--fg-muted)]">
+                  <p className="text-[12.5px] text-[var(--fg-muted)]">
                     {pill.sub}
                   </p>
                 </div>
@@ -174,34 +169,37 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
         </div>
       </section>
 
-      {/* STORY 2: Pure-Rust Speed vs Slow Cloud AI Agents (with speed-fun.jpg + borderless tonal comparison) */}
-      <section id="vs-agents" className="mx-auto max-w-6xl px-6 space-y-12">
-        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
-          <ScrollReveal className="order-2 lg:order-1 lg:col-span-6 space-y-6">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-soft)] px-3.5 py-1.5 text-[12px] font-bold text-[var(--accent)]">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>
-                {isEn
-                  ? "Pure-Rust Autopilot vs Cloud AI Agents"
-                  : "Lõi Rust thuần đấu trực diện AI Agent"}
+      {/* STORY 2: Pure-Rust Speed vs Cloud AI Agents */}
+      <section
+        id="vs-agents"
+        className="section-wash-mint py-12 sm:py-16"
+      >
+        <div className="mx-auto max-w-6xl px-6 space-y-12">
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
+            <ScrollReveal className="order-2 lg:order-1 lg:col-span-6 space-y-6">
+              <span className="inline-flex items-center gap-2 text-[12.5px] font-bold uppercase tracking-[0.12em] text-[var(--accent)]">
+                <Sparkles className="h-4 w-4" />
+                <span>
+                  {isEn
+                    ? "Pure-Rust Autopilot vs Cloud AI Agents"
+                    : "Lõi Rust thuần đấu trực diện AI Agent"}
+                </span>
               </span>
-            </span>
 
-            <h2 className="text-[clamp(1.75rem,3.1vw,2.6rem)] font-extrabold tracking-[-0.03em] leading-[1.14] text-[var(--fg)]">
-              {isEn
-                ? "Zoom past waiting spinners and burned API tokens."
-                : "Bỏ xa AI Agent về tốc độ — 0 token, 0 ảo giác."}
-            </h2>
+              <h2 className="text-[clamp(1.75rem,3.1vw,2.6rem)] font-extrabold tracking-[-0.03em] leading-[1.14] text-[var(--fg)]">
+                {isEn
+                  ? "Zoom past waiting spinners and burned API tokens."
+                  : "Bỏ xa AI Agent về tốc độ — 0 token, 0 ảo giác."}
+              </h2>
 
-            <p className="text-[15.5px] leading-[1.68] text-[var(--fg-muted)]">
-              {isEn
-                ? "Why pay cloud tokens and wait a full minute for an AI agent to guess PowerShell commands when a native Pure-Rust engine solves your exact GB goal offline in 420 milliseconds — with zero risk of hallucinating a destructive command?"
-                : "Tại sao phải đốt token và chờ AI Agent loay hoay viết lệnh PowerShell cả phút khi động cơ Rust thuần tính ra kế hoạch giải phóng đúng số GB bạn cần trong 0.42 giây, chạy 100% trên máy và không bao giờ ảo giác xóa nhầm?"}
-            </p>
-          </ScrollReveal>
+              <p className="text-[15.5px] leading-[1.7] text-[var(--fg-muted)]">
+                {isEn
+                  ? "Why pay cloud tokens and wait a full minute for an AI agent to guess PowerShell commands when a native Pure-Rust engine solves your exact GB goal offline in 420 milliseconds — with zero risk of hallucinating a destructive command?"
+                  : "Tại sao phải đốt token và chờ AI Agent loay hoay viết lệnh PowerShell cả phút khi động cơ Rust thuần tính ra kế hoạch giải phóng đúng số GB bạn cần trong 0.42 giây, chạy 100% trên máy và không bao giờ ảo giác xóa nhầm?"}
+              </p>
+            </ScrollReveal>
 
-          <ScrollReveal delay={0.08} className="order-1 lg:order-2 lg:col-span-6">
-            <div className="tonal-stage overflow-hidden rounded-[28px]">
+            <ScrollReveal delay={0.08} className="order-1 lg:order-2 lg:col-span-6">
               <img
                 src="./illustrations/speed-fun.jpg"
                 alt={
@@ -209,19 +207,17 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
                     ? "Humorous 3D illustration of a joyful vermilion Rust rocket zooming ahead past a sleepy pastel cloud robot tangled in loading spinners and coin tokens"
                     : "Minh họa 3D vui nhộn: tên lửa Rust màu cam rực lao vút qua chú robot đám mây buồn ngủ đang rối bời với vòng xoay loading và đồng xu token"
                 }
-                className="block aspect-[16/9] w-full object-cover transition-transform duration-700 hover:scale-[1.03]"
+                className="illust-seamless block aspect-[16/9] w-full object-contain transition-transform duration-700 hover:scale-[1.03]"
               />
-            </div>
-          </ScrollReveal>
-        </div>
+            </ScrollReveal>
+          </div>
 
-        {/* Borderless Tonal Comparison Table (zero grid borders, pure alternating tonal rows!) */}
-        <ScrollReveal delay={0.1}>
-          <div className="tonal-card overflow-hidden rounded-[26px]">
-            <div className="overflow-x-auto">
+          {/* Open Borderless Comparison Table — zero card box, zero grid borders */}
+          <ScrollReveal delay={0.1}>
+            <div className="overflow-x-auto rounded-3xl bg-[var(--surface-glass)] backdrop-blur-md">
               <table className="w-full min-w-[660px] border-collapse text-left text-[13.5px]">
                 <thead>
-                  <tr className="bg-[var(--surface-1)] text-[12px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">
+                  <tr className="text-[11.5px] font-bold uppercase tracking-wider text-[var(--fg-subtle)]">
                     <th className="px-6 py-4">{isEn ? "Metric" : "Tiêu chí"}</th>
                     <th className="bg-[var(--accent-soft)] px-6 py-4 text-[var(--accent)]">
                       DriveShift v3.0 (Rust)
@@ -239,7 +235,7 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
                     <tr
                       key={row.metricEn}
                       className={
-                        idx % 2 === 1 ? "bg-[var(--surface-1)]/60" : ""
+                        idx % 2 === 1 ? "bg-[var(--surface-tint)]" : ""
                       }
                     >
                       <td className="px-6 py-4 font-semibold text-[var(--fg)]">
@@ -268,30 +264,28 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
                 </tbody>
               </table>
             </div>
-          </div>
-        </ScrollReveal>
+          </ScrollReveal>
+        </div>
       </section>
 
-      {/* STORY 3: Ctrl+K Instant Vietnamese/English Command Palette (with omnibar-fun.jpg) */}
+      {/* STORY 3: Ctrl+K Instant Vietnamese/English Command Bar */}
       <section className="mx-auto max-w-6xl px-6">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
           <ScrollReveal className="lg:col-span-6">
-            <div className="tonal-stage overflow-hidden rounded-[28px]">
-              <img
-                src="./illustrations/omnibar-fun.jpg"
-                alt={
-                  isEn
-                    ? "Playful 3D tactile Ctrl and K mechanical keycaps launching a glowing emerald magnifying glass and tidy folders"
-                    : "Minh họa 3D hai phím bấm Ctrl và K bật ra kính lúp xanh lục bảo cùng các thư mục gọn gàng"
-                }
-                className="block aspect-[16/9] w-full object-cover transition-transform duration-700 hover:scale-[1.03]"
-              />
-            </div>
+            <img
+              src="./illustrations/omnibar-fun.jpg"
+              alt={
+                isEn
+                  ? "Playful 3D tactile Ctrl and K mechanical keycaps launching a glowing emerald magnifying glass and tidy folders"
+                  : "Minh họa 3D hai phím bấm Ctrl và K bật ra kính lúp xanh lục bảo cùng các thư mục gọn gàng"
+              }
+              className="illust-seamless block aspect-[16/9] w-full object-contain transition-transform duration-700 hover:scale-[1.03]"
+            />
           </ScrollReveal>
 
           <ScrollReveal delay={0.08} className="lg:col-span-6 space-y-5">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-soft)] px-3.5 py-1.5 text-[12px] font-bold text-[var(--accent)]">
-              <Cpu className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-2 text-[12.5px] font-bold uppercase tracking-[0.12em] text-[var(--accent)]">
+              <Cpu className="h-4 w-4" />
               <span>
                 {isEn
                   ? "Zero-LLM Ctrl+K Command Bar"
@@ -305,9 +299,9 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
                 : "Gõ tiếng Việt tự nhiên. Rust hiểu ngay dưới 1 mili-giây."}
             </h2>
 
-            {/* Clean borderless mini-tester right inside the story */}
-            <div className="tonal-card rounded-[22px] p-4 space-y-3">
-              <div className="flex items-center gap-2.5 rounded-xl bg-[var(--surface-1)] px-3.5 py-2.5">
+            {/* Open borderless interactive search pill */}
+            <div className="space-y-3 pt-1">
+              <div className="glass-soft flex items-center gap-2.5 rounded-full px-4 py-3">
                 <Search className="h-4 w-4 shrink-0 text-[var(--accent)]" />
                 <input
                   value={cmd}
@@ -323,7 +317,7 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
                 </span>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {(isEn
                   ? ["free 30gb on C:", "clean gpu cache", "find duplicates", "reinstall win"]
                   : ["trống 30gb ổ C", "dọn cache gpu", "tìm file trùng", "cài lại win"]
@@ -332,10 +326,10 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
                     key={chip}
                     type="button"
                     onClick={() => setCmd(chip)}
-                    className={`cursor-pointer rounded-full px-3 py-1 text-[12px] font-medium transition ${
+                    className={`cursor-pointer rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition ${
                       cmd === chip
                         ? "bg-[var(--accent)] text-white"
-                        : "bg-[var(--surface-1)] text-[var(--fg-muted)] hover:bg-[var(--surface-3)] hover:text-[var(--fg)]"
+                        : "bg-[var(--surface-tint)] text-[var(--fg-muted)] hover:bg-[var(--surface-tint-hover)] hover:text-[var(--fg)]"
                     }`}
                   >
                     {chip}
@@ -344,9 +338,9 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
               </div>
 
               {reply && (
-                <div className="flex items-start gap-2 rounded-xl bg-[var(--ok-soft)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--fg)]">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ok)]" />
-                  <span>{reply}</span>
+                <div className="flex items-start gap-2.5 pt-1 text-[13.5px] font-semibold text-[var(--ok)]">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span className="text-[var(--fg)]">{reply}</span>
                 </div>
               )}
             </div>
@@ -354,12 +348,12 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
         </div>
       </section>
 
-      {/* STORY 4: Reinstall Windows Survival Kit & USB Auto-Relink (with survival-fun.jpg) */}
+      {/* STORY 4: Reinstall Windows Survival Kit & USB Auto-Relink */}
       <section className="mx-auto max-w-6xl px-6">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
           <ScrollReveal className="order-2 lg:order-1 lg:col-span-6 space-y-6">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[var(--ok-soft)] px-3.5 py-1.5 text-[12px] font-bold text-[var(--ok)]">
-              <Usb className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-2 text-[12.5px] font-bold uppercase tracking-[0.12em] text-[var(--ok)]">
+              <Usb className="h-4 w-4" />
               <span>
                 {isEn
                   ? "Reinstall Survival Kit & USB Serial Relink"
@@ -373,7 +367,7 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
                 : "Cài mới Windows hay đổi chữ ổ rời? Gắn lại gọn trong 2 giây."}
             </h2>
 
-            <p className="text-[15.5px] leading-[1.68] text-[var(--fg-muted)]">
+            <p className="text-[15.5px] leading-[1.7] text-[var(--fg-muted)]">
               {isEn
                 ? "Every Vault automatically maintains a portable .driveshift-vault.json map plus hardware Win32 Volume Serials. Reinstall Windows or plug your external SSD into a new port (E: → F:) — DriveShift snaps all NTFS Junctions back into place without overwriting a single file."
                 : "Mỗi thư mục Vault đều tự lưu bản đồ .driveshift-vault.json kèm mã phần cứng Volume Serial Win32. Sau khi cài mới Windows hoặc cắm ổ SSD rời bị đổi từ E: sang F:, DriveShift tự gắn lại toàn bộ ứng dụng như chưa từng chia xa — và luôn chạy ở quyền người dùng không cần Admin."}
@@ -381,17 +375,15 @@ export function StoryShowcase({ lang }: { lang: SiteLang }) {
           </ScrollReveal>
 
           <ScrollReveal delay={0.08} className="order-1 lg:order-2 lg:col-span-6">
-            <div className="tonal-stage overflow-hidden rounded-[28px]">
-              <img
-                src="./illustrations/survival-fun.jpg"
-                alt={
-                  isEn
-                    ? "Joyful 3D illustration of a portable emerald SSD plugged into a fresh laptop snapping miniature game, AI, camera, and folder bricks back into place"
-                    : "Minh họa 3D vui tươi: ổ SSD xanh lục bảo cắm vào chiếc laptop mới cài Windows bằng dây cam uốn lượn, tự gắn lại các khối ứng dụng ngay lập tức"
-                }
-                className="block aspect-[16/9] w-full object-cover transition-transform duration-700 hover:scale-[1.03]"
-              />
-            </div>
+            <img
+              src="./illustrations/survival-fun.jpg"
+              alt={
+                isEn
+                  ? "Joyful 3D illustration of a portable emerald SSD plugged into a fresh laptop snapping miniature game, AI, camera, and folder bricks back into place"
+                  : "Minh họa 3D vui tươi: ổ SSD xanh lục bảo cắm vào chiếc laptop mới cài Windows bằng dây cam uốn lượn, tự gắn lại các khối ứng dụng ngay lập tức"
+              }
+              className="illust-seamless block aspect-[16/9] w-full object-contain transition-transform duration-700 hover:scale-[1.03]"
+            />
           </ScrollReveal>
         </div>
       </section>

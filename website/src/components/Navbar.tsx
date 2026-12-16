@@ -94,7 +94,7 @@ export function Navbar({
             <span className="text-[15px] font-extrabold tracking-[-0.02em] text-[var(--fg)] whitespace-nowrap">
               DriveShift
             </span>
-            <span className="hidden rounded-full bg-[var(--surface-1)] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--fg-muted)] sm:inline">
+            <span className="hidden rounded-full bg-[var(--surface-tint)] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--fg-muted)] sm:inline">
               v{RELEASE_INFO.version}
             </span>
           </div>
@@ -114,7 +114,7 @@ export function Navbar({
                 className={`whitespace-nowrap rounded-full px-3.5 py-1.5 transition ${
                   active
                     ? "bg-[var(--accent-soft)] text-[var(--accent)] font-semibold"
-                    : "hover:bg-[var(--surface-1)] hover:text-[var(--fg)]"
+                    : "hover:bg-[var(--surface-tint)] hover:text-[var(--fg)]"
                 }`}
               >
                 {link.label}
@@ -128,7 +128,7 @@ export function Navbar({
           <button
             type="button"
             onClick={onToggleLang}
-            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--surface-1)] px-2.5 font-mono text-[11px] font-bold text-[var(--fg-muted)] hover:bg-[var(--surface-3)] hover:text-[var(--fg)] transition"
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--surface-tint)] px-2.5 font-mono text-[11px] font-bold text-[var(--fg-muted)] hover:bg-[var(--surface-tint-hover)] hover:text-[var(--fg)] transition"
             title="Switch Language (VI / EN)"
             aria-label="Switch Language"
           >
@@ -140,7 +140,7 @@ export function Navbar({
             href={RELEASE_INFO.githubRepoUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-1)] text-[var(--fg-muted)] hover:bg-[var(--surface-3)] hover:text-[var(--fg)] transition"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-tint)] text-[var(--fg-muted)] hover:bg-[var(--surface-tint-hover)] hover:text-[var(--fg)] transition"
             title="GitHub Repository"
             aria-label="GitHub repository"
           >
@@ -157,7 +157,7 @@ export function Navbar({
           <button
             type="button"
             onClick={onToggleTheme}
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--surface-1)] text-[var(--fg-muted)] hover:bg-[var(--surface-3)] hover:text-[var(--fg)] transition"
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--surface-tint)] text-[var(--fg-muted)] hover:bg-[var(--surface-tint-hover)] hover:text-[var(--fg)] transition"
             title={
               dark
                 ? isEn

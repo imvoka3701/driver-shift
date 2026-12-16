@@ -61,24 +61,26 @@ export function FaqSection({ lang }: { lang: SiteLang }) {
           </h2>
         </ScrollReveal>
 
-        {/* Borderless separated tonal cards — zero borders or hairline dividers */}
-        <div className="space-y-3">
+        {/* Open Borderless Glass Rows — ZERO borders, ZERO hard box strokes */}
+        <div className="space-y-2.5">
           {FAQS.map((item, idx) => {
             const open = openIdx === idx;
             return (
               <div
                 key={item.qEn}
-                className={`rounded-2xl transition-all duration-200 ${
-                  open ? "tonal-card" : "tonal-recessed hover:bg-[var(--surface-3)]/70"
+                className={`rounded-2xl transition-colors duration-200 ${
+                  open
+                    ? "glass-soft"
+                    : "hover:bg-[var(--surface-tint)]"
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => setOpenIdx(open ? null : idx)}
                   aria-expanded={open}
-                  className="flex w-full cursor-pointer items-center justify-between gap-4 px-6 py-5 text-left"
+                  className="flex w-full cursor-pointer items-center justify-between gap-4 px-6 py-4.5 text-left"
                 >
-                  <span className="text-[15px] font-bold text-[var(--fg)]">
+                  <span className="text-[15.5px] font-bold text-[var(--fg)]">
                     {isEn ? item.qEn : item.qVi}
                   </span>
                   <ChevronDown

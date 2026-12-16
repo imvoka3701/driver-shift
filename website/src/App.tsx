@@ -12,7 +12,6 @@ import { VideoShowcase } from "./components/VideoShowcase";
 import { RELEASE_INFO } from "./data/release";
 
 export default function App() {
-  // Default to Warm Editorial Alabaster light mode so the lively 3D studio illustrations shine seamlessly; Dark mode toggle stays 1 click away!
   const [dark, setDark] = useState<boolean>(false);
   const [lang, setLang] = useState<SiteLang>("vi");
   const isEn = lang === "en";
@@ -58,7 +57,7 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="page-atmosphere min-h-screen flex flex-col">
       <ScrollProgressBar />
       <Navbar
         dark={dark}
@@ -68,9 +67,9 @@ export default function App() {
       />
 
       <main className="relative z-0 flex-1">
-        {/* Hero Section — Pure Borderless Editorial Typography + Lively 3D Studio Visual */}
+        {/* Hero Section — Rich Atmospheric Canvas + Seamless Floating 3D Illustration */}
         <section className="pt-8 pb-16 sm:pt-12 sm:pb-24">
-          <div className="mx-auto max-w-6xl px-6 space-y-12">
+          <div className="mx-auto max-w-6xl px-6 space-y-10">
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
@@ -79,7 +78,7 @@ export default function App() {
             >
               <a
                 href="#video-tour"
-                className="inline-flex items-center gap-2 rounded-full bg-[var(--surface-1)] px-4 py-1.5 text-[12.5px] font-semibold text-[var(--fg-muted)] hover:bg-[var(--surface-3)] hover:text-[var(--fg)] transition"
+                className="glass-soft inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[12.5px] font-semibold text-[var(--fg-muted)] hover:text-[var(--fg)]"
               >
                 <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--ok)]" />
                 <span>
@@ -139,13 +138,13 @@ export default function App() {
                 >
                   <Play className="h-4 w-4 text-[var(--accent)] fill-current" />
                   <span>
-                    {isEn ? "Watch Demo Video" : "Xem video lồng tiếng Việt"}
+                    {isEn ? "Watch Live App Video" : "Xem video thực tế"}
                   </span>
                 </a>
               </div>
             </motion.div>
 
-            {/* Playful, Lively Editorial 3D Hero Advertising Visual */}
+            {/* Seamless Floating 3D Hero Illustration */}
             <motion.div
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
@@ -154,19 +153,19 @@ export default function App() {
               <HeroVisualStage lang={lang} />
             </motion.div>
 
-            {/* Airy Borderless 4-Metric Ribbon — zero divider lines */}
-            <div className="mx-auto grid max-w-5xl grid-cols-2 gap-6 pt-4 sm:grid-cols-4">
+            {/* Borderless Glass Highlights Ribbon over Rich Atmospheric Canvas */}
+            <div className="mx-auto grid max-w-5xl grid-cols-2 gap-4 pt-2 sm:grid-cols-4">
               {highlights.map((m, idx) => (
                 <ScrollReveal
                   key={m.value}
                   delay={idx * 0.05}
                   y={10}
-                  className="text-center sm:text-left"
+                  className="glass-soft rounded-2xl px-5 py-4 text-center sm:text-left"
                 >
-                  <div className="text-[24px] sm:text-[28px] font-extrabold tracking-[-0.03em] text-[var(--fg)] tabular-nums">
+                  <div className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.03em] text-[var(--fg)] tabular-nums">
                     {m.value}
                   </div>
-                  <div className="mt-1 text-[13.5px] leading-snug text-[var(--fg-muted)]">
+                  <div className="mt-1 text-[13px] leading-snug text-[var(--fg-muted)]">
                     {m.label}
                   </div>
                 </ScrollReveal>
@@ -175,13 +174,13 @@ export default function App() {
           </div>
         </section>
 
-        {/* Real 1080p Vietnamese-Voiced Product Tutorial Video */}
+        {/* Single Centered Real-App Execution Video — ONLY the video! */}
         <VideoShowcase lang={lang} />
 
-        {/* 4 Joyful Illustrated Editorial Product Stories + Borderless AI Agent Showdown */}
+        {/* 4 Seamless Illustrated Stories + Borderless AI Agent Comparison */}
         <StoryShowcase lang={lang} />
 
-        {/* Borderless Tonal Download Center */}
+        {/* Borderless Glass Download Center */}
         <DownloadCenter lang={lang} />
 
         {/* Borderless FAQ */}
@@ -226,8 +225,8 @@ export default function App() {
         </section>
       </main>
 
-      {/* Clean Borderless Tonal Footer */}
-      <footer className="tonal-recessed py-10">
+      {/* Borderless Subtle Glass Footer */}
+      <footer className="py-10">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 text-[13.5px] text-[var(--fg-muted)]">
           <div className="flex items-center gap-2.5">
             <BrandMark size={24} />
@@ -238,7 +237,7 @@ export default function App() {
           </div>
           <div className="flex flex-wrap items-center gap-6">
             <a href="#video-tour" className="transition hover:text-[var(--fg)]">
-              {isEn ? "Demo Video" : "Video hướng dẫn"}
+              {isEn ? "Live Video" : "Video thực tế"}
             </a>
             <a href="#stories" className="transition hover:text-[var(--fg)]">
               {isEn ? "Highlights" : "Điểm nổi bật"}
