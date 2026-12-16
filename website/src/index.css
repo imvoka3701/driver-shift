@@ -5,46 +5,48 @@
 @layer base {
   :root {
     color-scheme: light;
-    --bg: #f5f4f0;
-    --bg-elevated: #ffffff;
-    --bg-muted: #eceae3;
-    --fg: #111317;
-    --fg-muted: #4f5561;
-    --fg-subtle: #78808d;
-    --line: rgba(17, 19, 23, 0.09);
-    --line-strong: rgba(17, 19, 23, 0.18);
-    --accent: #e04810;
-    --accent-hover: #c93e0b;
-    --accent-soft: rgba(224, 72, 16, 0.1);
-    --ok: #059669;
-    --ok-soft: rgba(5, 150, 105, 0.11);
-    --grid-line: rgba(17, 19, 23, 0.045);
-    --scroll-thumb: rgba(17, 19, 23, 0.2);
-    --scroll-thumb-hover: rgba(224, 72, 16, 0.65);
+    /* Warm Editorial Alabaster Tonal Ramp — blends seamlessly with studio illustrations, ZERO borders */
+    --surface-0: #f6f4ef;
+    --surface-1: #edeae1;
+    --surface-2: #ffffff;
+    --surface-3: #e4e0d5;
+    --fg: #14161a;
+    --fg-muted: #525864;
+    --fg-subtle: #7f8794;
+    --accent: #ea4e17;
+    --accent-hover: #d4420f;
+    --accent-soft: rgba(234, 78, 23, 0.11);
+    --ok: #0d9468;
+    --ok-soft: rgba(13, 148, 104, 0.12);
+    --shadow-soft: 0 12px 34px -16px rgba(20, 22, 26, 0.1), 0 2px 8px -4px rgba(20, 22, 26, 0.05);
+    --shadow-elevated: 0 28px 64px -24px rgba(20, 22, 26, 0.16), 0 6px 18px -8px rgba(20, 22, 26, 0.06);
+    --scroll-thumb: rgba(20, 22, 26, 0.18);
+    --scroll-thumb-hover: rgba(234, 78, 23, 0.65);
   }
 
   .dark {
     color-scheme: dark;
-    --bg: #0a0b0d;
-    --bg-elevated: #111317;
-    --bg-muted: #171a20;
-    --fg: #f3f4f6;
-    --fg-muted: #929aa6;
-    --fg-subtle: #646c79;
-    --line: rgba(255, 255, 255, 0.085);
-    --line-strong: rgba(255, 255, 255, 0.16);
+    /* Deep Warm Graphite Tonal Ramp — pure tonal elevation, ZERO box borders */
+    --surface-0: #0d0f13;
+    --surface-1: #14171e;
+    --surface-2: #1b1f29;
+    --surface-3: #232836;
+    --fg: #f4f5f7;
+    --fg-muted: #9ca3b0;
+    --fg-subtle: #6b7280;
     --accent: #ff5a1f;
     --accent-hover: #ff6e3a;
-    --accent-soft: rgba(255, 90, 31, 0.13);
+    --accent-soft: rgba(255, 90, 31, 0.15);
     --ok: #10b981;
-    --ok-soft: rgba(16, 185, 129, 0.12);
-    --grid-line: rgba(255, 255, 255, 0.04);
+    --ok-soft: rgba(16, 185, 129, 0.14);
+    --shadow-soft: 0 16px 40px -18px rgba(0, 0, 0, 0.55);
+    --shadow-elevated: 0 34px 76px -24px rgba(0, 0, 0, 0.78);
     --scroll-thumb: rgba(255, 255, 255, 0.16);
     --scroll-thumb-hover: rgba(255, 90, 31, 0.72);
   }
 
   html {
-    background-color: var(--bg);
+    background-color: var(--surface-0);
     color: var(--fg);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     scrollbar-width: thin;
@@ -54,7 +56,7 @@
   body {
     margin: 0;
     font-family: "Be Vietnam Pro", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-    background-color: var(--bg);
+    background-color: var(--surface-0);
     color: var(--fg);
     overflow-x: clip;
   }
@@ -67,7 +69,7 @@
 }
 
 /* =========================================================
-   Refined Mechanical Floating Scrollbar
+   Refined Minimal Scrollbar
    ========================================================= */
 ::-webkit-scrollbar {
   width: 9px;
@@ -93,148 +95,113 @@
 }
 
 /* =========================================================
-   Architectural Blueprint Grid & Subtle Graphite Warmth
+   Flush Borderless Frosted Header Bar (0px Top-Gap Peeking)
    ========================================================= */
-.bg-arch-grid {
-  background-size: 48px 48px;
-  background-image:
-    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
-  mask-image: radial-gradient(ellipse 80% 65% at 50% 12%, #000 35%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 80% 65% at 50% 12%, #000 35%, transparent 100%);
+.nav-bar-scrolled {
+  background: rgba(246, 244, 239, 0.94);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: 0 10px 30px -18px rgba(20, 22, 26, 0.14);
 }
 
-.hero-atmosphere {
-  background:
-    radial-gradient(58% 42% at 50% 0%, rgba(255, 90, 31, 0.11), transparent 72%),
-    radial-gradient(38% 30% at 85% 18%, rgba(16, 185, 129, 0.05), transparent 70%);
-}
-
-:root:not(.dark) .hero-atmosphere {
-  background:
-    radial-gradient(58% 42% at 50% 0%, rgba(224, 72, 16, 0.08), transparent 72%),
-    radial-gradient(38% 30% at 85% 18%, rgba(5, 150, 105, 0.045), transparent 70%);
-}
-
-/* =========================================================
-   Floating Smoked Glass Navbar + Solid Top Canopy (zero peeking)
-   ========================================================= */
-.navbar-canopy-scrolled {
-  background: linear-gradient(
-    180deg,
-    var(--bg) 0%,
-    var(--bg) 52%,
-    transparent 100%
-  );
-}
-
-.nav-shell-scrolled {
+.dark .nav-bar-scrolled {
   background: rgba(13, 15, 19, 0.94);
-  -webkit-backdrop-filter: blur(26px) saturate(180%);
-  backdrop-filter: blur(26px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 14px 36px -12px rgba(0, 0, 0, 0.85);
-}
-
-:root:not(.dark) .nav-shell-scrolled {
-  background: rgba(255, 255, 255, 0.96);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid rgba(17, 19, 23, 0.12);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 12px 30px -14px rgba(17, 19, 23, 0.15);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  backdrop-filter: blur(24px) saturate(185%);
+  box-shadow: 0 14px 36px -16px rgba(0, 0, 0, 0.72);
 }
 
 /* =========================================================
-   Industrial Precision Cards & Interactive Stage Shell
+   Borderless Tonal Surfaces (pbakaus/impeccable anti-slop craft)
+   Depth comes strictly from tonal value shifts + soft ambient lift
    ========================================================= */
-.panel {
-  background-color: var(--bg-elevated);
-  border: 1px solid var(--line);
+.tonal-card {
+  background-color: var(--surface-2);
+  box-shadow: var(--shadow-soft);
   transition:
-    border-color 200ms ease,
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 240ms ease;
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms ease,
+    background-color 200ms ease;
 }
 
-.panel:hover {
-  border-color: var(--line-strong);
+.tonal-card-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-elevated);
 }
 
-.panel-lift:hover {
-  transform: translateY(-2px);
+.tonal-recessed {
+  background-color: var(--surface-1);
 }
 
-.stage-window {
-  background-color: #0d0f13;
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 36px 96px -24px rgba(0, 0, 0, 0.85),
-    0 0 0 1px rgba(0, 0, 0, 0.55);
+.tonal-stage {
+  background-color: #f5f4f0;
+  box-shadow: var(--shadow-elevated);
 }
 
-:root:not(.dark) .stage-window {
-  border: 1px solid rgba(17, 19, 23, 0.18);
-  box-shadow:
-    0 32px 84px -24px rgba(17, 19, 23, 0.28),
-    0 8px 20px -10px rgba(17, 19, 23, 0.12);
+.dark .tonal-stage {
+  background-color: #f5f4f0;
+  box-shadow: 0 36px 84px -26px rgba(0, 0, 0, 0.82);
 }
 
-/* Primary Signal Vermilion CTA */
+.floating-chip {
+  background: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
+  backdrop-filter: blur(18px) saturate(175%);
+  box-shadow: 0 14px 32px -12px rgba(20, 22, 26, 0.22);
+}
+
+.dark .floating-chip {
+  background: rgba(17, 19, 25, 0.86);
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
+  backdrop-filter: blur(18px) saturate(175%);
+  box-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.65);
+}
+
+/* Primary Signal Vermilion CTA — solid color, zero borders */
 .btn-vermilion {
-  position: relative;
-  overflow: hidden;
   background-color: var(--accent);
   color: #ffffff;
   font-weight: 600;
+  box-shadow: 0 12px 28px -10px rgba(234, 78, 23, 0.55);
   transition:
-    background-color 150ms ease,
-    transform 150ms ease,
-    box-shadow 200ms ease;
+    background-color 160ms ease,
+    transform 160ms ease,
+    box-shadow 220ms ease;
 }
 
 .btn-vermilion:hover {
   background-color: var(--accent-hover);
-  transform: translateY(-1px);
-  box-shadow: 0 12px 28px -10px rgba(255, 90, 31, 0.55);
+  transform: translateY(-1.5px);
+  box-shadow: 0 18px 36px -10px rgba(234, 78, 23, 0.65);
 }
 
 .btn-vermilion:active {
   transform: translateY(0);
 }
 
-/* Precision Range Slider for Hero Goal Solver */
-input[type="range"].hero-slider {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
-  outline: none;
+/* Soft Tonal Secondary Button — zero border */
+.btn-tonal {
+  background-color: var(--surface-1);
+  color: var(--fg);
+  font-weight: 600;
+  transition:
+    background-color 160ms ease,
+    transform 160ms ease,
+    color 160ms ease;
 }
 
-input[type="range"].hero-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  background: #ff5a1f;
-  border: 2px solid #0d0f13;
-  cursor: pointer;
-  box-shadow: 0 2px 10px rgba(255, 90, 31, 0.55);
+.btn-tonal:hover {
+  background-color: var(--surface-3);
+  transform: translateY(-1px);
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  .panel-lift:hover,
-  .btn-vermilion:hover {
+  .tonal-card-lift:hover,
+  .btn-vermilion:hover,
+  .btn-tonal:hover {
     transform: none;
   }
 }

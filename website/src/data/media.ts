@@ -1,5 +1,5 @@
 export interface VideoChapter {
-  id: "solver" | "omnibar" | "dedup-watchdog" | "survival";
+  id: "intro" | "solver" | "omnibar" | "rescue" | "survival";
   timestamp: string;
   seconds: number;
   titleVi: string;
@@ -9,59 +9,67 @@ export interface VideoChapter {
 }
 
 /**
- * Video-ready configuration for the Landing Page Demo Theater.
- *
- * When your screen-recorded product demo is ready:
- * 1. Save your 1080p MP4 to `website/public/media/driveshift-demo.mp4`
- * 2. Change `demoVideoUrl` below from `null` to `"./media/driveshift-demo.mp4"`
- * 3. Rebuild the website — the native HD Video Player + Chapter Seek bar activates automatically!
+ * Wired directly to the real 1080p Full-HD Vietnamese-voiced demo video
+ * (`website/public/media/driveshift-demo.mp4`, 69.8s, vi-VN-HoaiMyNeural).
  */
 export const MEDIA_CONFIG = {
-  demoVideoUrl: null as string | null,
+  demoVideoUrl: "./media/driveshift-demo.mp4",
+  demoPosterUrl: "./media/driveshift-poster.jpg",
   chapters: [
     {
-      id: "solver",
+      id: "intro",
       timestamp: "0:00",
-      seconds: 0,
-      titleVi: "Goal Solver: Giải phóng 50 GB theo mục tiêu",
-      titleEn: "Goal Solver: Reclaim 50 GB on demand",
+      seconds: 0.0,
+      titleVi: "Ổ C: đầy đỏ? Trượt sang ổ D: trong tích tắc",
+      titleEn: "C: drive full? Slide apps to D: effortlessly",
       captionVi:
-        "Kéo thanh mục tiêu GB → lõi Rust tính phương án Dry-Run trong 420 ms, ưu tiên Cache an toàn và Hardlink trước khi chạm tới ứng dụng.",
+        "Giới thiệu tổng quan DriveShift v3.0 — chuyển game, AI model và app nặng mà không cần cài lại.",
       captionEn:
-        "Drag your target GB goal → Rust computes the safest Dry-Run plan in 420 ms, prioritizing safe caches and hardlinks before touching apps.",
+        "Overview of DriveShift v3.0 — relocate games, AI models & heavy apps with zero reinstalls.",
+    },
+    {
+      id: "solver",
+      timestamp: "0:15",
+      seconds: 15.0,
+      titleVi: "Autopilot Goal Solver: Chọn GB, Rust tính trong 0.42s",
+      titleEn: "Autopilot Goal Solver: Solved in 0.42s offline",
+      captionVi:
+        "Tự ưu tiên bộ đệm an toàn và gộp tệp trùng BLAKE3 Hardlink — nhanh hơn AI Agent, 0 token.",
+      captionEn:
+        "Prioritizes safe caches & BLAKE3 hardlinks deterministically — faster than cloud AI agents, 0 tokens.",
     },
     {
       id: "omnibar",
-      timestamp: "0:18",
-      seconds: 18,
-      titleVi: "Ctrl+K Omnibar: Lệnh tự nhiên 0 token",
-      titleEn: "Ctrl+K Omnibar: Zero-LLM instant commands",
+      timestamp: "0:28",
+      seconds: 28.9,
+      titleVi: "Lệnh nhanh Ctrl + K bằng tiếng Việt tự nhiên",
+      titleEn: "Zero-LLM Ctrl + K natural command bar",
       captionVi:
-        'Gõ tiếng Việt hoặc tiếng Anh ("trống 30gb ổ C", "chuyển model ai") — bộ phân tích nội bộ phản hồi dưới 1 ms, hoàn toàn offline.',
+        'Gõ thẳng "trống 30gb ổ C" hay "dọn cache gpu" — hiểu ngay dưới 1 ms kèm xem trước Dry-Run.',
       captionEn:
-        'Type natural Vietnamese or English ("free 30gb on C:", "move ai models") — deterministic local parser responds in <1 ms offline.',
+        'Type "free 30gb on C:" or "clean gpu cache" — parsed locally under 1 ms with Dry-Run preview.',
     },
     {
-      id: "dedup-watchdog",
-      timestamp: "0:36",
-      seconds: 36,
-      titleVi: "BLAKE3 Hardlink & Watchdog 15 giây",
-      titleEn: "BLAKE3 Hardlinks & 15s Crash Watchdog",
+      id: "rescue",
+      timestamp: "0:41",
+      seconds: 41.8,
+      titleVi: "Chống mất điện đột ngột & Watchdog 15 giây",
+      titleEn: "Power-loss WAL protection & 15s Watchdog",
       captionVi:
-        "Gộp bản sao giữ nguyên mọi đường dẫn, sau đó mở thử ứng dụng vừa chuyển qua Watchdog — phát hiện Event 1000/1001 là hoàn tác 1 chạm.",
+        "Bản gốc luôn an toàn tới khi BLAKE3 khớp 100%, tự phục hồi nếu rút dây nguồn và hoàn tác 1 chạm.",
       captionEn:
-        "Merge duplicates while preserving every path, then test-launch moved apps with our 15s Crash Watchdog and 1-click atomic rollback.",
+        "Source stays untouched until 100% BLAKE3 verified, auto-recovers after power cuts & 1-click undo.",
     },
     {
       id: "survival",
-      timestamp: "0:52",
-      seconds: 52,
-      titleVi: "Cài lại Windows & USB Volume Serial Relink",
-      titleEn: "Reinstall Survival Kit & USB Auto-Relink",
+      timestamp: "0:55",
+      seconds: 55.0,
+      titleVi: "Cài lại Windows & Tự nối lại ổ SSD rời trong 2 giây",
+      titleEn: "Reinstall Survival Kit & USB Auto-Relink in 2s",
       captionVi:
-        "Cài mới Windows xong hoặc cắm ổ rời đổi chữ E: → F:? Đọc .driveshift-vault.json và gắn lại toàn bộ NTFS Junction trong 2 giây.",
+        "Đọc .driveshift-vault.json và mã Volume Serial Win32 để gắn lại toàn bộ NTFS Junction tức thì.",
       captionEn:
-        "Fresh Windows install or external SSD shifted E: → F:? Read .driveshift-vault.json and re-attach every NTFS Junction in 2 seconds.",
+        "Reads .driveshift-vault.json & Win32 Volume Serials to snap every NTFS Junction right back.",
     },
   ] as VideoChapter[],
 };

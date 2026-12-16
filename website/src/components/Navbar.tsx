@@ -13,10 +13,9 @@ interface NavbarProps {
 }
 
 const SCROLL_SPY_IDS = [
-  "autopilot-demo",
-  "vs-agents",
   "video-tour",
-  "architecture",
+  "stories",
+  "vs-agents",
   "download",
   "faq",
 ];
@@ -33,19 +32,19 @@ export function Navbar({
 
   const navLinks = [
     {
+      href: "#video-tour",
+      id: "video-tour",
+      label: isEn ? "Demo Video" : "Video hướng dẫn",
+    },
+    {
+      href: "#stories",
+      id: "stories",
+      label: isEn ? "How it works" : "Điểm nổi bật",
+    },
+    {
       href: "#vs-agents",
       id: "vs-agents",
       label: isEn ? "vs AI Agents" : "So với AI Agent",
-    },
-    {
-      href: "#video-tour",
-      id: "video-tour",
-      label: isEn ? "Walkthrough" : "Xem hoạt động",
-    },
-    {
-      href: "#architecture",
-      id: "architecture",
-      label: isEn ? "Rust Engine" : "Lõi Rust",
     },
     {
       href: "#download",
@@ -61,7 +60,7 @@ export function Navbar({
 
   useEffect(() => {
     const onScroll = () => {
-      setScrolled(window.scrollY > 12);
+      setScrolled(window.scrollY > 14);
       if (window.scrollY < 180) {
         setActiveId("");
         return;
@@ -81,38 +80,30 @@ export function Navbar({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const isDownloadActive = activeId === "download";
-
   return (
     <header
-      className={`sticky top-0 z-[55] isolate px-3 pt-2.5 pb-1.5 sm:px-6 sm:pt-3 ${
-        scrolled ? "navbar-canopy-scrolled" : ""
+      className={`sticky top-0 z-[55] isolate transition-all duration-200 ${
+        scrolled ? "nav-bar-scrolled" : "bg-transparent"
       }`}
     >
-      <div
-        className={`relative mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 sm:gap-4 rounded-xl px-3 sm:px-4 transition-all duration-200 ${
-          scrolled
-            ? "nav-shell-scrolled"
-            : "border border-transparent bg-transparent"
-        }`}
-      >
-        {/* Brand Identity */}
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
+        {/* Brand */}
         <a href="#" className="group flex shrink-0 items-center gap-2.5">
           <BrandMark size={28} />
           <div className="flex items-baseline gap-2">
-            <span className="text-[14.5px] font-bold tracking-[0.02em] uppercase text-[var(--fg)] whitespace-nowrap">
+            <span className="text-[15px] font-extrabold tracking-[-0.02em] text-[var(--fg)] whitespace-nowrap">
               DriveShift
             </span>
-            <span className="hidden rounded border border-[var(--line-strong)] bg-[var(--bg-muted)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--fg-muted)] sm:inline">
+            <span className="hidden rounded-full bg-[var(--surface-1)] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--fg-muted)] sm:inline">
               v{RELEASE_INFO.version}
             </span>
           </div>
         </a>
 
-        {/* Primary Navigation */}
+        {/* Clean Borderless Navigation */}
         <nav
           aria-label={isEn ? "Primary navigation" : "Điều hướng chính"}
-          className="hidden items-center gap-0.5 lg:gap-1 text-[13px] font-medium text-[var(--fg-muted)] md:flex"
+          className="hidden items-center gap-1 text-[13.5px] font-medium text-[var(--fg-muted)] md:flex"
         >
           {navLinks.map((link) => {
             const active = activeId === link.id;
@@ -120,10 +111,10 @@ export function Navbar({
               <a
                 key={link.href}
                 href={link.href}
-                className={`whitespace-nowrap rounded-lg px-2.5 lg:px-3 py-1.5 transition ${
+                className={`whitespace-nowrap rounded-full px-3.5 py-1.5 transition ${
                   active
                     ? "bg-[var(--accent-soft)] text-[var(--accent)] font-semibold"
-                    : "hover:bg-[var(--bg-muted)] hover:text-[var(--fg)]"
+                    : "hover:bg-[var(--surface-1)] hover:text-[var(--fg)]"
                 }`}
               >
                 {link.label}
@@ -132,12 +123,12 @@ export function Navbar({
           })}
         </nav>
 
-        {/* Actions: Language + GitHub + Theme + Vermilion CTA */}
+        {/* Actions — zero borders, pure tonal chips */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={onToggleLang}
-            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--bg-elevated)] px-2 font-mono text-[11px] font-bold text-[var(--fg-muted)] hover:border-[var(--line-strong)] hover:text-[var(--fg)] transition"
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--surface-1)] px-2.5 font-mono text-[11px] font-bold text-[var(--fg-muted)] hover:bg-[var(--surface-3)] hover:text-[var(--fg)] transition"
             title="Switch Language (VI / EN)"
             aria-label="Switch Language"
           >
@@ -149,7 +140,7 @@ export function Navbar({
             href={RELEASE_INFO.githubRepoUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:border-[var(--line-strong)] hover:text-[var(--fg)] transition"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-1)] text-[var(--fg-muted)] hover:bg-[var(--surface-3)] hover:text-[var(--fg)] transition"
             title="GitHub Repository"
             aria-label="GitHub repository"
           >
@@ -166,7 +157,7 @@ export function Navbar({
           <button
             type="button"
             onClick={onToggleTheme}
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:border-[var(--line-strong)] hover:text-[var(--fg)] transition"
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--surface-1)] text-[var(--fg-muted)] hover:bg-[var(--surface-3)] hover:text-[var(--fg)] transition"
             title={
               dark
                 ? isEn
@@ -179,17 +170,15 @@ export function Navbar({
             aria-label="Toggle color theme"
           >
             {dark ? (
-              <Sun className="h-3.5 w-3.5 text-[#ff5a1f]" />
+              <Sun className="h-4 w-4 text-[#ff5a1f]" />
             ) : (
-              <Moon className="h-3.5 w-3.5" />
+              <Moon className="h-4 w-4" />
             )}
           </button>
 
           <a
             href="#download"
-            className={`btn-vermilion inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 sm:px-3.5 text-[12.5px] ${
-              isDownloadActive ? "ring-2 ring-[#ff5a1f]/50" : ""
-            }`}
+            className="btn-vermilion inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13px]"
           >
             <ArrowDownToLine className="h-3.5 w-3.5 shrink-0" />
             <span className="sm:hidden">{isEn ? "Get" : "Tải"}</span>
