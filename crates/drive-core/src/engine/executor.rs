@@ -22,6 +22,7 @@ use crate::models::{
 use crate::safety::{
     aggregate_severity, evaluate_safety_rules, validate_target_space,
 };
+use crate::security::verify_handle_path_unchanged;
 use crate::win_api::drives::{get_drive_info_for_path, recommended_worker_threads};
 use crate::win_api::extended_path::{
     extract_drive_root, is_same_volume, normalize_for_compare, strip_extended_prefix,
@@ -386,6 +387,14 @@ impl TransferEngine {
                 target,
                 Some(&bak_path),
             )?;
+
+            // Handle-level Anti-TOCTOU check right before freezing source: guarantees no
+            // external process swapped `source` into a reparse point during Copy/Verify.
+            if let Err(toctou_err) = verify_handle_path_unchanged(source, source, false) {
+                let _ = self.db.set_backup_temp_path(&job.id, None);
+                self.fail_job(job, JobStatus::Blocked, &toctou_err, cb)?;
+                return Err(toctou_err);
+            }
 
             if let Err(rename_err) = atomic_rename(source, &bak_path) {
                 // Zero changes made to source; surface locking processes if any

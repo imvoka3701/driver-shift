@@ -192,7 +192,7 @@ export function GuardianPage() {
 
   // Settings form synced with bootstrap
   const [defaultTargetRoot, setDefaultTargetRoot] = useState(
-    bootstrap?.settings.defaultTargetRoot ?? "D:\\DriveShift_Vault"
+    bootstrap?.settings.defaultTargetRoot ?? ""
   );
   const [defaultVerifyLevel, setDefaultVerifyLevel] = useState<VerifyLevel>(
     bootstrap?.settings.defaultVerifyLevel ?? "BLAKE3"

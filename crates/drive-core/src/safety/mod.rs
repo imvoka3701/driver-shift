@@ -6,6 +6,7 @@ use crate::models::{
     DriveInfo, DriveKind, DropInspection, JobRequest, MoveMode, ReparseSummary, SafetyIssue,
     SafetySeverity,
 };
+use crate::security::{probe_relocation_write_acl, validate_path_security};
 use crate::win_api::drives::get_drive_info_for_path;
 use crate::win_api::extended_path::{
     extract_drive_letter, is_same_or_subpath, is_same_volume, normalize_for_compare,
@@ -100,6 +101,22 @@ pub fn evaluate_safety_rules(
     let src_norm = normalize_for_compare(source);
     let dst_norm = normalize_for_compare(target);
 
+    // 0. Adversarial Path Security Check (BiDi spoof, UNC share, Win32 device namespace, DOS reserved)
+    if let Err(v) = validate_path_security(source) {
+        issues.push(blocked(
+            v.code(),
+            v.message_vi(),
+            Some("Chỉ chọn thư mục/tệp hợp lệ nằm trên ổ đĩa cục bộ của máy."),
+        ));
+    }
+    if let Err(v) = validate_path_security(target) {
+        issues.push(blocked(
+            v.code(),
+            v.message_vi(),
+            Some("Chọn đường dẫn đích hợp lệ trên ổ đĩa cục bộ của máy."),
+        ));
+    }
+
     // 1. Source == Target or Target nested inside Source
     if src_norm == dst_norm {
         issues.push(blocked(
@@ -130,8 +147,9 @@ pub fn evaluate_safety_rules(
         ));
     }
 
-    // 3. Absolute system Red Block paths
+    // 3. Absolute system Red Block paths + Kernel Anti-Cheat Red-Block Shield
     check_system_red_blocks(source, &src_norm, &mut issues);
+    check_anticheat_red_blocks(&src_norm, &mut issues);
 
     // 4. Cloud sync roots (OneDrive / Dropbox / Google Drive)
     if is_under_onedrive(source) {
@@ -267,7 +285,23 @@ pub fn evaluate_safety_rules(
         }
     }
 
-    // 7. Amber Warnings for sensitive paths
+    // 7. Pre-Flight Zero-Write Kernel ACL Probe (catches Program Files Access Denied in <0.1ms
+    //    BEFORE copying tens of GBs!)
+    let already_blocked = issues.iter().any(|i| i.severity == SafetySeverity::Blocked);
+    if !already_blocked
+        && matches!(mode, MoveMode::Junction | MoveMode::Standard)
+        && source.exists()
+    {
+        if let Err(acl_reason) = probe_relocation_write_acl(source) {
+            issues.push(blocked(
+                "SOURCE_ACL_ACCESS_DENIED",
+                &acl_reason,
+                Some("Thư mục được Windows khóa quyền ghi với tài khoản User (asInvoker). Hãy chuyển bằng tính năng Move tích hợp của ứng dụng hoặc giữ nguyên trên ổ C: và nén LZX."),
+            ));
+        }
+    }
+
+    // 8. Amber Warnings for sensitive paths
     check_amber_warnings(source, &src_norm, target_drive, &mut issues);
 
     issues
@@ -558,6 +592,53 @@ fn check_system_red_blocks(source: &Path, src_norm: &str, issues: &mut Vec<Safet
             "Không được di chuyển nguyên thư mục gốc Users/Profile/AppData.",
             Some("Chỉ chọn từng thư mục ứng dụng cụ thể bên trong (ví dụ ZaloData, Telegram Desktop...)."),
         ));
+    }
+}
+
+/// Hard-blocks kernel Anti-Cheat driver directories and core launcher runtimes (e.g. Riot Vanguard,
+/// Riot Client, EasyAntiCheat, BattlEye, FACEIT AC, GameGuard, XIGNCODE) to guarantee DriveShift
+/// can never trigger anti-cheat errors (VAN 1067) or break kernel boot drivers.
+fn check_anticheat_red_blocks(src_norm: &str, issues: &mut Vec<SafetyIssue>) {
+    let protected_markers: &[(&str, &str)] = &[
+        (
+            r"\riot vanguard",
+            "Riot Vanguard (vgk.sys) là trình chống gian lận mức nhân Windows — tuyệt đối phải giữ nguyên trên ổ C: để tránh lỗi VAN 1067.",
+        ),
+        (
+            r"\riot games\riot client",
+            "Riot Client (~500 MB) quản lý bản cập nhật và đường dẫn game Riot — hãy giữ nguyên trên ổ C: và chỉ chuyển riêng thư mục VALORANT / League of Legends.",
+        ),
+        (
+            r"\easyanticheat",
+            "EasyAntiCheat là dịch vụ chống gian lận nhân Windows — không được di chuyển thư mục driver này.",
+        ),
+        (
+            r"\battleye",
+            "BattlEye là dịch vụ chống gian lận nhân Windows — không được di chuyển thư mục driver này.",
+        ),
+        (
+            r"\faceit ac",
+            "FACEIT Anti-Cheat là driver mức nhân hệ điều hành — tuyệt đối giữ nguyên trên ổ C:.",
+        ),
+        (
+            r"\gameguard",
+            "nProtect GameGuard là trình chống gian lận mức nhân — không được di chuyển.",
+        ),
+        (
+            r"\xigncode",
+            "XIGNCODE là trình chống gian lận mức nhân — không được di chuyển.",
+        ),
+    ];
+
+    for (needle, reason) in protected_markers {
+        if src_norm.ends_with(needle) || src_norm.contains(&format!("{needle}\\")) {
+            issues.push(blocked(
+                "KERNEL_ANTICHEAT_BLOCKED",
+                reason,
+                Some("Chỉ di chuyển thư mục dữ liệu game (assets) riêng biệt; luôn giữ nguyên thư mục Anti-Cheat trên ổ C:."),
+            ));
+            return;
+        }
     }
 }
 

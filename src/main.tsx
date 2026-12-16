@@ -3,6 +3,27 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
 
+// Production WebView2 Lockdown: disable context-menu Inspect and DevTools hotkeys.
+if ((import.meta as { env?: { PROD?: boolean } }).env?.PROD) {
+  window.addEventListener("contextmenu", (e) => {
+    const target = e.target as HTMLElement | null;
+    if (!target || !["INPUT", "TEXTAREA"].includes(target.tagName)) {
+      e.preventDefault();
+    }
+  });
+  window.addEventListener("keydown", (e) => {
+    const key = e.key.toUpperCase();
+    if (
+      key === "F12" ||
+      (e.ctrlKey && e.shiftKey && ["I", "J", "C"].includes(key)) ||
+      (e.ctrlKey && key === "U")
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
+}
+
 class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },
   { error: Error | null }

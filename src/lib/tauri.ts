@@ -7,6 +7,7 @@ import type {
   AppSettings,
   AutopilotPlan,
   AutopilotRule,
+  AutopilotStepProgress,
   CacheCleanResult,
   CloseResult,
   ContextMenuDetails,
@@ -22,7 +23,11 @@ import type {
   LockingProcess,
   MoveMode,
   ParsedIntent,
+  PhotoResolveRequest,
+  PhotoResolveResult,
+  PhotoScanRequest,
   PlanExecutionReport,
+  PlanRollbackReport,
   PlanSessionRecord,
   PortableVaultInspection,
   ReattachSummary,
@@ -32,6 +37,9 @@ import type {
   SafeCacheCandidate,
   SafetyIssue,
   ScannedCandidate,
+  SignedAutopilotPlan,
+  SignedPhotoScanReport,
+  SignedXrayReport,
   SolveGoalRequest,
   StorageGrowthReport,
   StorageSnapshotSummary,
@@ -39,6 +47,8 @@ import type {
   TransferProgress,
   VolumeRelinkCandidate,
   WatchdogReport,
+  XrayCleanupResult,
+  XrayScanRequest,
 } from "../types";
 
 export const api = {
@@ -164,18 +174,32 @@ export const api = {
   cleanSafeCaches: (cacheIds: string[], useRecycleBin: boolean) =>
     invoke<CacheCleanResult>("clean_safe_caches", { cacheIds, useRecycleBin }),
 
-  // DriveShift v3.0 Pure-Rust Autopilot & Guardian IPC
+  // DriveShift v3.0 / v4.0 Phase 0 Pure-Rust Autopilot & Guardian IPC
   parseIntent: (query: string) =>
     invoke<ParsedIntent>("parse_intent", { query }),
 
   solveStorageGoal: (request: SolveGoalRequest) =>
-    invoke<AutopilotPlan>("solve_storage_goal", { request }),
+    invoke<SignedAutopilotPlan>("solve_storage_goal", { request }),
 
-  executeAutopilotPlan: (plan: AutopilotPlan, selectedStepIds: string[]) =>
+  executeAutopilotPlan: (
+    plan: AutopilotPlan,
+    selectedStepIds: string[],
+    executionToken: string
+  ) =>
     invoke<PlanExecutionReport>("execute_autopilot_plan", {
       plan,
       selectedStepIds,
+      executionToken,
     }),
+
+  pauseAutopilotPlan: () => invoke<boolean>("pause_autopilot_plan"),
+
+  resumeAutopilotPlan: () => invoke<boolean>("resume_autopilot_plan"),
+
+  cancelAutopilotPlan: () => invoke<boolean>("cancel_autopilot_plan"),
+
+  rollbackPlanSession: (sessionId: string) =>
+    invoke<PlanRollbackReport>("rollback_plan_session", { sessionId }),
 
   listPlanSessions: (limit?: number) =>
     invoke<PlanSessionRecord[]>("list_plan_sessions", { limit }),
@@ -211,6 +235,30 @@ export const api = {
 
   runCrashWatchdog: (exePath: string, watchSeconds?: number) =>
     invoke<WatchdogReport>("run_crash_watchdog", { exePath, watchSeconds }),
+
+  // DriveShift v4.0 Phase 1: Deep Disk X-Ray, Hidden Files & NTFS ADS IPC
+  scanDiskXray: (request: XrayScanRequest) =>
+    invoke<SignedXrayReport>("scan_disk_xray", { request }),
+
+  cancelXrayScan: () => invoke<boolean>("cancel_xray_scan"),
+
+  recycleXrayItems: (paths: string[], actionToken: string) =>
+    invoke<XrayCleanupResult>("recycle_xray_items", { paths, actionToken }),
+
+  // DriveShift v4.0 Phase 2: Perceptual Photo & Visual Media Deduplicator IPC
+  scanSimilarPhotos: (request: PhotoScanRequest) =>
+    invoke<SignedPhotoScanReport>("scan_similar_photos", { request }),
+
+  cancelPhotoScan: () => invoke<boolean>("cancel_photo_scan"),
+
+  resolvePhotoDuplicates: (
+    request: PhotoResolveRequest,
+    actionToken: string
+  ) =>
+    invoke<PhotoResolveResult>("resolve_photo_duplicates", {
+      request,
+      actionToken,
+    }),
 };
 
 export async function pickFolders(title?: string): Promise<string[]> {
@@ -301,6 +349,12 @@ export interface EventHandlers {
   onGuardianReport?: (report: RuleEvaluationReport) => void;
   onTrayQuickPlan?: (targetGb: number) => void;
   onTrayOpenGuardian?: () => void;
+  onAutopilotProgress?: (progress: AutopilotStepProgress) => void;
+  onAutopilotLocked?: (e: {
+    stepId: string;
+    sourcePath: string;
+    lockingProcesses: LockingProcess[];
+  }) => void;
 }
 
 export async function subscribeCoreEvents(
@@ -360,6 +414,14 @@ export async function subscribeCoreEvents(
       h.onTrayQuickPlan?.(ev.payload)
     ),
     listen("tray:open_guardian", () => h.onTrayOpenGuardian?.()),
+    listen<AutopilotStepProgress>("autopilot:progress", (ev) =>
+      h.onAutopilotProgress?.(ev.payload)
+    ),
+    listen<{
+      stepId: string;
+      sourcePath: string;
+      lockingProcesses: LockingProcess[];
+    }>("autopilot:locked", (ev) => h.onAutopilotLocked?.(ev.payload)),
   ]);
 
   return () => {

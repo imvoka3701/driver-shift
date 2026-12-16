@@ -475,6 +475,7 @@ export interface AutopilotPlan {
   id: string;
   sourceDrive: string;
   targetVaultRoot: string;
+  singleDriveMode?: boolean;
   targetFreeBytes: number;
   currentFreeBytes: number;
   projectedFreeBytes: number;
@@ -486,6 +487,37 @@ export interface AutopilotPlan {
   durationMs: number;
 }
 
+export interface SignedAutopilotPlan {
+  plan: AutopilotPlan;
+  executionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export interface AutopilotStepProgress {
+  sessionId: string;
+  stepIndex: number;
+  totalSteps: number;
+  stepId: string;
+  stepTitleVi: string;
+  stepTitleEn: string;
+  stage: string;
+  stepBytesDone: number;
+  stepBytesTotal: number;
+  overallBytesDone: number;
+  overallBytesTotal: number;
+  speedBytesPerSec: number;
+  etaSeconds: number | null;
+  paused: boolean;
+}
+
+export interface PlanRollbackReport {
+  sessionId: string;
+  restoredCount: number;
+  failedCount: number;
+  skippedNonRelocationCount: number;
+  errors: string[];
+}
+
 export interface PlanStepOutcome {
   stepId: string;
   title: string;
@@ -493,12 +525,14 @@ export interface PlanStepOutcome {
   reclaimedBytes: number;
   relocatedItemId: string | null;
   error: string | null;
+  lockingProcesses?: LockingProcess[] | null;
 }
 
 export interface PlanExecutionReport {
   sessionId: string;
   succeededCount: number;
   failedCount: number;
+  cancelled?: boolean;
   totalReclaimedBytes: number;
   relocatedIds: string[];
   outcomes: PlanStepOutcome[];
@@ -624,7 +658,199 @@ export interface WatchdogReport {
   messageEn: string;
 }
 
-export type CockpitSubTab = "manual" | "presets" | "scanner" | "dedup";
+export type CockpitSubTab =
+  | "manual"
+  | "presets"
+  | "xray"
+  | "photos"
+  | "scanner"
+  | "dedup";
 export type VaultSubTab = "links" | "history";
 
 export type ActiveTab = "autopilot" | "cockpit" | "vault" | "guardian";
+
+// ============================================================================
+// DriveShift v4.0 Phase 1: Deep Disk X-Ray, Hidden Files & NTFS ADS Models
+// ============================================================================
+
+export type XrayCategory =
+  | "IMAGES"
+  | "VIDEOS"
+  | "AUDIO"
+  | "DOCUMENTS"
+  | "INSTALLERS"
+  | "ARCHIVES"
+  | "DISK_IMAGES"
+  | "LOGS_TEMP"
+  | "OTHER";
+
+export interface XrayScanRequest {
+  rootPath: string;
+  minFileBytes?: number;
+  includeAds?: boolean;
+  maxResultsPerBucket?: number;
+}
+
+export interface XrayFileItem {
+  path: string;
+  name: string;
+  extension: string;
+  category: XrayCategory;
+  sizeBytes: number;
+  modifiedEpochSecs: number;
+  isDir: boolean;
+  isHidden: boolean;
+  isSystem: boolean;
+  isProtectedReadonly: boolean;
+  protectionReason: string | null;
+}
+
+export interface XrayCategorySummary {
+  category: XrayCategory;
+  fileCount: number;
+  totalBytes: number;
+  topFiles: XrayFileItem[];
+}
+
+export interface XrayAdsStreamItem {
+  filePath: string;
+  fileName: string;
+  streamName: string;
+  sizeBytes: number;
+  isZoneIdentifier: boolean;
+  isProtectedReadonly: boolean;
+  protectionReason: string | null;
+}
+
+export interface XrayReport {
+  scanId: string;
+  rootPath: string;
+  totalFiles: number;
+  totalDirs: number;
+  totalBytes: number;
+  hiddenFileCount: number;
+  hiddenTotalBytes: number;
+  systemFileCount: number;
+  zeroByteFileCount: number;
+  emptyDirCount: number;
+  adsStreamCount: number;
+  adsTotalBytes: number;
+  categories: XrayCategorySummary[];
+  topFiles: XrayFileItem[];
+  hiddenItems: XrayFileItem[];
+  adsStreams: XrayAdsStreamItem[];
+  emptyDirs: XrayFileItem[];
+  zeroByteFiles: XrayFileItem[];
+  durationMs: number;
+}
+
+export interface SignedXrayReport {
+  report: XrayReport;
+  actionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export interface XrayCleanupFailure {
+  path: string;
+  code: string;
+  reason: string;
+}
+
+export interface XrayCleanupResult {
+  recycledCount: number;
+  cleanedBytes: number;
+  blockedCount: number;
+  failures: XrayCleanupFailure[];
+}
+
+// ============================================================================
+// DriveShift v4.0 Phase 2: Perceptual Photo & Visual Media Deduplicator Models
+// ============================================================================
+
+export type PhotoSimilarityLevel =
+  | "EXACT_AND_RECOMPRESSED"
+  | "NEAR_DUPLICATE"
+  | "BURST_SHOTS";
+
+export type PhotoMatchKind = "EXACT_BYTE" | "VISUALLY_SIMILAR";
+
+export type PhotoDedupAction = "RECYCLE_BIN" | "HARDLINK";
+
+export interface PhotoScanRequest {
+  rootPath: string;
+  similarityLevel?: PhotoSimilarityLevel;
+  minFileBytes?: number;
+  maxGroups?: number;
+  includeThumbnails?: boolean;
+}
+
+export interface PhotoItem {
+  path: string;
+  name: string;
+  format: string;
+  sizeBytes: number;
+  width: number;
+  height: number;
+  megapixels: number;
+  sharpnessScore: number;
+  qualityScore: number;
+  similarityPct: number;
+  hasExif: boolean;
+  cameraModel: string | null;
+  dateTaken: string | null;
+  modifiedEpochSecs: number;
+  recommendedKeep: boolean;
+  keepReasonVi: string | null;
+  keepReasonEn: string | null;
+  isScreenshot: boolean;
+  isBlurry: boolean;
+  isProtectedReadonly: boolean;
+  thumbnailDataUri: string | null;
+}
+
+export interface PhotoDuplicateGroup {
+  id: string;
+  matchKind: PhotoMatchKind;
+  canHardlinkAll: boolean;
+  reclaimableBytes: number;
+  items: PhotoItem[];
+}
+
+export interface PhotoScanReport {
+  scanId: string;
+  rootPath: string;
+  similarityLevel: PhotoSimilarityLevel;
+  scannedImages: number;
+  totalScannedBytes: number;
+  skippedCorruptOrBomb: number;
+  groups: PhotoDuplicateGroup[];
+  totalReclaimableBytes: number;
+  blurryPhotos: PhotoItem[];
+  screenshots: PhotoItem[];
+  durationMs: number;
+}
+
+export interface SignedPhotoScanReport {
+  report: PhotoScanReport;
+  actionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export interface PhotoResolveRequest {
+  keepPath: string;
+  duplicatePaths: string[];
+  action: PhotoDedupAction;
+}
+
+export interface PhotoResolveFailure {
+  path: string;
+  code: string;
+  reason: string;
+}
+
+export interface PhotoResolveResult {
+  processedCount: number;
+  reclaimedBytes: number;
+  blockedCount: number;
+  failures: PhotoResolveFailure[];
+}

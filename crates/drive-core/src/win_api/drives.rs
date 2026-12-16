@@ -87,6 +87,33 @@ pub fn recommended_worker_threads(kind: DriveKind) -> usize {
     }
 }
 
+/// Picks the best available secondary NTFS/ReFS vault root on this machine without ever
+/// hardcoding `D:\DriveShift_Vault` (prefers fixed non-system NTFS drives with the most
+/// free space, then removable NTFS drives, or returns `None` on single-drive `C:`-only PCs).
+pub fn resolve_default_vault_root() -> Option<String> {
+    let drives = list_drives().ok()?;
+    let mut candidates: Vec<&DriveInfo> = drives
+        .iter()
+        .filter(|d| !d.is_system_drive && d.supports_junction && d.drive_kind != DriveKind::Network)
+        .collect();
+    // Prefer fixed drives over removable drives, then most free bytes
+    candidates.sort_by(|a, b| {
+        let a_fixed = a.drive_kind != DriveKind::Removable;
+        let b_fixed = b.drive_kind != DriveKind::Removable;
+        b_fixed
+            .cmp(&a_fixed)
+            .then_with(|| b.free_bytes.cmp(&a.free_bytes))
+    });
+    candidates
+        .first()
+        .map(|d| format!(r"{}:\DriveShift_Vault", d.letter))
+}
+
+/// Returns `true` if the machine has at least one accessible non-system NTFS/ReFS volume.
+pub fn has_secondary_ntfs_drive() -> bool {
+    resolve_default_vault_root().is_some()
+}
+
 fn query_drive_root(root_str: &str, drive_type: u32, system_drive: &str) -> Result<DriveInfo> {
     let root_wide = to_wide_null(root_str);
     let mut vol_name = vec![0u16; 261];

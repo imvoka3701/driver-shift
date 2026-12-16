@@ -25,6 +25,12 @@ use drive_core::growth::{
     compute_growth_diff as core_compute_growth_diff, StorageGrowthReport, StorageSnapshotSummary,
 };
 use drive_core::intent::{parse_command_intent as core_parse_command_intent, ParsedIntent};
+use drive_core::media_dedup::{
+    collect_photo_catalog_paths as core_collect_photo_catalog_paths,
+    resolve_photo_duplicates as core_resolve_photo_duplicates,
+    scan_similar_photos as core_scan_similar_photos, PhotoResolveRequest, PhotoResolveResult,
+    PhotoScanReport, PhotoScanRequest,
+};
 use drive_core::models::{
     CloseResult, DriveInfo, DropInspection, InterruptedJobInfo, JobRequest, JobStatus,
     LockingProcess, MoveMode, RecoveryAction, RelocatedItem, SafetyIssue, TransferJob,
@@ -36,8 +42,10 @@ use drive_core::safety::{
 };
 use drive_core::scanner::{calculate_path_size, scan_candidates, ScannedCandidate};
 use drive_core::solver::{
-    execute_autopilot_plan as core_execute_autopilot_plan,
-    solve_storage_goal as core_solve_storage_goal, AutopilotPlan, PlanExecutionReport,
+    execute_autopilot_plan_with_options as core_execute_autopilot_plan_with_options,
+    rollback_plan_session as core_rollback_plan_session,
+    solve_storage_goal as core_solve_storage_goal, AutopilotPlan, AutopilotStepProgress,
+    PlanExecutionOptions, PlanExecutionReport, PlanProgressCallback, PlanRollbackReport,
     PlanSessionRecord, SolveGoalRequest,
 };
 use drive_core::vault_portable::{
@@ -50,10 +58,17 @@ use drive_core::watchdog::{
     discover_launchable_exe as core_discover_launchable_exe,
     launch_and_watch_exe as core_launch_and_watch_exe, WatchdogReport,
 };
+use drive_core::xray::{
+    collect_deletable_catalog_paths as core_collect_xray_catalog_paths,
+    recycle_xray_items as core_recycle_xray_items, scan_disk_xray as core_scan_disk_xray,
+    XrayCleanupResult, XrayReport, XrayScanRequest,
+};
 use drive_core::win_api::context_menu::{
     is_ephemeral_exe_path, is_explorer_context_menu_enabled, set_explorer_context_menu,
 };
-use drive_core::win_api::drives::{get_drive_info_for_path, list_drives};
+use drive_core::win_api::drives::{
+    get_drive_info_for_path, list_drives, resolve_default_vault_root,
+};
 use drive_core::win_api::extended_path::{normalize_for_compare, strip_extended_prefix};
 use drive_core::win_api::known_folder::detect_known_folder;
 use drive_core::win_api::locks::{close_locking_processes, find_locking_processes};
@@ -210,24 +225,7 @@ impl ProgressCallback for TauriProgressSink {
 }
 
 fn compute_default_target_root() -> String {
-    if let Ok(drives) = list_drives() {
-        // Prefer fixed non-system NTFS drive with the MOST free space (smart for 3+ drive PCs!)
-        if let Some(best_ntfs) = drives
-            .iter()
-            .filter(|d| !d.is_system_drive && d.supports_junction)
-            .max_by_key(|d| d.free_bytes)
-        {
-            return format!(r"{}:\DriveShift_Vault", best_ntfs.letter);
-        }
-        if let Some(best_any) = drives
-            .iter()
-            .filter(|d| !d.is_system_drive)
-            .max_by_key(|d| d.free_bytes)
-        {
-            return format!(r"{}:\DriveShift_Vault", best_any.letter);
-        }
-    }
-    r"D:\DriveShift_Vault".into()
+    resolve_default_vault_root().unwrap_or_default()
 }
 
 fn load_settings(state: &AppState) -> AppSettings {
@@ -966,35 +964,149 @@ pub async fn parse_intent(query: String) -> Result<ParsedIntent, CommandError> {
     Ok(core_parse_command_intent(&query))
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedAutopilotPlan {
+    pub plan: AutopilotPlan,
+    pub execution_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AutopilotLockedEvent {
+    step_id: String,
+    source_path: String,
+    locking_processes: Vec<LockingProcess>,
+}
+
+struct TauriPlanProgressSink {
+    app: AppHandle,
+}
+
+impl PlanProgressCallback for TauriPlanProgressSink {
+    fn on_step_progress(&self, progress: AutopilotStepProgress) {
+        let _ = self.app.emit("autopilot:progress", progress);
+    }
+
+    fn on_step_locked(&self, step_id: &str, source_path: &str, processes: &[LockingProcess]) {
+        let _ = self.app.emit(
+            "autopilot:locked",
+            AutopilotLockedEvent {
+                step_id: step_id.to_string(),
+                source_path: source_path.to_string(),
+                locking_processes: processes.to_vec(),
+            },
+        );
+    }
+}
+
 #[tauri::command]
 pub async fn solve_storage_goal(
     state: State<'_, AppState>,
     request: SolveGoalRequest,
-) -> Result<AutopilotPlan, CommandError> {
+) -> Result<SignedAutopilotPlan, CommandError> {
     let db = state.db.clone();
-    tokio::task::spawn_blocking(move || {
+    let plan = tokio::task::spawn_blocking(move || {
         let cancel = Arc::new(AtomicBool::new(false));
         core_solve_storage_goal(Some(&db), &request, &cancel)
     })
     .await
     .map_err(|e| CommandError::from(e.to_string()))?
-    .map_err(CommandError::from)
+    .map_err(CommandError::from)?;
+
+    let issued = state.token_manager.issue_plan_token(&plan);
+    Ok(SignedAutopilotPlan {
+        plan,
+        execution_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
 }
 
 #[tauri::command]
 pub async fn execute_autopilot_plan(
+    app: AppHandle,
     state: State<'_, AppState>,
     plan: AutopilotPlan,
     selected_step_ids: Vec<String>,
+    execution_token: String,
 ) -> Result<PlanExecutionReport, CommandError> {
+    // Zero-Trust Backend Verification: reject forged, expired, replayed, or tampered IPC payloads!
+    state
+        .token_manager
+        .verify_and_consume_plan_token(&execution_token, &plan, &selected_step_ids)
+        .map_err(CommandError::from)?;
+
+    let settings = load_settings(&state);
+    let options = PlanExecutionOptions {
+        keep_safety_backup: settings.default_keep_safety_backup,
+    };
+
     let db = state.db.clone();
     let ctrl = TransferControl::new();
-    tokio::task::spawn_blocking(move || {
-        core_execute_autopilot_plan(&db, &plan, &selected_step_ids, &ctrl)
+    state.set_autopilot_control(Some(ctrl.clone()));
+    let sink = TauriPlanProgressSink { app };
+
+    let res = tokio::task::spawn_blocking(move || {
+        core_execute_autopilot_plan_with_options(
+            &db,
+            &plan,
+            &selected_step_ids,
+            &ctrl,
+            &options,
+            Some(&sink),
+        )
     })
     .await
-    .map_err(|e| CommandError::from(e.to_string()))?
-    .map_err(CommandError::from)
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+
+    state.set_autopilot_control(None);
+    res
+}
+
+#[tauri::command]
+pub async fn pause_autopilot_plan(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    if let Some(ctrl) = state.get_autopilot_control() {
+        ctrl.request_pause();
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+pub async fn resume_autopilot_plan(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    if let Some(ctrl) = state.get_autopilot_control() {
+        ctrl.clear_pause();
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+pub async fn cancel_autopilot_plan(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    if let Some(ctrl) = state.get_autopilot_control() {
+        ctrl.request_cancel();
+        ctrl.clear_pause();
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+pub async fn rollback_plan_session(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<PlanRollbackReport, CommandError> {
+    let db = state.db.clone();
+    let ctrl = TransferControl::new();
+    tokio::task::spawn_blocking(move || core_rollback_plan_session(&db, &session_id, &ctrl))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
 }
 
 #[tauri::command]
@@ -1096,6 +1208,130 @@ pub async fn run_crash_watchdog(
 ) -> Result<WatchdogReport, CommandError> {
     let secs = watch_seconds.unwrap_or(8);
     tokio::task::spawn_blocking(move || core_launch_and_watch_exe(Path::new(&exe_path), secs))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+// ============================================================================
+// DriveShift v4.0 Phase 1: Deep Disk X-Ray, Hidden Files & NTFS ADS Commands
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedXrayReport {
+    pub report: XrayReport,
+    pub action_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[tauri::command]
+pub async fn scan_disk_xray(
+    state: State<'_, AppState>,
+    request: XrayScanRequest,
+) -> Result<SignedXrayReport, CommandError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_xray_cancel(Some(cancel.clone()));
+
+    let res = tokio::task::spawn_blocking(move || core_scan_disk_xray(&request, &cancel))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))
+        .and_then(|r| r.map_err(CommandError::from));
+
+    state.set_xray_cancel(None);
+    let report = res?;
+    let allowed = core_collect_xray_catalog_paths(&report);
+    let issued = state
+        .token_manager
+        .issue_catalog_token("XRAY_RECYCLE", &allowed);
+
+    Ok(SignedXrayReport {
+        report,
+        action_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
+}
+
+#[tauri::command]
+pub async fn cancel_xray_scan(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    Ok(state.trigger_xray_cancel())
+}
+
+#[tauri::command]
+pub async fn recycle_xray_items(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    action_token: String,
+) -> Result<XrayCleanupResult, CommandError> {
+    // Zero-Trust Backend Verification: only paths inside the signed Rust X-Ray catalog can be recycled!
+    state
+        .token_manager
+        .verify_catalog_subset_token(&action_token, "XRAY_RECYCLE", &paths)
+        .map_err(CommandError::from)?;
+
+    tokio::task::spawn_blocking(move || core_recycle_xray_items(&paths))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+// ============================================================================
+// DriveShift v4.0 Phase 2: Perceptual Photo & Visual Media Deduplicator Commands
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedPhotoScanReport {
+    pub report: PhotoScanReport,
+    pub action_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[tauri::command]
+pub async fn scan_similar_photos(
+    state: State<'_, AppState>,
+    request: PhotoScanRequest,
+) -> Result<SignedPhotoScanReport, CommandError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_photo_cancel(Some(cancel.clone()));
+
+    let res = tokio::task::spawn_blocking(move || core_scan_similar_photos(&request, &cancel))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))
+        .and_then(|r| r.map_err(CommandError::from));
+
+    state.set_photo_cancel(None);
+    let report = res?;
+    let allowed = core_collect_photo_catalog_paths(&report);
+    let issued = state
+        .token_manager
+        .issue_catalog_token("PHOTO_DEDUP_RESOLVE", &allowed);
+
+    Ok(SignedPhotoScanReport {
+        report,
+        action_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
+}
+
+#[tauri::command]
+pub async fn cancel_photo_scan(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    Ok(state.trigger_photo_cancel())
+}
+
+#[tauri::command]
+pub async fn resolve_photo_duplicates(
+    state: State<'_, AppState>,
+    request: PhotoResolveRequest,
+    action_token: String,
+) -> Result<PhotoResolveResult, CommandError> {
+    // Zero-Trust Backend Verification: every duplicate path must come from the signed Rust photo scan!
+    state
+        .token_manager
+        .verify_catalog_subset_token(&action_token, "PHOTO_DEDUP_RESOLVE", &request.duplicate_paths)
+        .map_err(CommandError::from)?;
+
+    tokio::task::spawn_blocking(move || core_resolve_photo_duplicates(&request))
         .await
         .map_err(|e| CommandError::from(e.to_string()))?
         .map_err(CommandError::from)

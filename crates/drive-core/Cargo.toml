@@ -7,9 +7,12 @@ license.workspace = true
 description = "Core zero-data-loss file/folder relocation engine for DriveShift (Windows 10/11)"
 
 [dependencies]
+base64.workspace = true
 blake3.workspace = true
 chrono.workspace = true
+image.workspace = true
 junction.workspace = true
+kamadak-exif.workspace = true
 rayon.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

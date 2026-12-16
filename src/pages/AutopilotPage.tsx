@@ -7,13 +7,16 @@ import {
   FolderOpen,
   HardDrive,
   Layers,
+  Pause,
   Play,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
+  Square,
   Trash2,
 } from "lucide-react";
-import { cn, formatBytes } from "../lib/format";
+import { cn, formatBytes, formatEta, formatSpeed } from "../lib/format";
 import { useLanguage } from "../lib/i18n";
 import { pickSingleFolder } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
@@ -64,10 +67,17 @@ export function AutopilotPage() {
   const selectedIds = useAppStore((s) => s.autopilotSelectedStepIds);
   const solving = useAppStore((s) => s.autopilotSolving);
   const executing = useAppStore((s) => s.autopilotExecuting);
+  const paused = useAppStore((s) => s.autopilotPaused);
+  const rollingBack = useAppStore((s) => s.autopilotRollingBack);
+  const progress = useAppStore((s) => s.autopilotProgress);
   const lastReport = useAppStore((s) => s.autopilotLastReport);
   const toggleStep = useAppStore((s) => s.togglePlanStepSelection);
   const solvePlan = useAppStore((s) => s.solveAutopilotPlan);
   const executePlan = useAppStore((s) => s.executeCurrentAutopilotPlan);
+  const pausePlan = useAppStore((s) => s.pauseAutopilotPlan);
+  const resumePlan = useAppStore((s) => s.resumeAutopilotPlan);
+  const cancelPlan = useAppStore((s) => s.cancelAutopilotPlan);
+  const rollbackSession = useAppStore((s) => s.rollbackAutopilotSession);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
 
   // Auto-solve once on initial arrival so user immediately sees real telemetry
@@ -263,7 +273,11 @@ export function AutopilotPage() {
                   {isEn ? "Target Vault Destination" : "Thư mục Vault đích"}
                 </span>
                 <p className="truncate font-mono text-[12px] font-medium text-[var(--text-primary)]">
-                  {targetRoot}
+                  {targetRoot
+                    ? targetRoot
+                    : isEn
+                      ? "Single-Drive Mode (No secondary NTFS drive detected)"
+                      : "Chế độ 1 ổ đĩa C: (Chưa có ổ NTFS phụ)"}
                 </p>
               </div>
               <button
@@ -274,6 +288,14 @@ export function AutopilotPage() {
                 {isEn ? "Change..." : "Đổi ổ đích..."}
               </button>
             </div>
+
+            {plan?.singleDriveMode && (
+              <div className="rounded-lg border border-[var(--warn)]/40 bg-[var(--warn-soft)] px-3 py-2 text-[11.5px] text-[var(--warn)]">
+                {isEn
+                  ? "Single-Drive C: Mode active: showing Safe Caches & NTFS Hardlink duplicates. Plug in a secondary NTFS drive or pick another folder to unlock app relocations."
+                  : "Đang chạy chế độ 1 ổ đĩa C:: ưu tiên Dọn Cache an toàn & Gộp tệp trùng Hardlink. Cắm thêm ổ SSD/HDD NTFS hoặc chọn ổ phụ để mở khóa chuyển ứng dụng."}
+              </div>
+            )}
 
             <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--text-secondary)]">
               <input
@@ -364,31 +386,159 @@ export function AutopilotPage() {
         </div>
       </section>
 
-      {/* Last Execution Outcome Banner */}
-      {lastReport && (
+      {/* Live Autopilot Execution Progress Deck (Real-time %, MB/s, Pause/Resume & Safe Cancel) */}
+      {executing && (
+        <section className="surface-card rounded-xl border border-[var(--accent)]/40 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                <RefreshCw className={cn("h-3.5 w-3.5", !paused && "animate-spin")} />
+                <span>
+                  {paused
+                    ? isEn
+                      ? "PAUSED AT CHECKPOINT"
+                      : "ĐÃ TẠM DỪNG TẠI CHECKPOINT"
+                    : progress
+                      ? `${isEn ? "STEP" : "BƯỚC"} ${progress.stepIndex + 1}/${progress.totalSteps} · ${progress.stage}`
+                      : isEn
+                        ? "INITIALIZING ATOMIC PLAN..."
+                        : "ĐANG KHỞI CHẠY KẾ HOẠCH..."}
+                </span>
+              </div>
+              <p className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
+                {progress
+                  ? isEn
+                    ? progress.stepTitleEn
+                    : progress.stepTitleVi
+                  : isEn
+                    ? "Preparing verified execution..."
+                    : "Đang chuẩn bị thực thi có xác minh..."}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {paused ? (
+                <button
+                  type="button"
+                  onClick={() => void resumePlan()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[var(--ok)]/50 bg-[var(--ok-soft)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ok)] hover:opacity-90 transition"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>{isEn ? "Resume" : "Tiếp tục"}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void pausePlan()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] transition"
+                >
+                  <Pause className="h-3.5 w-3.5" />
+                  <span>{isEn ? "Pause" : "Tạm dừng"}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void cancelPlan()}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--danger)]/40 bg-[var(--danger-soft)] px-3 py-1.5 text-[12px] font-semibold text-[var(--danger)] hover:opacity-90 transition"
+              >
+                <Square className="h-3 w-3 fill-current" />
+                <span>{isEn ? "Cancel Safely" : "Hủy an toàn"}</span>
+              </button>
+            </div>
+          </div>
+
+          {(() => {
+            const total = Math.max(1, progress?.overallBytesTotal ?? selectedBytes);
+            const done = Math.min(total, progress?.overallBytesDone ?? 0);
+            const pct = Math.min(100, Math.round((done / total) * 100));
+            return (
+              <div className="space-y-1.5">
+                <div className="h-2 w-full overflow-hidden rounded-sm bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+                  <div
+                    className="h-full transition-all duration-200"
+                    style={{
+                      width: `${pct}%`,
+                      backgroundColor: paused ? "var(--warn)" : "var(--accent)",
+                    }}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                  <span>
+                    {pct}% · {formatBytes(done)} / {formatBytes(total)}
+                  </span>
+                  <span>
+                    {progress && progress.speedBytesPerSec > 0
+                      ? `${formatSpeed(progress.speedBytesPerSec)}${
+                          progress.etaSeconds != null
+                            ? ` · ETA ${formatEta(progress.etaSeconds, lang)}`
+                            : ""
+                        }`
+                      : paused
+                        ? isEn
+                          ? "SQLite checkpoint saved"
+                          : "Đã lưu checkpoint SQLite"
+                        : isEn
+                          ? "Verifying..."
+                          : "Đang xử lý & xác minh..."}
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
+        </section>
+      )}
+
+      {/* Last Execution Outcome Banner (with 1-Click Session Rollback) */}
+      {lastReport && !executing && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ok)]/40 bg-[var(--ok-soft)] px-4 py-3">
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--ok)]" />
             <div className="text-[12.5px]">
               <strong className="text-[var(--text-primary)]">
-                {isEn
-                  ? `Plan completed: +${formatBytes(lastReport.totalReclaimedBytes)} reclaimed`
-                  : `Thực thi hoàn tất: đã thu hồi +${formatBytes(lastReport.totalReclaimedBytes)}`}
+                {lastReport.cancelled
+                  ? isEn
+                    ? `Cancelled safely: +${formatBytes(lastReport.totalReclaimedBytes)} reclaimed before stop`
+                    : `Đã hủy an toàn: thu hồi +${formatBytes(lastReport.totalReclaimedBytes)} trước khi dừng`
+                  : isEn
+                    ? `Plan completed: +${formatBytes(lastReport.totalReclaimedBytes)} reclaimed`
+                    : `Thực thi hoàn tất: đã thu hồi +${formatBytes(lastReport.totalReclaimedBytes)}`}
               </strong>
               <span className="ml-2 font-mono text-[11.5px] text-[var(--text-secondary)]">
                 ({lastReport.succeededCount} OK / {lastReport.failedCount} ERR)
               </span>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab("vault")}
-            className="rounded-md border border-[var(--ok)]/50 bg-[var(--bg-card)] px-3 py-1 text-[11.5px] font-semibold text-[var(--ok)] hover:opacity-90 transition"
-          >
-            {isEn
-              ? "Open Vault & Run 15s Watchdog"
-              : "Mở Vault & Test chạy app 15s"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {lastReport.relocatedIds.length > 0 && (
+              <button
+                type="button"
+                disabled={rollingBack}
+                onClick={() => void rollbackSession(lastReport.sessionId)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--warn)]/50 bg-[var(--bg-card)] px-3 py-1 text-[11.5px] font-semibold text-[var(--warn)] hover:opacity-90 disabled:opacity-50 transition"
+              >
+                <RotateCcw className={cn("h-3 w-3", rollingBack && "animate-spin")} />
+                <span>
+                  {rollingBack
+                    ? isEn
+                      ? "Rolling back..."
+                      : "Đang hoàn tác..."
+                    : isEn
+                      ? `Rollback Session (${lastReport.relocatedIds.length})`
+                      : `Hoàn tác cả phiên (${lastReport.relocatedIds.length})`}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setActiveTab("vault")}
+              className="rounded-md border border-[var(--ok)]/50 bg-[var(--bg-card)] px-3 py-1 text-[11.5px] font-semibold text-[var(--ok)] hover:opacity-90 transition"
+            >
+              {isEn
+                ? "Open Vault & Run 15s Watchdog"
+                : "Mở Vault & Test chạy app 15s"}
+            </button>
+          </div>
         </div>
       )}
 

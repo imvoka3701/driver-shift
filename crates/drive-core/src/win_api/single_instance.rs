@@ -7,16 +7,26 @@
 //! - Secondary instance detects `ERROR_ALREADY_EXISTS`, writes its `--shift` arguments to the
 //!   existing pipe in < 5ms, and exits cleanly so zero duplicate windows spawn.
 
+use std::ffi::c_void;
 use std::io::{Read, Write};
+use std::mem::size_of;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use windows::core::PCWSTR;
+use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Foundation::{
-    CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, ERROR_NO_DATA, ERROR_PIPE_BUSY,
-    ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE,
+    CloseHandle, GetLastError, LocalFree, ERROR_ALREADY_EXISTS, ERROR_NO_DATA, ERROR_PIPE_BUSY,
+    ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, INVALID_HANDLE_VALUE,
+};
+use windows::Win32::Security::Authorization::{
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+    SDDL_REVISION_1,
+};
+use windows::Win32::Security::{
+    GetTokenInformation, TokenUser, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY,
+    TOKEN_USER,
 };
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, ReadFile, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_WRITE, FILE_SHARE_NONE,
@@ -24,14 +34,16 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, WaitNamedPipeW, PIPE_READMODE_BYTE,
-    PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
-use windows::Win32::System::Threading::CreateMutexW;
+use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcess, OpenProcessToken};
 
 use crate::error::{DriveShiftError, Result};
+use crate::security::validate_path_security;
 use crate::win_api::to_wide_null;
 
 const MAX_IPC_PAYLOAD_BYTES: usize = 64 * 1024;
+const MAX_IPC_PATHS_PER_BATCH: usize = 64;
 
 /// Wrapper ensuring an OS handle is closed on drop and can move safely to the listener thread.
 struct OwnedHandle(HANDLE);
@@ -247,18 +259,96 @@ pub fn wake_pipe_for_shutdown(pipe_name: &str) {
     let _ = send_shift_paths_to_pipe(pipe_name, &[], Duration::from_millis(200));
 }
 
+/// Builds a Win32 `SECURITY_DESCRIPTOR` restricted strictly to the current Windows user's SID
+/// (`D:(A;;GA;;;{USER_SID})`), preventing any other local account or remote SMB client from
+/// connecting to DriveShift's `--shift` IPC Named Pipe.
+struct UserOnlySecurityDescriptor(PSECURITY_DESCRIPTOR);
+
+impl Drop for UserOnlySecurityDescriptor {
+    fn drop(&mut self) {
+        if !self.0 .0.is_null() {
+            unsafe {
+                let _ = LocalFree(HLOCAL(self.0 .0));
+            }
+        }
+    }
+}
+
+fn current_user_sid_string() -> Option<String> {
+    let mut token = HANDLE::default();
+    unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }.ok()?;
+    let _token_guard = OwnedHandle(token);
+
+    let mut needed = 0u32;
+    let _ = unsafe { GetTokenInformation(token, TokenUser, None, 0, &mut needed) };
+    if needed == 0 {
+        return None;
+    }
+    let mut buf = vec![0u8; needed as usize];
+    unsafe {
+        GetTokenInformation(
+            token,
+            TokenUser,
+            Some(buf.as_mut_ptr() as *mut c_void),
+            needed,
+            &mut needed,
+        )
+    }
+    .ok()?;
+
+    let token_user = unsafe { &*(buf.as_ptr() as *const TOKEN_USER) };
+    let mut sid_pwstr = PWSTR::null();
+    unsafe { ConvertSidToStringSidW(token_user.User.Sid, &mut sid_pwstr) }.ok()?;
+    if sid_pwstr.is_null() {
+        return None;
+    }
+    let sid = unsafe { sid_pwstr.to_string().ok() };
+    unsafe {
+        let _ = LocalFree(HLOCAL(sid_pwstr.0 as *mut c_void));
+    }
+    sid
+}
+
+fn build_user_only_sd() -> Option<UserOnlySecurityDescriptor> {
+    let sid = current_user_sid_string()?;
+    let sddl = format!("D:(A;;GA;;;{sid})");
+    let wide_sddl = to_wide_null(&sddl);
+    let mut sd = PSECURITY_DESCRIPTOR::default();
+    unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            PCWSTR::from_raw(wide_sddl.as_ptr()),
+            SDDL_REVISION_1,
+            &mut sd,
+            None,
+        )
+    }
+    .ok()?;
+    if sd.0.is_null() {
+        return None;
+    }
+    Some(UserOnlySecurityDescriptor(sd))
+}
+
 fn create_inbound_pipe(pipe_name: &str) -> Result<OwnedHandle> {
     let wide = to_wide_null(pipe_name);
+    let sd_holder = build_user_only_sd();
+    let sa = sd_holder.as_ref().map(|sd| SECURITY_ATTRIBUTES {
+        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: sd.0 .0,
+        bInheritHandle: false.into(),
+    });
+    let sa_ptr = sa.as_ref().map(|s| s as *const SECURITY_ATTRIBUTES);
+
     let handle = unsafe {
         CreateNamedPipeW(
             PCWSTR::from_raw(wide.as_ptr()),
             PIPE_ACCESS_INBOUND,
-            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
             PIPE_UNLIMITED_INSTANCES,
             MAX_IPC_PAYLOAD_BYTES as u32,
             MAX_IPC_PAYLOAD_BYTES as u32,
             0,
-            None,
+            sa_ptr,
         )
     };
     if handle == INVALID_HANDLE_VALUE {
@@ -270,6 +360,19 @@ fn create_inbound_pipe(pipe_name: &str) -> Result<OwnedHandle> {
         });
     }
     Ok(OwnedHandle(handle))
+}
+
+/// Sanitizes an incoming `--shift` IPC batch by enforcing size caps and rejecting adversarial
+/// paths (UNC shares, BiDi spoofing, control chars, Win32 device namespaces, DOS reserved names).
+pub fn sanitize_ipc_shift_paths(paths: Vec<String>) -> Vec<String> {
+    paths
+        .into_iter()
+        .take(MAX_IPC_PATHS_PER_BATCH)
+        .filter(|p| {
+            let t = p.trim();
+            !t.is_empty() && validate_path_security(Path::new(t)).is_ok()
+        })
+        .collect()
 }
 
 fn read_pipe_payload(handle: HANDLE) -> Option<Vec<String>> {
@@ -294,5 +397,7 @@ fn read_pipe_payload(handle: HANDLE) -> Option<Vec<String>> {
     let mut cursor = std::io::Cursor::new(data);
     let mut raw = Vec::new();
     let _ = cursor.read_to_end(&mut raw);
-    serde_json::from_slice::<Vec<String>>(&raw).ok()
+    serde_json::from_slice::<Vec<String>>(&raw)
+        .ok()
+        .map(sanitize_ipc_shift_paths)
 }

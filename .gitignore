@@ -29,3 +29,7 @@ Thumbs.db
 *.db
 *.db-shm
 *.db-wal
+
+# Private local security specs & red-team attack tests (never publish)
+docs/security-private/
+crates/drive-core/tests/phase0_security_and_autopilot.rs

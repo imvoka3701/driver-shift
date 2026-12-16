@@ -22,9 +22,11 @@ use serde::{Deserialize, Serialize};
 use crate::cleaner::{clean_safe_caches, discover_safe_caches, SafeCacheCandidate};
 use crate::db::Database;
 use crate::dedup::{resolve_duplicates, scan_duplicates, DedupAction, DedupResolutionRequest};
-use crate::engine::{TransferControl, TransferEngine};
-use crate::error::Result;
-use crate::models::{JobRequest, JobStatus, MoveMode, VerifyLevel};
+use crate::engine::{ProgressCallback, TransferControl, TransferEngine};
+use crate::error::{DriveShiftError, Result};
+use crate::models::{
+    JobRequest, JobStatus, LockingProcess, MoveMode, TransferProgress, VerifyLevel,
+};
 use crate::presets::{discover_presets, DetectedPreset, PresetSafety};
 use crate::win_api::drives::get_drive_info_for_path;
 use crate::win_api::extended_path::{
@@ -109,6 +111,8 @@ pub struct AutopilotPlan {
     pub id: String,
     pub source_drive: String,
     pub target_vault_root: String,
+    #[serde(default)]
+    pub single_drive_mode: bool,
     pub target_free_bytes: u64,
     pub current_free_bytes: u64,
     pub projected_free_bytes: u64,
@@ -129,6 +133,8 @@ pub struct PlanStepOutcome {
     pub reclaimed_bytes: u64,
     pub relocated_item_id: Option<String>,
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locking_processes: Option<Vec<LockingProcess>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -137,9 +143,53 @@ pub struct PlanExecutionReport {
     pub session_id: String,
     pub succeeded_count: usize,
     pub failed_count: usize,
+    #[serde(default)]
+    pub cancelled: bool,
     pub total_reclaimed_bytes: u64,
     pub relocated_ids: Vec<String>,
     pub outcomes: Vec<PlanStepOutcome>,
+}
+
+/// Real-time progress snapshot emitted during Autopilot plan execution.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutopilotStepProgress {
+    pub session_id: String,
+    pub step_index: usize,
+    pub total_steps: usize,
+    pub step_id: String,
+    pub step_title_vi: String,
+    pub step_title_en: String,
+    pub stage: String,
+    pub step_bytes_done: u64,
+    pub step_bytes_total: u64,
+    pub overall_bytes_done: u64,
+    pub overall_bytes_total: u64,
+    pub speed_bytes_per_sec: u64,
+    pub eta_seconds: Option<u64>,
+    pub paused: bool,
+}
+
+/// Execution policy options forwarded from user settings.
+#[derive(Debug, Clone, Default)]
+pub struct PlanExecutionOptions {
+    pub keep_safety_backup: bool,
+}
+
+/// Callback interface streaming live Autopilot step progress & lock events to GUI/CLI.
+pub trait PlanProgressCallback: Send + Sync {
+    fn on_step_progress(&self, _progress: AutopilotStepProgress) {}
+    fn on_step_locked(&self, _step_id: &str, _source_path: &str, _processes: &[LockingProcess]) {}
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanRollbackReport {
+    pub session_id: String,
+    pub restored_count: usize,
+    pub failed_count: usize,
+    pub skipped_non_relocation_count: usize,
+    pub errors: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -164,10 +214,20 @@ pub fn solve_storage_goal(
 ) -> Result<AutopilotPlan> {
     let started = Instant::now();
     let src_letter = normalize_drive_letter(&req.source_drive);
-    let target_letter = extract_drive_letter(Path::new(&req.target_vault_root))
-        .and_then(|s| s.chars().next())
-        .unwrap_or('D')
-        .to_ascii_uppercase();
+    let trimmed_vault = req.target_vault_root.trim();
+    let target_letter_opt = if trimmed_vault.is_empty() {
+        None
+    } else {
+        extract_drive_letter(Path::new(trimmed_vault))
+            .and_then(|s| s.chars().next())
+            .map(|c| c.to_ascii_uppercase())
+    };
+    let target_drive_valid = target_letter_opt
+        .filter(|&tl| tl != src_letter)
+        .and_then(|tl| get_drive_info_for_path(Path::new(&format!("{tl}:\\"))).ok())
+        .map(|d| d.supports_junction)
+        .unwrap_or(false);
+    let single_drive_mode = !target_drive_valid;
     let src_root_str = format!("{src_letter}:\\");
     let current_free_bytes = get_drive_info_for_path(Path::new(&src_root_str))
         .map(|d| d.free_bytes)
@@ -234,9 +294,9 @@ pub fn solve_storage_goal(
         }
     }
 
-    // 3. Smart App & Ecosystem Presets strictly on source_drive and NOT already on target_drive
-    if src_letter != target_letter {
-        let clean_vault = strip_extended_prefix(Path::new(&req.target_vault_root));
+    // 3. Smart App & Ecosystem Presets strictly on source_drive when a valid secondary NTFS target exists
+    if !single_drive_mode {
+        let clean_vault = strip_extended_prefix(Path::new(trimmed_vault));
         for p in presets {
             if p.already_relocated {
                 continue;
@@ -269,7 +329,12 @@ pub fn solve_storage_goal(
     Ok(AutopilotPlan {
         id: uuid::Uuid::new_v4().to_string(),
         source_drive: format!("{src_letter}:"),
-        target_vault_root: req.target_vault_root.clone(),
+        target_vault_root: if single_drive_mode {
+            String::new()
+        } else {
+            trimmed_vault.to_string()
+        },
+        single_drive_mode,
         target_free_bytes: req.target_free_bytes,
         current_free_bytes,
         projected_free_bytes: current_free_bytes.saturating_add(total_selected_bytes),
@@ -318,12 +383,90 @@ pub fn select_optimal_steps(
 }
 
 /// Executes the selected steps of an `AutopilotPlan` in safest deterministic order and records
-/// a durable `plan_sessions` audit entry in SQLite WAL.
+/// a durable `plan_sessions` audit entry in SQLite WAL (default options, no progress callback).
 pub fn execute_autopilot_plan(
     db: &Database,
     plan: &AutopilotPlan,
     selected_step_ids: &[String],
     ctrl: &TransferControl,
+) -> Result<PlanExecutionReport> {
+    execute_autopilot_plan_with_options(
+        db,
+        plan,
+        selected_step_ids,
+        ctrl,
+        &PlanExecutionOptions::default(),
+        None,
+    )
+}
+
+/// Bridges `TransferEngine` per-file progress callbacks into `PlanProgressCallback` so the UI
+/// renders live percentage, MB/s throughput, ETA, and pause state during multi-step Autopilot runs.
+struct StepProgressBridge<'a> {
+    cb: &'a dyn PlanProgressCallback,
+    session_id: String,
+    step_index: usize,
+    total_steps: usize,
+    step: &'a AutopilotPlanStep,
+    completed_before_bytes: u64,
+    overall_bytes_total: u64,
+    ctrl: &'a TransferControl,
+}
+
+impl ProgressCallback for StepProgressBridge<'_> {
+    fn on_stage_changed(&self, _job_id: &str, _from: JobStatus, to: JobStatus, _message: &str) {
+        self.cb.on_step_progress(AutopilotStepProgress {
+            session_id: self.session_id.clone(),
+            step_index: self.step_index,
+            total_steps: self.total_steps,
+            step_id: self.step.id.clone(),
+            step_title_vi: self.step.title_vi.clone(),
+            step_title_en: self.step.title_en.clone(),
+            stage: to.as_str().to_string(),
+            step_bytes_done: 0,
+            step_bytes_total: self.step.reclaimable_bytes,
+            overall_bytes_done: self.completed_before_bytes,
+            overall_bytes_total: self.overall_bytes_total,
+            speed_bytes_per_sec: 0,
+            eta_seconds: None,
+            paused: self.ctrl.is_paused(),
+        });
+    }
+
+    fn on_progress(&self, progress: &TransferProgress) {
+        let step_done = progress.copied_bytes.min(progress.total_bytes.max(1));
+        let overall_done = self
+            .completed_before_bytes
+            .saturating_add(step_done)
+            .min(self.overall_bytes_total.max(step_done));
+        self.cb.on_step_progress(AutopilotStepProgress {
+            session_id: self.session_id.clone(),
+            step_index: self.step_index,
+            total_steps: self.total_steps,
+            step_id: self.step.id.clone(),
+            step_title_vi: self.step.title_vi.clone(),
+            step_title_en: self.step.title_en.clone(),
+            stage: progress.stage.as_str().to_string(),
+            step_bytes_done: step_done,
+            step_bytes_total: progress.total_bytes.max(self.step.reclaimable_bytes),
+            overall_bytes_done: overall_done,
+            overall_bytes_total: self.overall_bytes_total,
+            speed_bytes_per_sec: progress.speed_bytes_per_sec.max(0.0) as u64,
+            eta_seconds: progress.eta_seconds.map(|s| s.max(0.0) as u64),
+            paused: self.ctrl.is_paused(),
+        });
+    }
+}
+
+/// Executes an `AutopilotPlan` with full real-time progress streaming, Pause/Resume/Cancel,
+/// Safety Net 24h setting adherence, and `LockResolveModal` process-lock reporting.
+pub fn execute_autopilot_plan_with_options(
+    db: &Database,
+    plan: &AutopilotPlan,
+    selected_step_ids: &[String],
+    ctrl: &TransferControl,
+    options: &PlanExecutionOptions,
+    callback: Option<&dyn PlanProgressCallback>,
 ) -> Result<PlanExecutionReport> {
     let selected_set: HashSet<&str> = selected_step_ids.iter().map(String::as_str).collect();
     let chosen: Vec<&AutopilotPlanStep> = plan
@@ -340,6 +483,7 @@ pub fn execute_autopilot_plan(
 
     let session_id = uuid::Uuid::new_v4().to_string();
     let planned_bytes: u64 = chosen.iter().map(|s| s.reclaimable_bytes).sum();
+    let total_steps = chosen.len();
     let initial_session = PlanSessionRecord {
         id: session_id.clone(),
         goal_label: format!(
@@ -357,14 +501,63 @@ pub fn execute_autopilot_plan(
     };
     let _ = db.insert_plan_session(&initial_session);
 
-    let mut outcomes = Vec::with_capacity(chosen.len());
+    let mut outcomes = Vec::with_capacity(total_steps);
     let mut relocated_ids = Vec::new();
     let mut total_reclaimed = 0u64;
+    let mut completed_before_bytes = 0u64;
     let mut succeeded_count = 0usize;
     let mut failed_count = 0usize;
+    let mut cancelled = false;
     let engine = TransferEngine::new(db.clone());
 
-    for step in chosen {
+    for (idx, step) in chosen.iter().enumerate() {
+        // Cooperative Pause/Cancel check before starting each step
+        while ctrl.is_paused() && !ctrl.is_cancelled() {
+            if let Some(cb) = callback {
+                cb.on_step_progress(AutopilotStepProgress {
+                    session_id: session_id.clone(),
+                    step_index: idx,
+                    total_steps,
+                    step_id: step.id.clone(),
+                    step_title_vi: step.title_vi.clone(),
+                    step_title_en: step.title_en.clone(),
+                    stage: "PAUSED".into(),
+                    step_bytes_done: 0,
+                    step_bytes_total: step.reclaimable_bytes,
+                    overall_bytes_done: completed_before_bytes,
+                    overall_bytes_total: planned_bytes,
+                    speed_bytes_per_sec: 0,
+                    eta_seconds: None,
+                    paused: true,
+                });
+            }
+            std::thread::sleep(std::time::Duration::from_millis(120));
+        }
+
+        if ctrl.is_cancelled() {
+            cancelled = true;
+            break;
+        }
+
+        if let Some(cb) = callback {
+            cb.on_step_progress(AutopilotStepProgress {
+                session_id: session_id.clone(),
+                step_index: idx,
+                total_steps,
+                step_id: step.id.clone(),
+                step_title_vi: step.title_vi.clone(),
+                step_title_en: step.title_en.clone(),
+                stage: "STARTING".into(),
+                step_bytes_done: 0,
+                step_bytes_total: step.reclaimable_bytes,
+                overall_bytes_done: completed_before_bytes,
+                overall_bytes_total: planned_bytes,
+                speed_bytes_per_sec: 0,
+                eta_seconds: Some(step.estimated_seconds),
+                paused: false,
+            });
+        }
+
         match &step.kind {
             PlanStepKind::CleanSafeCache {
                 cache_id,
@@ -380,6 +573,7 @@ pub fn execute_autopilot_plan(
                         reclaimed_bytes: res.cleaned_bytes,
                         relocated_item_id: None,
                         error: res.failures.first().map(|f| f.reason.clone()),
+                        locking_processes: None,
                     });
                 }
                 Err(e) => {
@@ -391,6 +585,7 @@ pub fn execute_autopilot_plan(
                         reclaimed_bytes: 0,
                         relocated_item_id: None,
                         error: Some(e.to_string()),
+                        locking_processes: None,
                     });
                 }
             },
@@ -414,6 +609,7 @@ pub fn execute_autopilot_plan(
                             reclaimed_bytes: res.reclaimed_bytes,
                             relocated_item_id: None,
                             error: None,
+                            locking_processes: None,
                         });
                     }
                     Ok(res) => {
@@ -425,6 +621,7 @@ pub fn execute_autopilot_plan(
                             reclaimed_bytes: res.reclaimed_bytes,
                             relocated_item_id: None,
                             error: res.failures.first().map(|f| f.reason.clone()),
+                            locking_processes: None,
                         });
                     }
                     Err(e) => {
@@ -436,6 +633,7 @@ pub fn execute_autopilot_plan(
                             reclaimed_bytes: 0,
                             relocated_item_id: None,
                             error: Some(e.to_string()),
+                            locking_processes: None,
                         });
                     }
                 }
@@ -451,14 +649,65 @@ pub fn execute_autopilot_plan(
                     target_path: target_path.clone(),
                     mode: *mode,
                     verify_level: VerifyLevel::Blake3,
-                    keep_safety_backup: false,
+                    keep_safety_backup: options.keep_safety_backup,
                     known_folder_guid: known_folder_guid.clone(),
                 };
-                match db
-                    .create_job(&job_req)
-                    .and_then(|job| engine.execute_job(&job.id, ctrl, None))
-                {
-                    Ok(done) if done.status == JobStatus::Completed => {
+                let bridge = callback.map(|cb| StepProgressBridge {
+                    cb,
+                    session_id: session_id.clone(),
+                    step_index: idx,
+                    total_steps,
+                    step,
+                    completed_before_bytes,
+                    overall_bytes_total: planned_bytes,
+                    ctrl,
+                });
+                let exec_res = match db.create_job(&job_req) {
+                    Err(e) => Err(e),
+                    Ok(job) => loop {
+                        let cb_ref = bridge.as_ref().map(|b| b as &dyn ProgressCallback);
+                        match engine.execute_job(&job.id, ctrl, cb_ref) {
+                            Err(DriveShiftError::Paused) => {
+                                while ctrl.is_paused() && !ctrl.is_cancelled() {
+                                    if let Some(cb) = callback {
+                                        cb.on_step_progress(AutopilotStepProgress {
+                                            session_id: session_id.clone(),
+                                            step_index: idx,
+                                            total_steps,
+                                            step_id: step.id.clone(),
+                                            step_title_vi: step.title_vi.clone(),
+                                            step_title_en: step.title_en.clone(),
+                                            stage: "PAUSED".into(),
+                                            step_bytes_done: 0,
+                                            step_bytes_total: step.reclaimable_bytes,
+                                            overall_bytes_done: completed_before_bytes,
+                                            overall_bytes_total: planned_bytes,
+                                            speed_bytes_per_sec: 0,
+                                            eta_seconds: None,
+                                            paused: true,
+                                        });
+                                    }
+                                    std::thread::sleep(std::time::Duration::from_millis(120));
+                                }
+                                if ctrl.is_cancelled() {
+                                    let _ = engine.cancel_job(&job.id, true);
+                                    break Err(DriveShiftError::Cancelled);
+                                }
+                                continue;
+                            }
+                            Err(DriveShiftError::Cancelled) => {
+                                let _ = engine.cancel_job(&job.id, true);
+                                break Err(DriveShiftError::Cancelled);
+                            }
+                            other => break other,
+                        }
+                    },
+                };
+                match exec_res {
+                    Ok(done)
+                        if done.status == JobStatus::Completed
+                            || done.status == JobStatus::SafetyHold =>
+                    {
                         let rel_id = db
                             .list_relocated_items()
                             .ok()
@@ -480,6 +729,7 @@ pub fn execute_autopilot_plan(
                             reclaimed_bytes: done.total_bytes,
                             relocated_item_id: rel_id,
                             error: None,
+                            locking_processes: None,
                         });
                     }
                     Ok(done) => {
@@ -493,6 +743,34 @@ pub fn execute_autopilot_plan(
                             error: done
                                 .error_message
                                 .or_else(|| Some(format!("Job ended with {:?}", done.status))),
+                            locking_processes: None,
+                        });
+                    }
+                    Err(DriveShiftError::Cancelled) => {
+                        cancelled = true;
+                        break;
+                    }
+                    Err(DriveShiftError::LockedByProcesses { path, processes }) => {
+                        if let Some(cb) = callback {
+                            cb.on_step_locked(&step.id, &path.to_string_lossy(), &processes);
+                        }
+                        failed_count += 1;
+                        outcomes.push(PlanStepOutcome {
+                            step_id: step.id.clone(),
+                            title: step.title_en.clone(),
+                            succeeded: false,
+                            reclaimed_bytes: 0,
+                            relocated_item_id: None,
+                            error: Some(format!(
+                                "Đang bị khóa bởi {} tiến trình ({})",
+                                processes.len(),
+                                processes
+                                    .iter()
+                                    .map(|p| p.name.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            )),
+                            locking_processes: Some(processes),
                         });
                     }
                     Err(e) => {
@@ -504,14 +782,37 @@ pub fn execute_autopilot_plan(
                             reclaimed_bytes: 0,
                             relocated_item_id: None,
                             error: Some(e.to_string()),
+                            locking_processes: None,
                         });
                     }
                 }
             }
         }
+
+        completed_before_bytes = completed_before_bytes.saturating_add(step.reclaimable_bytes);
+        if let Some(cb) = callback {
+            cb.on_step_progress(AutopilotStepProgress {
+                session_id: session_id.clone(),
+                step_index: idx,
+                total_steps,
+                step_id: step.id.clone(),
+                step_title_vi: step.title_vi.clone(),
+                step_title_en: step.title_en.clone(),
+                stage: "STEP_DONE".into(),
+                step_bytes_done: step.reclaimable_bytes,
+                step_bytes_total: step.reclaimable_bytes,
+                overall_bytes_done: completed_before_bytes.min(planned_bytes),
+                overall_bytes_total: planned_bytes,
+                speed_bytes_per_sec: 0,
+                eta_seconds: None,
+                paused: false,
+            });
+        }
     }
 
-    let final_status = if failed_count == 0 {
+    let final_status = if cancelled {
+        "CANCELLED"
+    } else if failed_count == 0 {
         "COMPLETED"
     } else if succeeded_count > 0 {
         "PARTIAL"
@@ -529,9 +830,69 @@ pub fn execute_autopilot_plan(
         session_id,
         succeeded_count,
         failed_count,
+        cancelled,
         total_reclaimed_bytes: total_reclaimed,
         relocated_ids,
         outcomes,
+    })
+}
+
+/// Rolls back all folder relocations recorded in a previous Autopilot `plan_sessions` entry
+/// in reverse order using full BLAKE3 disk verification.
+pub fn rollback_plan_session(
+    db: &Database,
+    session_id: &str,
+    ctrl: &TransferControl,
+) -> Result<PlanRollbackReport> {
+    let session = db
+        .get_plan_session(session_id)?
+        .ok_or_else(|| DriveShiftError::NotFound(format!("Plan session '{session_id}'")))?;
+
+    let outcomes: Vec<PlanStepOutcome> =
+        serde_json::from_str(&session.steps_json).unwrap_or_default();
+
+    let engine = TransferEngine::new(db.clone());
+    let mut restored_count = 0usize;
+    let mut failed_count = 0usize;
+    let mut skipped_non_relocation_count = 0usize;
+    let mut errors = Vec::new();
+
+    for outcome in outcomes.iter().rev() {
+        if !outcome.succeeded {
+            continue;
+        }
+        let Some(ref rel_id) = outcome.relocated_item_id else {
+            skipped_non_relocation_count += 1;
+            continue;
+        };
+        match engine.restore_relocated_item(rel_id, ctrl, None) {
+            Ok(_) => {
+                restored_count += 1;
+            }
+            Err(e) => {
+                failed_count += 1;
+                errors.push(format!("{}: {e}", outcome.title));
+            }
+        }
+    }
+
+    let next_status = if failed_count == 0 && restored_count > 0 {
+        "ROLLED_BACK"
+    } else if restored_count > 0 {
+        "PARTIAL_ROLLBACK"
+    } else {
+        &session.status
+    };
+    if next_status != session.status {
+        let _ = db.update_plan_session_status(session_id, next_status);
+    }
+
+    Ok(PlanRollbackReport {
+        session_id: session_id.to_string(),
+        restored_count,
+        failed_count,
+        skipped_non_relocation_count,
+        errors,
     })
 }
 

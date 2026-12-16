@@ -944,6 +944,44 @@ impl Database {
         Ok(())
     }
 
+    pub fn get_plan_session(&self, id: &str) -> Result<Option<crate::solver::PlanSessionRecord>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, goal_label, requested_bytes, planned_bytes, reclaimed_bytes,
+                    status, steps_json, created_at, completed_at
+             FROM plan_sessions
+             WHERE id = ?1",
+        )?;
+        let row = stmt
+            .query_row(params![id], |row| {
+                let created_s: String = row.get(7)?;
+                let completed_s: Option<String> = row.get(8)?;
+                Ok(crate::solver::PlanSessionRecord {
+                    id: row.get(0)?,
+                    goal_label: row.get(1)?,
+                    requested_bytes: row.get::<_, i64>(2)?.max(0) as u64,
+                    planned_bytes: row.get::<_, i64>(3)?.max(0) as u64,
+                    reclaimed_bytes: row.get::<_, i64>(4)?.max(0) as u64,
+                    status: row.get(5)?,
+                    steps_json: row.get(6)?,
+                    created_at: parse_rfc3339(&created_s),
+                    completed_at: completed_s.map(|s| parse_rfc3339(&s)),
+                })
+            })
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn update_plan_session_status(&self, id: &str, status: &str) -> Result<()> {
+        let now = Utc::now().to_rfc3339();
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE plan_sessions SET status = ?1, completed_at = ?2 WHERE id = ?3",
+            params![status, now, id],
+        )?;
+        Ok(())
+    }
+
     pub fn list_plan_sessions(&self, limit: usize) -> Result<Vec<crate::solver::PlanSessionRecord>> {
         let conn = self.lock();
         let mut stmt = conn.prepare(

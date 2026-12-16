@@ -14,13 +14,15 @@ use drive_core::autopilot::{
 };
 use drive_core::db::Database;
 use drive_core::intent::parse_command_intent;
+use drive_core::security::harden_process_startup;
 use drive_core::solver::{solve_storage_goal, SolveGoalRequest, SolveStrategy};
 use drive_core::vault_portable::{inspect_portable_vault, reattach_portable_vault};
-use drive_core::win_api::drives::list_drives;
+use drive_core::win_api::drives::{list_drives, resolve_default_vault_root as core_default_vault};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn main() -> ExitCode {
+    harden_process_startup();
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
     if raw_args.is_empty() || raw_args.iter().any(|a| a == "-h" || a == "--help") {
         print_help();
@@ -83,15 +85,7 @@ fn open_default_db() -> Result<Database, String> {
 }
 
 fn resolve_default_vault_root() -> String {
-    if let Ok(drives) = list_drives() {
-        if let Some(d) = drives
-            .iter()
-            .find(|d| !d.is_system_drive && d.supports_junction)
-        {
-            return format!("{}:\\DriveShift_Vault", d.letter);
-        }
-    }
-    "D:\\DriveShift_Vault".to_string()
+    core_default_vault().unwrap_or_default()
 }
 
 fn cmd_drives(json_mode: bool) -> Result<(), String> {

@@ -1,18 +1,32 @@
-import { ArrowRightLeft, CopyCheck, Radar, Sparkles } from "lucide-react";
+import {
+  ArrowRightLeft,
+  CopyCheck,
+  Images,
+  Radar,
+  ScanSearch,
+  Sparkles,
+} from "lucide-react";
 import { cn } from "../lib/format";
 import { useLanguage } from "../lib/i18n";
 import { useAppStore } from "../stores/useAppStore";
 import type { CockpitSubTab } from "../types";
 import { DedupPage } from "./DedupPage";
 import { MovePage } from "./MovePage";
+import { PhotoDedupPage } from "./PhotoDedupPage";
 import { PresetsPage } from "./PresetsPage";
 import { ScannerPage } from "./ScannerPage";
+import { XrayPage } from "./XrayPage";
 
 export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
   const subTab = useAppStore((s) => s.cockpitSubTab);
   const setSubTab = useAppStore((s) => s.setCockpitSubTab);
   const draftCount = useAppStore((s) => s.draftQueue.length);
   const dedupCount = useAppStore((s) => s.dedupReport?.groups.length ?? 0);
+  const photoGroups = useAppStore((s) => s.photoReport?.groups.length ?? 0);
+  const xrayHidden = useAppStore(
+    (s) =>
+      (s.xrayReport?.hiddenFileCount ?? 0) + (s.xrayReport?.adsStreamCount ?? 0)
+  );
   const lang = useLanguage();
   const isEn = lang === "en";
 
@@ -32,6 +46,18 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
       id: "presets",
       label: isEn ? "Smart Presets" : "Gợi ý hệ sinh thái",
       icon: Sparkles,
+    },
+    {
+      id: "xray",
+      label: isEn ? "File X-Ray & Hidden" : "X-Ray Tệp & File Ẩn",
+      icon: ScanSearch,
+      badge: xrayHidden > 0 ? xrayHidden : undefined,
+    },
+    {
+      id: "photos",
+      label: isEn ? "Similar Photos" : "Lọc Ảnh Trùng",
+      icon: Images,
+      badge: photoGroups > 0 ? photoGroups : undefined,
     },
     {
       id: "scanner",
@@ -88,6 +114,8 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
 
       {subTab === "manual" && <MovePage isDragOver={isDragOver} />}
       {subTab === "presets" && <PresetsPage />}
+      {subTab === "xray" && <XrayPage />}
+      {subTab === "photos" && <PhotoDedupPage />}
       {subTab === "scanner" && <ScannerPage />}
       {subTab === "dedup" && <DedupPage />}
     </div>

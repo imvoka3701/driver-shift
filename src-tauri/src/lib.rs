@@ -6,7 +6,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use drive_core::autopilot::evaluate_autopilot_rules;
-use drive_core::win_api::single_instance::{acquire_single_instance, InstanceAcquisition};
+use drive_core::security::harden_process_startup;
+use drive_core::win_api::drives::resolve_default_vault_root;
+use drive_core::win_api::single_instance::{
+    acquire_single_instance, sanitize_ipc_shift_paths, InstanceAcquisition,
+};
 use state::AppState;
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -38,13 +42,14 @@ fn reveal_main_window(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    harden_process_startup();
     let _ = tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
         .try_init();
 
-    let initial_shift_paths = parse_cli_shift_paths();
+    let initial_shift_paths = sanitize_ipc_shift_paths(parse_cli_shift_paths());
 
     // Enforce Single-Instance per Windows user session: if DriveShift is already open,
     // forward any `--shift` paths to the live window over Win32 Named Pipe and exit cleanly.
@@ -161,7 +166,8 @@ pub fn run() {
                         .ok()
                         .flatten()
                         .filter(|s| !s.trim().is_empty())
-                        .unwrap_or_else(|| r"D:\DriveShift_Vault".into());
+                        .or_else(resolve_default_vault_root)
+                        .unwrap_or_default();
                     if let Ok(report) = evaluate_autopilot_rules(&bg_db, &target, &cancel) {
                         let _ = bg_handle.emit("guardian:report", report);
                     }
@@ -210,10 +216,14 @@ pub fn run() {
             commands::take_pending_shift_paths,
             commands::discover_safe_caches,
             commands::clean_safe_caches,
-            // DriveShift v3.0 Autopilot & Guardian Commands
+            // DriveShift v3.0 / v4.0 Phase 0 Autopilot & Guardian Commands
             commands::parse_intent,
             commands::solve_storage_goal,
             commands::execute_autopilot_plan,
+            commands::pause_autopilot_plan,
+            commands::resume_autopilot_plan,
+            commands::cancel_autopilot_plan,
+            commands::rollback_plan_session,
             commands::list_plan_sessions,
             commands::list_autopilot_rules,
             commands::update_autopilot_rule,
@@ -222,6 +232,14 @@ pub fn run() {
             commands::apply_volume_relink,
             commands::discover_relocated_exe,
             commands::run_crash_watchdog,
+            // DriveShift v4.0 Phase 1: Deep Disk X-Ray, Hidden Files & NTFS ADS
+            commands::scan_disk_xray,
+            commands::cancel_xray_scan,
+            commands::recycle_xray_items,
+            // DriveShift v4.0 Phase 2: Perceptual Photo & Visual Media Deduplicator
+            commands::scan_similar_photos,
+            commands::cancel_photo_scan,
+            commands::resolve_photo_duplicates,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DriveShift application");

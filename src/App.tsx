@@ -125,6 +125,14 @@ export default function App() {
         st.setActiveTab("guardian");
         void st.evaluateGuardianNow(false);
       },
+      onAutopilotProgress: (progress) => {
+        useAppStore.getState().handleAutopilotProgress(progress);
+      },
+      onAutopilotLocked: (e) => {
+        useAppStore
+          .getState()
+          .handleAutopilotLocked(e.sourcePath, e.lockingProcesses);
+      },
     }).then((fn) => {
       unlistenEvents = fn;
     });

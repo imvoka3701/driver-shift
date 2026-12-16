@@ -6,6 +6,7 @@ import type {
   AppSettings,
   AutopilotPlan,
   AutopilotRule,
+  AutopilotStepProgress,
   CacheCleanResult,
   CockpitSubTab,
   ContextMenuDetails,
@@ -17,6 +18,10 @@ import type {
   JobStatus,
   LockingProcess,
   MoveMode,
+  PhotoDedupAction,
+  PhotoResolveResult,
+  PhotoScanReport,
+  PhotoSimilarityLevel,
   PlanExecutionReport,
   PlanSessionRecord,
   PresetCategory,
@@ -33,6 +38,8 @@ import type {
   VaultSubTab,
   VerifyLevel,
   VolumeRelinkCandidate,
+  XrayCleanupResult,
+  XrayReport,
 } from "../types";
 
 export interface LockModalState {
@@ -99,20 +106,37 @@ interface AppStoreState {
   safeCachesLoading: boolean;
   safeCachesCleaning: boolean;
 
-  // DriveShift v3.0 Pure-Rust Autopilot & Guardian State
+  // DriveShift v3.0 / v4.0 Phase 0 Pure-Rust Autopilot & Guardian State
   autopilotGoalGb: number;
   autopilotStrategy: SolveStrategy;
   autopilotIncludeDedup: boolean;
   autopilotPlan: AutopilotPlan | null;
+  autopilotToken: string | null;
   autopilotSelectedStepIds: string[];
   autopilotSolving: boolean;
   autopilotExecuting: boolean;
+  autopilotPaused: boolean;
+  autopilotRollingBack: boolean;
+  autopilotProgress: AutopilotStepProgress | null;
   autopilotLastReport: PlanExecutionReport | null;
   planSessions: PlanSessionRecord[];
   autopilotRules: AutopilotRule[];
   guardianReport: RuleEvaluationReport | null;
   guardianEvaluating: boolean;
   volumeRelinkCandidates: VolumeRelinkCandidate[];
+
+  // DriveShift v4.0 Phase 1: Deep Disk X-Ray State
+  xrayReport: XrayReport | null;
+  xrayToken: string | null;
+  xrayScanning: boolean;
+  xrayCleaning: boolean;
+
+  // DriveShift v4.0 Phase 2: Perceptual Photo Deduplicator State
+  photoReport: PhotoScanReport | null;
+  photoToken: string | null;
+  photoScanning: boolean;
+  photoResolving: boolean;
+  photoSimilarityLevel: PhotoSimilarityLevel;
 
   // Toast feedback
   toasts: ToastMessage[];
@@ -187,6 +211,12 @@ interface AppStoreState {
     strategy?: SolveStrategy;
   }) => Promise<void>;
   executeCurrentAutopilotPlan: () => Promise<void>;
+  pauseAutopilotPlan: () => Promise<void>;
+  resumeAutopilotPlan: () => Promise<void>;
+  cancelAutopilotPlan: () => Promise<void>;
+  rollbackAutopilotSession: (sessionId: string) => Promise<void>;
+  handleAutopilotProgress: (progress: AutopilotStepProgress) => void;
+  handleAutopilotLocked: (sourcePath: string, processes: LockingProcess[]) => void;
   loadPlanSessions: () => Promise<void>;
   loadAutopilotRules: () => Promise<void>;
   updateAutopilotRule: (
@@ -200,6 +230,24 @@ interface AppStoreState {
   scanVolumeRelink: () => Promise<void>;
   applyVolumeRelinkAll: () => Promise<void>;
   handleGuardianReportEvent: (report: RuleEvaluationReport) => void;
+
+  // v4.0 Phase 1: File X-Ray Actions
+  runXrayScan: (rootPath: string, includeAds?: boolean) => Promise<void>;
+  cancelActiveXrayScan: () => Promise<void>;
+  recycleSelectedXrayItems: (paths: string[]) => Promise<XrayCleanupResult | null>;
+
+  // v4.0 Phase 2: Perceptual Photo Deduplicator Actions
+  setPhotoSimilarityLevel: (level: PhotoSimilarityLevel) => void;
+  runPhotoScan: (
+    rootPath: string,
+    similarityLevel?: PhotoSimilarityLevel
+  ) => Promise<void>;
+  cancelActivePhotoScan: () => Promise<void>;
+  resolveSelectedPhotos: (
+    keepPath: string,
+    duplicatePaths: string[],
+    action: PhotoDedupAction
+  ) => Promise<PhotoResolveResult | null>;
 
   // Event handlers
   handleDropSizeUpdated: (sourcePath: string, sizeBytes: number, fileCount: number) => void;
@@ -239,7 +287,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   vaultAutoOpenSurvivalKit: false,
   bootstrap: null,
   drives: [],
-  targetRoot: "D:\\DriveShift_Vault",
+  targetRoot: "",
   verifyLevel: "BLAKE3",
   keepSafetyBackup: false,
 
@@ -281,15 +329,28 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   autopilotStrategy: "BALANCED",
   autopilotIncludeDedup: false,
   autopilotPlan: null,
+  autopilotToken: null,
   autopilotSelectedStepIds: [],
   autopilotSolving: false,
   autopilotExecuting: false,
+  autopilotPaused: false,
+  autopilotRollingBack: false,
+  autopilotProgress: null,
   autopilotLastReport: null,
   planSessions: [],
   autopilotRules: [],
   guardianReport: null,
   guardianEvaluating: false,
   volumeRelinkCandidates: [],
+  xrayReport: null,
+  xrayToken: null,
+  xrayScanning: false,
+  xrayCleaning: false,
+  photoReport: null,
+  photoToken: null,
+  photoScanning: false,
+  photoResolving: false,
+  photoSimilarityLevel: "NEAR_DUPLICATE",
 
   toasts: [],
 
@@ -568,7 +629,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       autopilotLastReport: null,
     });
     try {
-      const plan = await api.solveStorageGoal({
+      const signed = await api.solveStorageGoal({
         sourceDrive,
         targetVaultRoot: state.targetRoot,
         targetFreeBytes: Math.round(targetGb * 1024 * 1024 * 1024),
@@ -576,8 +637,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         includeDedupRoot,
       });
       set({
-        autopilotPlan: plan,
-        autopilotSelectedStepIds: plan.steps
+        autopilotPlan: signed.plan,
+        autopilotToken: signed.executionToken,
+        autopilotSelectedStepIds: signed.plan.steps
           .filter((s) => s.selected)
           .map((s) => s.id),
         autopilotSolving: false,
@@ -597,20 +659,110 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   executeCurrentAutopilotPlan: async () => {
     const state = get();
     const plan = state.autopilotPlan;
-    if (!plan || state.autopilotSelectedStepIds.length === 0) return;
-    set({ autopilotExecuting: true });
+    const token = state.autopilotToken;
+    if (!plan || !token || state.autopilotSelectedStepIds.length === 0) return;
+    set({
+      autopilotExecuting: true,
+      autopilotPaused: false,
+      autopilotProgress: null,
+    });
     try {
       const report = await api.executeAutopilotPlan(
         plan,
-        state.autopilotSelectedStepIds
+        state.autopilotSelectedStepIds,
+        token
       );
-      set({ autopilotExecuting: false, autopilotLastReport: report });
+      set({
+        autopilotExecuting: false,
+        autopilotPaused: false,
+        autopilotProgress: null,
+        autopilotToken: null,
+        autopilotLastReport: report,
+      });
       const isEn = get().bootstrap?.settings.language === "en";
+      if (report.cancelled) {
+        get().pushToast(
+          "info",
+          isEn
+            ? `Autopilot cancelled cleanly after ${report.succeededCount} step(s).`
+            : `Đã hủy an toàn Autopilot sau ${report.succeededCount} bước hoàn tất.`
+        );
+      } else {
+        get().pushToast(
+          report.failedCount === 0 ? "success" : "warning",
+          isEn
+            ? `Autopilot executed ${report.succeededCount} step(s), ${report.failedCount} failed.`
+            : `Autopilot hoàn tất ${report.succeededCount} bước (${report.failedCount} lỗi).`
+        );
+      }
+      await Promise.all([
+        get().refreshDrives(),
+        get().refreshVault(),
+        get().refreshJobs(),
+        get().loadPlanSessions(),
+      ]);
+      // Re-solve fresh state & issue a new single-use execution token
+      await get().solveAutopilotPlan();
+    } catch (err: unknown) {
+      set({
+        autopilotExecuting: false,
+        autopilotPaused: false,
+        autopilotProgress: null,
+      });
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      const isEn = get().bootstrap?.settings.language === "en";
+      get().pushToast(
+        "error",
+        isEn
+          ? `Autopilot execution failed: ${msg}`
+          : `Lỗi thực thi Autopilot: ${msg}`
+      );
+    }
+  },
+
+  pauseAutopilotPlan: async () => {
+    await api.pauseAutopilotPlan();
+    set({ autopilotPaused: true });
+    const isEn = get().bootstrap?.settings.language === "en";
+    get().pushToast(
+      "info",
+      isEn
+        ? "Pausing Autopilot at safe checkpoint..."
+        : "Đang tạm dừng Autopilot tại điểm checkpoint an toàn..."
+    );
+  },
+
+  resumeAutopilotPlan: async () => {
+    await api.resumeAutopilotPlan();
+    set({ autopilotPaused: false });
+  },
+
+  cancelAutopilotPlan: async () => {
+    await api.cancelAutopilotPlan();
+    set({ autopilotPaused: false });
+    const isEn = get().bootstrap?.settings.language === "en";
+    get().pushToast(
+      "info",
+      isEn
+        ? "Cancelling Autopilot safely — original files untouched."
+        : "Đang hủy an toàn Autopilot — giữ nguyên bản gốc."
+    );
+  },
+
+  rollbackAutopilotSession: async (sessionId) => {
+    const isEn = get().bootstrap?.settings.language === "en";
+    set({ autopilotRollingBack: true });
+    try {
+      const report = await api.rollbackPlanSession(sessionId);
+      set({ autopilotRollingBack: false });
       get().pushToast(
         report.failedCount === 0 ? "success" : "warning",
         isEn
-          ? `Autopilot executed ${report.succeededCount} step(s), ${report.failedCount} failed.`
-          : `Autopilot hoàn tất ${report.succeededCount} bước (${report.failedCount} lỗi).`
+          ? `Session rollback finished: restored ${report.restoredCount} item(s) back to C:.`
+          : `Hoàn tác phiên hoàn tất: đã trả ${report.restoredCount} mục nguyên vẹn về ổ C:.`
       );
       await Promise.all([
         get().refreshDrives(),
@@ -618,18 +770,38 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         get().refreshJobs(),
         get().loadPlanSessions(),
       ]);
-      // Re-solve fresh state after execution
       await get().solveAutopilotPlan();
-    } catch (err) {
-      set({ autopilotExecuting: false });
-      const isEn = get().bootstrap?.settings.language === "en";
+    } catch (err: unknown) {
+      set({ autopilotRollingBack: false });
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
       get().pushToast(
         "error",
-        isEn
-          ? `Autopilot execution failed: ${String(err)}`
-          : `Lỗi thực thi Autopilot: ${String(err)}`
+        isEn ? `Session rollback failed: ${msg}` : `Hoàn tác phiên thất bại: ${msg}`
       );
     }
+  },
+
+  handleAutopilotProgress: (progress) => {
+    set({
+      autopilotProgress: progress,
+      autopilotPaused: progress.paused,
+    });
+  },
+
+  handleAutopilotLocked: (sourcePath, processes) => {
+    const isEn = get().bootstrap?.settings.language === "en";
+    set({
+      lockModal: { sourcePath, jobId: null, processes },
+    });
+    get().pushToast(
+      "warning",
+      isEn
+        ? `${processes.length} running app(s) locked "${sourcePath}". Close them to continue.`
+        : `Có ${processes.length} ứng dụng đang khóa "${sourcePath}". Hãy đóng để tiếp tục.`
+    );
   },
 
   loadPlanSessions: async () => {
@@ -740,6 +912,179 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       guardianReport: report,
       volumeRelinkCandidates: report.volumeRelinkCandidates,
     });
+  },
+
+  runXrayScan: async (rootPath, includeAds = true) => {
+    const isEn = get().bootstrap?.settings.language === "en";
+    set({ xrayScanning: true });
+    try {
+      const signed = await api.scanDiskXray({
+        rootPath,
+        minFileBytes: 1024 * 1024,
+        includeAds,
+        maxResultsPerBucket: 150,
+      });
+      set({
+        xrayReport: signed.report,
+        xrayToken: signed.actionToken,
+        xrayScanning: false,
+      });
+      get().pushToast(
+        "success",
+        isEn
+          ? `X-Ray scanned ${signed.report.totalFiles.toLocaleString()} files in ${signed.report.durationMs} ms.`
+          : `X-Ray quét xong ${signed.report.totalFiles.toLocaleString()} tệp trong ${signed.report.durationMs} ms.`
+      );
+    } catch (err: unknown) {
+      set({ xrayScanning: false });
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      const isCancelled = msg.toLowerCase().includes("cancel");
+      get().pushToast(
+        isCancelled ? "info" : "error",
+        isCancelled
+          ? isEn
+            ? "X-Ray scan cancelled."
+            : "Đã hủy quét X-Ray."
+          : isEn
+            ? `X-Ray scan failed: ${msg}`
+            : `Lỗi quét X-Ray: ${msg}`
+      );
+    }
+  },
+
+  cancelActiveXrayScan: async () => {
+    await api.cancelXrayScan();
+  },
+
+  recycleSelectedXrayItems: async (paths) => {
+    const token = get().xrayToken;
+    const report = get().xrayReport;
+    if (!token || !report || paths.length === 0) return null;
+    const isEn = get().bootstrap?.settings.language === "en";
+    set({ xrayCleaning: true });
+    try {
+      const res = await api.recycleXrayItems(paths, token);
+      set({ xrayCleaning: false });
+      const mb = (res.cleanedBytes / (1024 * 1024)).toFixed(1);
+      get().pushToast(
+        res.failures.length === 0 ? "success" : "warning",
+        isEn
+          ? `Moved ${res.recycledCount} item(s) (${mb} MB) to Recycle Bin${res.blockedCount > 0 ? `, ${res.blockedCount} protected skipped` : ""}.`
+          : `Đã đưa ${res.recycledCount} mục (${mb} MB) vào Thùng rác${res.blockedCount > 0 ? `, giữ nguyên ${res.blockedCount} mục bảo vệ` : ""}.`
+      );
+      await Promise.all([
+        get().refreshDrives(),
+        get().runXrayScan(report.rootPath, true),
+      ]);
+      return res;
+    } catch (err: unknown) {
+      set({ xrayCleaning: false });
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      get().pushToast(
+        "error",
+        isEn ? `Recycle failed: ${msg}` : `Không thể đưa vào Thùng rác: ${msg}`
+      );
+      return null;
+    }
+  },
+
+  setPhotoSimilarityLevel: (photoSimilarityLevel) =>
+    set({ photoSimilarityLevel }),
+
+  runPhotoScan: async (rootPath, overrideLevel) => {
+    const isEn = get().bootstrap?.settings.language === "en";
+    const level = overrideLevel ?? get().photoSimilarityLevel;
+    set({ photoScanning: true, photoSimilarityLevel: level });
+    try {
+      const signed = await api.scanSimilarPhotos({
+        rootPath,
+        similarityLevel: level,
+        minFileBytes: 8 * 1024,
+        maxGroups: 80,
+        includeThumbnails: true,
+      });
+      set({
+        photoReport: signed.report,
+        photoToken: signed.actionToken,
+        photoScanning: false,
+      });
+      const mb = (signed.report.totalReclaimableBytes / (1024 * 1024)).toFixed(1);
+      get().pushToast(
+        "success",
+        isEn
+          ? `Scanned ${signed.report.scannedImages} photos in ${signed.report.durationMs} ms: ${signed.report.groups.length} duplicate group(s) (${mb} MB).`
+          : `Quét xong ${signed.report.scannedImages} ảnh trong ${signed.report.durationMs} ms: tìm thấy ${signed.report.groups.length} nhóm trùng (${mb} MB).`
+      );
+    } catch (err: unknown) {
+      set({ photoScanning: false });
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      const isCancelled = msg.toLowerCase().includes("cancel");
+      get().pushToast(
+        isCancelled ? "info" : "error",
+        isCancelled
+          ? isEn
+            ? "Photo scan cancelled."
+            : "Đã hủy quét ảnh."
+          : isEn
+            ? `Photo scan failed: ${msg}`
+            : `Lỗi quét ảnh trùng: ${msg}`
+      );
+    }
+  },
+
+  cancelActivePhotoScan: async () => {
+    await api.cancelPhotoScan();
+  },
+
+  resolveSelectedPhotos: async (keepPath, duplicatePaths, action) => {
+    const token = get().photoToken;
+    const report = get().photoReport;
+    if (!token || !report || duplicatePaths.length === 0) return null;
+    const isEn = get().bootstrap?.settings.language === "en";
+    set({ photoResolving: true });
+    try {
+      const res = await api.resolvePhotoDuplicates(
+        { keepPath, duplicatePaths, action },
+        token
+      );
+      set({ photoResolving: false });
+      const mb = (res.reclaimedBytes / (1024 * 1024)).toFixed(1);
+      get().pushToast(
+        res.failures.length === 0 ? "success" : "warning",
+        action === "HARDLINK"
+          ? isEn
+            ? `Hardlinked ${res.processedCount} photo(s) and reclaimed ${mb} MB.`
+            : `Đã gộp Hardlink ${res.processedCount} ảnh và giải phóng ${mb} MB.`
+          : isEn
+            ? `Moved ${res.processedCount} photo(s) (${mb} MB) to Recycle Bin.`
+            : `Đã đưa ${res.processedCount} ảnh (${mb} MB) vào Thùng rác (khôi phục được).`
+      );
+      await Promise.all([
+        get().refreshDrives(),
+        get().runPhotoScan(report.rootPath, report.similarityLevel),
+      ]);
+      return res;
+    } catch (err: unknown) {
+      set({ photoResolving: false });
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      get().pushToast(
+        "error",
+        isEn ? `Photo cleanup failed: ${msg}` : `Lỗi xử lý ảnh trùng: ${msg}`
+      );
+      return null;
+    }
   },
 
   refreshDrives: async () => {
