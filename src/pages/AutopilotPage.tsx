@@ -1,10 +1,12 @@
 import { useEffect, useMemo } from "react";
 import {
   AlertTriangle,
+  Archive,
   ArrowRight,
   CheckCircle2,
   Cpu,
   FolderOpen,
+  FolderX,
   HardDrive,
   Layers,
   Pause,
@@ -46,6 +48,18 @@ function stepKindLabel(step: AutopilotPlanStep, isEn: boolean) {
             : "NTFS JUNCTION",
         icon: FolderOpen,
         tone: step.requiresAppClose ? ("warn" as const) : ("neutral" as const),
+      };
+    case "CLEAN_LEFTOVER_FOLDER":
+      return {
+        label: isEn ? "APP LEFTOVER" : "TÀN DƯ APP",
+        icon: FolderX,
+        tone: "ok" as const,
+      };
+    case "COMPRESS_FOLDER_LZX":
+      return {
+        label: `NTFS ${step.kind.algorithm}`,
+        icon: Archive,
+        tone: "ok" as const,
       };
   }
 }
@@ -292,8 +306,8 @@ export function AutopilotPage() {
             {plan?.singleDriveMode && (
               <div className="rounded-lg border border-[var(--warn)]/40 bg-[var(--warn-soft)] px-3 py-2 text-[11.5px] text-[var(--warn)]">
                 {isEn
-                  ? "Single-Drive C: Mode active: showing Safe Caches & NTFS Hardlink duplicates. Plug in a secondary NTFS drive or pick another folder to unlock app relocations."
-                  : "Đang chạy chế độ 1 ổ đĩa C:: ưu tiên Dọn Cache an toàn & Gộp tệp trùng Hardlink. Cắm thêm ổ SSD/HDD NTFS hoặc chọn ổ phụ để mở khóa chuyển ứng dụng."}
+                  ? "Single-Drive C: Mode active: combining Safe Caches, Orphaned Leftovers & In-Place NTFS WOF Compression (no secondary drive needed). Plug in an NTFS drive to also unlock app relocations."
+                  : "Đang chạy chế độ 1 ổ đĩa C:: kết hợp Dọn Cache an toàn, Dọn Tàn Dư App đã gỡ & Nén trong suốt NTFS WOF tại chỗ (không cần ổ phụ). Cắm thêm ổ NTFS để mở khóa chuyển ứng dụng."}
               </div>
             )}
 

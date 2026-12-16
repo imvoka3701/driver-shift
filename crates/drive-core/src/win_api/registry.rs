@@ -7,8 +7,8 @@ use windows::core::PCWSTR;
 use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS};
 use windows::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW,
-    RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_ENUMERATE_SUB_KEYS, KEY_READ, KEY_WRITE,
-    REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE,
+    RegSetValueExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_ENUMERATE_SUB_KEYS, KEY_READ,
+    KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE,
 };
 
 use crate::error::{DriveShiftError, Result};
@@ -49,11 +49,20 @@ pub fn hkcu_key_exists(subkey: &str) -> bool {
 
 /// Reads a string (`REG_SZ` / `REG_EXPAND_SZ`) value from `HKEY_CURRENT_USER\<subkey>`.
 pub fn read_hkcu_string(subkey: &str, value_name: Option<&str>) -> Option<String> {
+    read_hive_string(HKEY_CURRENT_USER, subkey, value_name)
+}
+
+/// Reads a string (`REG_SZ` / `REG_EXPAND_SZ`) value from `HKEY_LOCAL_MACHINE\<subkey>` (read-only `asInvoker`).
+pub fn read_hklm_string(subkey: &str, value_name: Option<&str>) -> Option<String> {
+    read_hive_string(HKEY_LOCAL_MACHINE, subkey, value_name)
+}
+
+fn read_hive_string(hive: HKEY, subkey: &str, value_name: Option<&str>) -> Option<String> {
     let wide_subkey = to_wide_null(subkey);
     let mut hkey = HKEY::default();
     let status = unsafe {
         RegOpenKeyExW(
-            HKEY_CURRENT_USER,
+            hive,
             PCWSTR::from_raw(wide_subkey.as_ptr()),
             0,
             KEY_READ,
@@ -115,11 +124,20 @@ pub fn read_hkcu_string(subkey: &str, value_name: Option<&str>) -> Option<String
 
 /// Enumerates direct child subkey names under `HKEY_CURRENT_USER\<subkey>`.
 pub fn enum_hkcu_subkeys(subkey: &str) -> Vec<String> {
+    enum_hive_subkeys(HKEY_CURRENT_USER, subkey)
+}
+
+/// Enumerates direct child subkey names under `HKEY_LOCAL_MACHINE\<subkey>` (read-only `asInvoker`).
+pub fn enum_hklm_subkeys(subkey: &str) -> Vec<String> {
+    enum_hive_subkeys(HKEY_LOCAL_MACHINE, subkey)
+}
+
+fn enum_hive_subkeys(hive: HKEY, subkey: &str) -> Vec<String> {
     let wide_subkey = to_wide_null(subkey);
     let mut hkey = HKEY::default();
     let status = unsafe {
         RegOpenKeyExW(
-            HKEY_CURRENT_USER,
+            hive,
             PCWSTR::from_raw(wide_subkey.as_ptr()),
             0,
             KEY_ENUMERATE_SUB_KEYS | KEY_READ,

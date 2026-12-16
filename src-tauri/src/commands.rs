@@ -14,6 +14,12 @@ use drive_core::cleaner::{
     clean_safe_caches as core_clean_safe_caches, discover_safe_caches as core_discover_safe_caches,
     CacheCleanResult, SafeCacheCandidate,
 };
+use drive_core::compactor::{
+    compress_folder_in_place as core_compress_folder_in_place,
+    decompress_folder_in_place as core_decompress_folder_in_place,
+    inspect_compression_candidate as core_inspect_compression_candidate, CompressionAlgorithm,
+    CompressionInspection, CompressionResult, DecompressionResult,
+};
 use drive_core::dedup::{
     resolve_duplicates as core_resolve_duplicates, scan_duplicates as core_scan_duplicates,
     DedupResolutionRequest, DedupResolutionResult, DuplicateScanReport,
@@ -25,6 +31,12 @@ use drive_core::growth::{
     compute_growth_diff as core_compute_growth_diff, StorageGrowthReport, StorageSnapshotSummary,
 };
 use drive_core::intent::{parse_command_intent as core_parse_command_intent, ParsedIntent};
+use drive_core::leftovers::{
+    collect_leftover_catalog_paths as core_collect_leftover_catalog_paths,
+    discover_orphaned_leftovers as core_discover_orphaned_leftovers,
+    recycle_leftover_folders as core_recycle_leftover_folders, LeftoverCleanupResult,
+    LeftoverScanReport,
+};
 use drive_core::media_dedup::{
     collect_photo_catalog_paths as core_collect_photo_catalog_paths,
     resolve_photo_duplicates as core_resolve_photo_duplicates,
@@ -1335,6 +1347,163 @@ pub async fn resolve_photo_duplicates(
         .await
         .map_err(|e| CommandError::from(e.to_string()))?
         .map_err(CommandError::from)
+}
+
+// ============================================================================
+// DriveShift v4.0 Phase 3: Orphaned App Leftovers & NTFS WOF LZX Compactor
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedLeftoverReport {
+    pub report: LeftoverScanReport,
+    pub action_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedCompressionInspection {
+    pub inspection: CompressionInspection,
+    pub action_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[tauri::command]
+pub async fn discover_orphaned_leftovers(
+    state: State<'_, AppState>,
+    min_size_mb: Option<u64>,
+    min_stale_days: Option<u32>,
+) -> Result<SignedLeftoverReport, CommandError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_leftover_cancel(Some(cancel.clone()));
+
+    let min_bytes = min_size_mb.unwrap_or(5).saturating_mul(1024 * 1024);
+    let stale_days = min_stale_days.unwrap_or(14);
+    let res = tokio::task::spawn_blocking(move || {
+        core_discover_orphaned_leftovers(min_bytes, stale_days, &cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+
+    state.set_leftover_cancel(None);
+    let report = res?;
+    let allowed = core_collect_leftover_catalog_paths(&report);
+    let issued = state
+        .token_manager
+        .issue_catalog_token("LEFTOVER_RECYCLE", &allowed);
+
+    Ok(SignedLeftoverReport {
+        report,
+        action_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
+}
+
+#[tauri::command]
+pub async fn cancel_leftover_scan(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    Ok(state.trigger_leftover_cancel())
+}
+
+#[tauri::command]
+pub async fn recycle_leftover_folders(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    action_token: String,
+) -> Result<LeftoverCleanupResult, CommandError> {
+    // Zero-Trust Backend Verification: every leftover folder must come from the signed Rust scan!
+    state
+        .token_manager
+        .verify_catalog_subset_token(&action_token, "LEFTOVER_RECYCLE", &paths)
+        .map_err(CommandError::from)?;
+
+    tokio::task::spawn_blocking(move || core_recycle_leftover_folders(&paths))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn inspect_compression_candidate(
+    state: State<'_, AppState>,
+    folder_path: String,
+) -> Result<SignedCompressionInspection, CommandError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_compactor_cancel(Some(cancel.clone()));
+
+    let res = tokio::task::spawn_blocking(move || {
+        core_inspect_compression_candidate(Path::new(&folder_path), &cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+
+    state.set_compactor_cancel(None);
+    let inspection = res?;
+    let bound_path = normalize_for_compare(Path::new(&inspection.folder_path));
+    let issued = state
+        .token_manager
+        .issue_action_token("WOF_COMPRESS", &[bound_path]);
+
+    Ok(SignedCompressionInspection {
+        inspection,
+        action_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
+}
+
+#[tauri::command]
+pub async fn compress_folder_in_place(
+    state: State<'_, AppState>,
+    folder_path: String,
+    algorithm: CompressionAlgorithm,
+    verify_blake3: bool,
+    action_token: String,
+) -> Result<CompressionResult, CommandError> {
+    // Zero-Trust Backend Verification: reject tampered folder paths or replayed tokens!
+    let bound_path = normalize_for_compare(Path::new(&folder_path));
+    state
+        .token_manager
+        .verify_and_consume_action_token(&action_token, "WOF_COMPRESS", &[bound_path])
+        .map_err(CommandError::from)?;
+
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_compactor_cancel(Some(cancel.clone()));
+
+    let res = tokio::task::spawn_blocking(move || {
+        core_compress_folder_in_place(Path::new(&folder_path), algorithm, verify_blake3, &cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+
+    state.set_compactor_cancel(None);
+    res
+}
+
+#[tauri::command]
+pub async fn decompress_folder_in_place(
+    state: State<'_, AppState>,
+    folder_path: String,
+) -> Result<DecompressionResult, CommandError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_compactor_cancel(Some(cancel.clone()));
+
+    let res = tokio::task::spawn_blocking(move || {
+        core_decompress_folder_in_place(Path::new(&folder_path), &cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+
+    state.set_compactor_cancel(None);
+    res
+}
+
+#[tauri::command]
+pub async fn cancel_compactor(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    Ok(state.trigger_compactor_cancel())
 }
 
 fn emit_job_outcome(

@@ -240,6 +240,14 @@ pub fn run() {
             commands::scan_similar_photos,
             commands::cancel_photo_scan,
             commands::resolve_photo_duplicates,
+            // DriveShift v4.0 Phase 3: Orphaned App Leftovers & NTFS WOF LZX Compactor
+            commands::discover_orphaned_leftovers,
+            commands::cancel_leftover_scan,
+            commands::recycle_leftover_folders,
+            commands::inspect_compression_candidate,
+            commands::compress_folder_in_place,
+            commands::decompress_folder_in_place,
+            commands::cancel_compactor,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DriveShift application");

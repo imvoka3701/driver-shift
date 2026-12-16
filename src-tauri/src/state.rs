@@ -14,6 +14,8 @@ pub struct AppState {
     pub autopilot_control: Mutex<Option<TransferControl>>,
     pub xray_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub photo_cancel: Mutex<Option<Arc<AtomicBool>>>,
+    pub leftover_cancel: Mutex<Option<Arc<AtomicBool>>>,
+    pub compactor_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub token_manager: ExecutionTokenManager,
     pub scan_cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
     pub queue_running: Arc<AtomicBool>,
@@ -31,6 +33,8 @@ impl AppState {
             autopilot_control: Mutex::new(None),
             xray_cancel: Mutex::new(None),
             photo_cancel: Mutex::new(None),
+            leftover_cancel: Mutex::new(None),
+            compactor_cancel: Mutex::new(None),
             token_manager: ExecutionTokenManager::default(),
             scan_cancels: Mutex::new(HashMap::new()),
             queue_running: Arc::new(AtomicBool::new(false)),
@@ -66,6 +70,48 @@ impl AppState {
 
     pub fn trigger_xray_cancel(&self) -> bool {
         let guard = self.xray_cancel.lock().expect("xray_cancel mutex poisoned");
+        if let Some(ref flag) = *guard {
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_leftover_cancel(&self, cancel: Option<Arc<AtomicBool>>) {
+        let mut guard = self
+            .leftover_cancel
+            .lock()
+            .expect("leftover_cancel mutex poisoned");
+        *guard = cancel;
+    }
+
+    pub fn trigger_leftover_cancel(&self) -> bool {
+        let guard = self
+            .leftover_cancel
+            .lock()
+            .expect("leftover_cancel mutex poisoned");
+        if let Some(ref flag) = *guard {
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_compactor_cancel(&self, cancel: Option<Arc<AtomicBool>>) {
+        let mut guard = self
+            .compactor_cancel
+            .lock()
+            .expect("compactor_cancel mutex poisoned");
+        *guard = cancel;
+    }
+
+    pub fn trigger_compactor_cancel(&self) -> bool {
+        let guard = self
+            .compactor_cancel
+            .lock()
+            .expect("compactor_cancel mutex poisoned");
         if let Some(ref flag) = *guard {
             flag.store(true, std::sync::atomic::Ordering::SeqCst);
             true

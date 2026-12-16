@@ -9,13 +9,19 @@ import type {
   AutopilotStepProgress,
   CacheCleanResult,
   CockpitSubTab,
+  CompressionAlgorithm,
+  CompressionInspection,
+  CompressionResult,
   ContextMenuDetails,
+  DecompressionResult,
   DetectedPreset,
   DraftQueueItem,
   DriveInfo,
   DuplicateScanReport,
   InterruptedJobInfo,
   JobStatus,
+  LeftoverCleanupResult,
+  LeftoverScanReport,
   LockingProcess,
   MoveMode,
   PhotoDedupAction,
@@ -138,6 +144,19 @@ interface AppStoreState {
   photoResolving: boolean;
   photoSimilarityLevel: PhotoSimilarityLevel;
 
+  // DriveShift v4.0 Phase 3: Orphaned App Leftovers & NTFS WOF LZX Compactor State
+  leftoverReport: LeftoverScanReport | null;
+  leftoverToken: string | null;
+  leftoverScanning: boolean;
+  leftoverCleaning: boolean;
+  compactorInspection: CompressionInspection | null;
+  compactorToken: string | null;
+  compactorAlgorithm: CompressionAlgorithm;
+  compactorVerifyBlake3: boolean;
+  compactorBusy: boolean;
+  compactorLastResult: CompressionResult | null;
+  compactorLastDecompress: DecompressionResult | null;
+
   // Toast feedback
   toasts: ToastMessage[];
 
@@ -249,6 +268,21 @@ interface AppStoreState {
     action: PhotoDedupAction
   ) => Promise<PhotoResolveResult | null>;
 
+  // v4.0 Phase 3: Orphaned Leftovers & NTFS WOF LZX Compactor Actions
+  runLeftoverScan: (minSizeMb?: number, minStaleDays?: number) => Promise<void>;
+  cancelActiveLeftoverScan: () => Promise<void>;
+  recycleSelectedLeftovers: (
+    paths: string[]
+  ) => Promise<LeftoverCleanupResult | null>;
+  setCompactorAlgorithm: (algorithm: CompressionAlgorithm) => void;
+  setCompactorVerifyBlake3: (verify: boolean) => void;
+  inspectCompactorFolder: (folderPath: string) => Promise<void>;
+  runCompressFolder: (folderPath: string) => Promise<CompressionResult | null>;
+  runDecompressFolder: (
+    folderPath: string
+  ) => Promise<DecompressionResult | null>;
+  cancelActiveCompactor: () => Promise<void>;
+
   // Event handlers
   handleDropSizeUpdated: (sourcePath: string, sizeBytes: number, fileCount: number) => void;
   handleDropLocksUpdated: (sourcePath: string, lockingProcesses: LockingProcess[]) => void;
@@ -351,6 +385,17 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   photoScanning: false,
   photoResolving: false,
   photoSimilarityLevel: "NEAR_DUPLICATE",
+  leftoverReport: null,
+  leftoverToken: null,
+  leftoverScanning: false,
+  leftoverCleaning: false,
+  compactorInspection: null,
+  compactorToken: null,
+  compactorAlgorithm: "XPRESS8K",
+  compactorVerifyBlake3: true,
+  compactorBusy: false,
+  compactorLastResult: null,
+  compactorLastDecompress: null,
 
   toasts: [],
 
@@ -1085,6 +1130,207 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       );
       return null;
     }
+  },
+
+  runLeftoverScan: async (minSizeMb = 5, minStaleDays = 14) => {
+    const isEn = get().bootstrap?.settings.language === "en";
+    set({ leftoverScanning: true });
+    try {
+      const signed = await api.discoverOrphanedLeftovers(minSizeMb, minStaleDays);
+      set({
+        leftoverReport: signed.report,
+        leftoverToken: signed.actionToken,
+        leftoverScanning: false,
+      });
+      const mb = (signed.report.totalReclaimableBytes / (1024 * 1024)).toFixed(1);
+      get().pushToast(
+        "success",
+        isEn
+          ? `Found ${signed.report.candidates.length} orphaned leftover folder(s) (${mb} MB) in ${signed.report.durationMs} ms.`
+          : `Tìm thấy ${signed.report.candidates.length} thư mục tàn dư (${mb} MB) trong ${signed.report.durationMs} ms.`
+      );
+    } catch (err: unknown) {
+      set({ leftoverScanning: false });
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      const isCancelled = msg.toLowerCase().includes("cancel");
+      get().pushToast(
+        isCancelled ? "info" : "error",
+        isCancelled
+          ? isEn
+            ? "Leftover scan cancelled."
+            : "Đã hủy quét tàn dư ứng dụng."
+          : isEn
+            ? `Leftover scan failed: ${msg}`
+            : `Lỗi quét tàn dư: ${msg}`
+      );
+    }
+  },
+
+  cancelActiveLeftoverScan: async () => {
+    await api.cancelLeftoverScan();
+  },
+
+  recycleSelectedLeftovers: async (paths) => {
+    const token = get().leftoverToken;
+    if (!token || paths.length === 0) return null;
+    const isEn = get().bootstrap?.settings.language === "en";
+    set({ leftoverCleaning: true });
+    try {
+      const res = await api.recycleLeftoverFolders(paths, token);
+      set({ leftoverCleaning: false });
+      const mb = (res.cleanedBytes / (1024 * 1024)).toFixed(1);
+      get().pushToast(
+        res.failures.length === 0 ? "success" : "warning",
+        isEn
+          ? `Moved ${res.recycledCount} leftover folder(s) (${mb} MB) to Recycle Bin.`
+          : `Đã đưa ${res.recycledCount} thư mục tàn dư (${mb} MB) vào Thùng rác (khôi phục được).`
+      );
+      await Promise.all([get().refreshDrives(), get().runLeftoverScan()]);
+      return res;
+    } catch (err: unknown) {
+      set({ leftoverCleaning: false });
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      get().pushToast(
+        "error",
+        isEn ? `Leftover cleanup failed: ${msg}` : `Không thể dọn tàn dư: ${msg}`
+      );
+      return null;
+    }
+  },
+
+  setCompactorAlgorithm: (compactorAlgorithm) => set({ compactorAlgorithm }),
+  setCompactorVerifyBlake3: (compactorVerifyBlake3) =>
+    set({ compactorVerifyBlake3 }),
+
+  inspectCompactorFolder: async (folderPath) => {
+    const isEn = get().bootstrap?.settings.language === "en";
+    set({
+      compactorBusy: true,
+      compactorLastResult: null,
+      compactorLastDecompress: null,
+    });
+    try {
+      const signed = await api.inspectCompressionCandidate(folderPath);
+      set({
+        compactorInspection: signed.inspection,
+        compactorToken: signed.actionToken,
+        compactorBusy: false,
+      });
+      const estMb = (
+        signed.inspection.estimatedAdditionalSavingsBytes /
+        (1024 * 1024)
+      ).toFixed(1);
+      get().pushToast(
+        "info",
+        isEn
+          ? `Inspected ${signed.inspection.totalFiles} files in ${signed.inspection.durationMs} ms (est. ~${estMb} MB savings).`
+          : `Đã phân tích ${signed.inspection.totalFiles} tệp trong ${signed.inspection.durationMs} ms (ước tiết kiệm ~${estMb} MB).`
+      );
+    } catch (err: unknown) {
+      set({ compactorBusy: false });
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      get().pushToast(
+        "error",
+        isEn ? `Inspection failed: ${msg}` : `Không thể phân tích thư mục: ${msg}`
+      );
+    }
+  },
+
+  runCompressFolder: async (folderPath) => {
+    const token = get().compactorToken;
+    const algorithm = get().compactorAlgorithm;
+    const verifyBlake3 = get().compactorVerifyBlake3;
+    const isEn = get().bootstrap?.settings.language === "en";
+    if (!token) {
+      get().pushToast(
+        "warning",
+        isEn
+          ? "Please inspect the folder first so Rust can issue a signed compression token."
+          : "Vui lòng phân tích thư mục trước để lõi Rust cấp mã xác thực nén."
+      );
+      return null;
+    }
+    set({ compactorBusy: true, compactorLastDecompress: null });
+    try {
+      const res = await api.compressFolderInPlace(
+        folderPath,
+        algorithm,
+        verifyBlake3,
+        token
+      );
+      set({
+        compactorBusy: false,
+        compactorToken: null,
+        compactorLastResult: res,
+      });
+      const savedMb = (res.bytesSaved / (1024 * 1024)).toFixed(1);
+      get().pushToast(
+        "success",
+        isEn
+          ? `Compressed ${res.compressedFiles} files (${algorithm}) and freed ${savedMb} MB on disk.`
+          : `Đã nén trong suốt ${res.compressedFiles} tệp (${algorithm}), tiết kiệm thật ${savedMb} MB trên ổ đĩa.`
+      );
+      await Promise.all([
+        get().refreshDrives(),
+        get().inspectCompactorFolder(folderPath),
+      ]);
+      return res;
+    } catch (err: unknown) {
+      set({ compactorBusy: false });
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      get().pushToast(
+        "error",
+        isEn ? `Compression failed: ${msg}` : `Lỗi nén NTFS WOF: ${msg}`
+      );
+      return null;
+    }
+  },
+
+  runDecompressFolder: async (folderPath) => {
+    const isEn = get().bootstrap?.settings.language === "en";
+    set({ compactorBusy: true, compactorLastResult: null });
+    try {
+      const res = await api.decompressFolderInPlace(folderPath);
+      set({ compactorBusy: false, compactorLastDecompress: res });
+      get().pushToast(
+        "success",
+        isEn
+          ? `Restored ${res.decompressedFiles} file(s) to raw uncompressed NTFS storage.`
+          : `Đã giải nén ${res.decompressedFiles} tệp về trạng thái NTFS nguyên bản.`
+      );
+      await Promise.all([
+        get().refreshDrives(),
+        get().inspectCompactorFolder(folderPath),
+      ]);
+      return res;
+    } catch (err: unknown) {
+      set({ compactorBusy: false });
+      const msg =
+        typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err);
+      get().pushToast(
+        "error",
+        isEn ? `Decompression failed: ${msg}` : `Lỗi giải nén NTFS: ${msg}`
+      );
+      return null;
+    }
+  },
+
+  cancelActiveCompactor: async () => {
+    await api.cancelCompactor();
   },
 
   refreshDrives: async () => {

@@ -20,19 +20,24 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::cleaner::{clean_safe_caches, discover_safe_caches, SafeCacheCandidate};
+use crate::compactor::{compress_folder_in_place, CompressionAlgorithm};
 use crate::db::Database;
 use crate::dedup::{resolve_duplicates, scan_duplicates, DedupAction, DedupResolutionRequest};
 use crate::engine::{ProgressCallback, TransferControl, TransferEngine};
 use crate::error::{DriveShiftError, Result};
+use crate::leftovers::{
+    discover_orphaned_leftovers, recycle_leftover_folders, LeftoverCandidate, LeftoverConfidence,
+};
 use crate::models::{
     JobRequest, JobStatus, LockingProcess, MoveMode, TransferProgress, VerifyLevel,
 };
-use crate::presets::{discover_presets, DetectedPreset, PresetSafety};
+use crate::presets::{discover_presets, DetectedPreset, PresetCategory, PresetSafety};
 use crate::win_api::drives::get_drive_info_for_path;
 use crate::win_api::extended_path::{
     extract_drive_letter, normalize_for_compare, strip_extended_prefix,
 };
 use crate::win_api::known_folder::detect_known_folder;
+use crate::xray::classify_xray_protection;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -82,6 +87,17 @@ pub enum PlanStepKind {
         mode: MoveMode,
         #[serde(rename = "knownFolderGuid")]
         known_folder_guid: Option<String>,
+    },
+    CleanLeftoverFolder {
+        #[serde(rename = "folderPath")]
+        folder_path: String,
+        #[serde(rename = "useRecycleBin")]
+        use_recycle_bin: bool,
+    },
+    CompressFolderLzx {
+        #[serde(rename = "folderPath")]
+        folder_path: String,
+        algorithm: CompressionAlgorithm,
     },
 }
 
@@ -229,18 +245,27 @@ pub fn solve_storage_goal(
         .unwrap_or(false);
     let single_drive_mode = !target_drive_valid;
     let src_root_str = format!("{src_letter}:\\");
-    let current_free_bytes = get_drive_info_for_path(Path::new(&src_root_str))
-        .map(|d| d.free_bytes)
-        .unwrap_or(0);
+    let src_drive_info = get_drive_info_for_path(Path::new(&src_root_str)).ok();
+    let current_free_bytes = src_drive_info.as_ref().map(|d| d.free_bytes).unwrap_or(0);
+    let src_supports_ntfs = src_drive_info
+        .as_ref()
+        .map(|d| d.file_system.eq_ignore_ascii_case("NTFS"))
+        .unwrap_or(false);
 
-    // Parallel discovery across Safe Caches + Smart App Presets (+ optional Dedup root)
-    let (caches_res, presets_res) = rayon::join(
-        || discover_safe_caches(cancel),
-        || discover_presets(db, 20 * 1024 * 1024, cancel),
+    // Parallel discovery across Safe Caches + Smart App Presets + High-Confidence Orphaned Leftovers
+    let ((caches_res, presets_res), leftovers_res) = rayon::join(
+        || {
+            rayon::join(
+                || discover_safe_caches(cancel),
+                || discover_presets(db, 20 * 1024 * 1024, cancel),
+            )
+        },
+        || discover_orphaned_leftovers(25 * 1024 * 1024, 30, cancel),
     );
 
     let caches = caches_res.unwrap_or_default();
     let presets = presets_res.unwrap_or_default();
+    let leftovers = leftovers_res.map(|r| r.candidates).unwrap_or_default();
 
     let mut candidates = Vec::new();
     let mut used_targets = HashSet::new();
@@ -294,7 +319,24 @@ pub fn solve_storage_goal(
         }
     }
 
-    // 3. Smart App & Ecosystem Presets strictly on source_drive when a valid secondary NTFS target exists
+    // 2.5. High-confidence orphaned leftovers of uninstalled apps on source_drive (safety score: 86, Recycle Bin)
+    for cand in leftovers {
+        if cand.confidence != LeftoverConfidence::High {
+            continue;
+        }
+        if !drive_matches(&cand.path, src_letter) {
+            continue;
+        }
+        let norm = normalize_for_compare(Path::new(&cand.path));
+        if !claimed_source_paths.insert(norm) {
+            continue;
+        }
+        candidates.push(leftover_to_step(&cand));
+    }
+
+    // 3. Smart App & Ecosystem Presets strictly on source_drive:
+    //    - Multi-drive mode: relocate via atomic BLAKE3 + NTFS Junction / Known Folder.
+    //    - Single-drive C: mode: apply transparent in-place NTFS WOF XPRESS8K compression (zero Junction)!
     if !single_drive_mode {
         let clean_vault = strip_extended_prefix(Path::new(trimmed_vault));
         for p in presets {
@@ -314,6 +356,35 @@ pub fn solve_storage_goal(
             if let Some(step) = preset_to_step(&p, &clean_vault, &mut used_targets) {
                 candidates.push(step);
             }
+        }
+    } else if src_supports_ntfs {
+        for p in presets {
+            if p.already_relocated || p.size_bytes < 100 * 1024 * 1024 {
+                continue;
+            }
+            if !drive_matches(&p.path, src_letter) {
+                continue;
+            }
+            if !strategy_allows_preset(req.strategy, p.safety) {
+                continue;
+            }
+            if !matches!(
+                p.category,
+                PresetCategory::Developer
+                    | PresetCategory::Games
+                    | PresetCategory::Creative
+                    | PresetCategory::AiModels
+            ) {
+                continue;
+            }
+            let p_path = Path::new(&p.path);
+            if claimed_source_paths.contains(&normalize_for_compare(p_path)) {
+                continue;
+            }
+            if classify_xray_protection(p_path, true, false, false).is_some() {
+                continue;
+            }
+            candidates.push(preset_to_wof_compress_step(&p));
         }
     }
 
@@ -787,6 +858,90 @@ pub fn execute_autopilot_plan_with_options(
                     }
                 }
             }
+            PlanStepKind::CleanLeftoverFolder { folder_path, .. } => {
+                match recycle_leftover_folders(std::slice::from_ref(folder_path)) {
+                    Ok(res) if res.recycled_count > 0 && res.failures.is_empty() => {
+                        total_reclaimed = total_reclaimed.saturating_add(res.cleaned_bytes);
+                        succeeded_count += 1;
+                        outcomes.push(PlanStepOutcome {
+                            step_id: step.id.clone(),
+                            title: step.title_en.clone(),
+                            succeeded: true,
+                            reclaimed_bytes: res.cleaned_bytes,
+                            relocated_item_id: None,
+                            error: None,
+                            locking_processes: None,
+                        });
+                    }
+                    Ok(res) => {
+                        failed_count += 1;
+                        outcomes.push(PlanStepOutcome {
+                            step_id: step.id.clone(),
+                            title: step.title_en.clone(),
+                            succeeded: false,
+                            reclaimed_bytes: res.cleaned_bytes,
+                            relocated_item_id: None,
+                            error: res
+                                .failures
+                                .first()
+                                .map(|f| f.reason.clone())
+                                .or_else(|| Some("Không thể đưa thư mục tàn dư vào Thùng rác.".into())),
+                            locking_processes: None,
+                        });
+                    }
+                    Err(e) => {
+                        failed_count += 1;
+                        outcomes.push(PlanStepOutcome {
+                            step_id: step.id.clone(),
+                            title: step.title_en.clone(),
+                            succeeded: false,
+                            reclaimed_bytes: 0,
+                            relocated_item_id: None,
+                            error: Some(e.to_string()),
+                            locking_processes: None,
+                        });
+                    }
+                }
+            }
+            PlanStepKind::CompressFolderLzx {
+                folder_path,
+                algorithm,
+            } => match compress_folder_in_place(
+                Path::new(folder_path),
+                *algorithm,
+                true,
+                &ctrl.cancel_flag(),
+            ) {
+                Ok(res) => {
+                    total_reclaimed = total_reclaimed.saturating_add(res.bytes_saved);
+                    succeeded_count += 1;
+                    outcomes.push(PlanStepOutcome {
+                        step_id: step.id.clone(),
+                        title: step.title_en.clone(),
+                        succeeded: true,
+                        reclaimed_bytes: res.bytes_saved,
+                        relocated_item_id: None,
+                        error: None,
+                        locking_processes: None,
+                    });
+                }
+                Err(DriveShiftError::Cancelled) => {
+                    cancelled = true;
+                    break;
+                }
+                Err(e) => {
+                    failed_count += 1;
+                    outcomes.push(PlanStepOutcome {
+                        step_id: step.id.clone(),
+                        title: step.title_en.clone(),
+                        succeeded: false,
+                        reclaimed_bytes: 0,
+                        relocated_item_id: None,
+                        error: Some(e.to_string()),
+                        locking_processes: None,
+                    });
+                }
+            },
         }
 
         completed_before_bytes = completed_before_bytes.saturating_add(step.reclaimable_bytes);
@@ -971,6 +1126,54 @@ fn preset_to_step(
         // Estimate ~250 MB/s conservative copy+verify throughput
         estimated_seconds: (p.size_bytes / (250 * 1024 * 1024)).max(2),
     })
+}
+
+fn leftover_to_step(c: &LeftoverCandidate) -> AutopilotPlanStep {
+    AutopilotPlanStep {
+        id: c.id.clone(),
+        kind: PlanStepKind::CleanLeftoverFolder {
+            folder_path: c.path.clone(),
+            use_recycle_bin: true,
+        },
+        title_vi: format!("Dọn tàn dư app đã gỡ ({})", c.name),
+        title_en: format!("Clean orphaned leftover ({})", c.name),
+        reason_vi: c.reason_vi.clone(),
+        reason_en: c.reason_en.clone(),
+        path: c.path.clone(),
+        reclaimable_bytes: c.size_bytes,
+        safety_score: 86,
+        reversible: true,
+        requires_app_close: false,
+        selected: false,
+        estimated_seconds: (c.size_bytes / (300 * 1024 * 1024)).max(1),
+    }
+}
+
+fn preset_to_wof_compress_step(p: &DetectedPreset) -> AutopilotPlanStep {
+    // Conservative 25% space savings estimate for transparent NTFS WOF XPRESS8K compression
+    let est_savings = (p.size_bytes / 4).max(1);
+    AutopilotPlanStep {
+        id: format!("compress-{}", p.id),
+        kind: PlanStepKind::CompressFolderLzx {
+            folder_path: p.path.clone(),
+            algorithm: CompressionAlgorithm::Xpress8k,
+        },
+        title_vi: format!("Nén trong suốt tại chỗ ({})", p.name),
+        title_en: format!("In-place NTFS compress ({})", p.name),
+        reason_vi:
+            "Nén NTFS WOF XPRESS8K tại chỗ trên ổ C: — không đổi đường dẫn, không cần ổ thứ 2, giải nén 1 chạm."
+                .into(),
+        reason_en:
+            "In-place NTFS WOF XPRESS8K compression on C: — zero path changes, works on single-drive PCs, 1-click reversible."
+                .into(),
+        path: p.path.clone(),
+        reclaimable_bytes: est_savings,
+        safety_score: 90,
+        reversible: true,
+        requires_app_close: false,
+        selected: false,
+        estimated_seconds: (p.size_bytes / (120 * 1024 * 1024)).max(2),
+    }
 }
 
 fn strategy_allows_preset(strategy: SolveStrategy, safety: PresetSafety) -> bool {

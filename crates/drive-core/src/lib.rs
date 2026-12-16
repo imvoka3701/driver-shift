@@ -15,12 +15,14 @@
 
 pub mod autopilot;
 pub mod cleaner;
+pub mod compactor;
 pub mod db;
 pub mod dedup;
 pub mod engine;
 pub mod error;
 pub mod growth;
 pub mod intent;
+pub mod leftovers;
 pub mod media_dedup;
 pub mod models;
 pub mod presets;

@@ -37,6 +37,10 @@ impl TransferControl {
         self.cancel_requested.load(Ordering::SeqCst)
     }
 
+    pub fn cancel_flag(&self) -> Arc<AtomicBool> {
+        self.cancel_requested.clone()
+    }
+
     pub fn check(&self) -> Result<()> {
         if self.is_cancelled() {
             Err(DriveShiftError::Cancelled)

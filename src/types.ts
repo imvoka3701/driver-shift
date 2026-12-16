@@ -453,6 +453,16 @@ export type PlanStepKind =
       targetPath: string;
       mode: MoveMode;
       knownFolderGuid: string | null;
+    }
+  | {
+      type: "CLEAN_LEFTOVER_FOLDER";
+      folderPath: string;
+      useRecycleBin: boolean;
+    }
+  | {
+      type: "COMPRESS_FOLDER_LZX";
+      folderPath: string;
+      algorithm: CompressionAlgorithm;
     };
 
 export interface AutopilotPlanStep {
@@ -663,6 +673,7 @@ export type CockpitSubTab =
   | "presets"
   | "xray"
   | "photos"
+  | "optimize"
   | "scanner"
   | "dedup";
 export type VaultSubTab = "links" | "history";
@@ -853,4 +864,96 @@ export interface PhotoResolveResult {
   reclaimedBytes: number;
   blockedCount: number;
   failures: PhotoResolveFailure[];
+}
+
+// ============================================================================
+// DriveShift v4.0 Phase 3: Orphaned App Leftovers & NTFS WOF LZX Compactor
+// ============================================================================
+
+export type CompressionAlgorithm = "XPRESS8K" | "XPRESS16K" | "LZX";
+
+export interface CompressionInspection {
+  folderPath: string;
+  supportsWofNtfs: boolean;
+  logicalBytes: number;
+  onDiskBytes: number;
+  alreadySavedBytes: number;
+  totalFiles: number;
+  eligibleFiles: number;
+  eligibleBytes: number;
+  estimatedAdditionalSavingsBytes: number;
+  durationMs: number;
+}
+
+export interface SignedCompressionInspection {
+  inspection: CompressionInspection;
+  actionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export interface CompressionResult {
+  folderPath: string;
+  algorithm: CompressionAlgorithm;
+  compressedFiles: number;
+  skippedIncompressible: number;
+  skippedLocked: number;
+  skippedProtected: number;
+  failedFiles: number;
+  logicalBytesBefore: number;
+  onDiskBytesBefore: number;
+  onDiskBytesAfter: number;
+  bytesSaved: number;
+  blake3VerifiedFiles: number;
+  durationMs: number;
+}
+
+export interface DecompressionResult {
+  folderPath: string;
+  decompressedFiles: number;
+  skippedLocked: number;
+  onDiskBytesBefore: number;
+  onDiskBytesAfter: number;
+  durationMs: number;
+}
+
+export type LeftoverConfidence = "HIGH" | "MEDIUM";
+
+export interface LeftoverCandidate {
+  id: string;
+  name: string;
+  path: string;
+  parentLabel: string;
+  sizeBytes: number;
+  fileCount: number;
+  staleDays: number;
+  confidence: LeftoverConfidence;
+  reasonVi: string;
+  reasonEn: string;
+}
+
+export interface LeftoverScanReport {
+  scanId: string;
+  installedSignatureCount: number;
+  candidates: LeftoverCandidate[];
+  totalReclaimableBytes: number;
+  durationMs: number;
+}
+
+export interface SignedLeftoverReport {
+  report: LeftoverScanReport;
+  actionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export interface LeftoverCleanupFailure {
+  path: string;
+  code: string;
+  reason: string;
+}
+
+export interface LeftoverCleanupResult {
+  recycledCount: number;
+  cleanedBytes: number;
+  blockedCount: number;
+  failures: LeftoverCleanupFailure[];
 }

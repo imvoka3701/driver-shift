@@ -1,4 +1,5 @@
 import {
+  Archive,
   ArrowRightLeft,
   CopyCheck,
   Images,
@@ -12,6 +13,7 @@ import { useAppStore } from "../stores/useAppStore";
 import type { CockpitSubTab } from "../types";
 import { DedupPage } from "./DedupPage";
 import { MovePage } from "./MovePage";
+import { OptimizePage } from "./OptimizePage";
 import { PhotoDedupPage } from "./PhotoDedupPage";
 import { PresetsPage } from "./PresetsPage";
 import { ScannerPage } from "./ScannerPage";
@@ -23,6 +25,9 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
   const draftCount = useAppStore((s) => s.draftQueue.length);
   const dedupCount = useAppStore((s) => s.dedupReport?.groups.length ?? 0);
   const photoGroups = useAppStore((s) => s.photoReport?.groups.length ?? 0);
+  const leftoverCount = useAppStore(
+    (s) => s.leftoverReport?.candidates.length ?? 0
+  );
   const xrayHidden = useAppStore(
     (s) =>
       (s.xrayReport?.hiddenFileCount ?? 0) + (s.xrayReport?.adsStreamCount ?? 0)
@@ -58,6 +63,12 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
       label: isEn ? "Similar Photos" : "Lọc Ảnh Trùng",
       icon: Images,
       badge: photoGroups > 0 ? photoGroups : undefined,
+    },
+    {
+      id: "optimize",
+      label: isEn ? "Leftovers & LZX" : "Tàn dư & Nén LZX",
+      icon: Archive,
+      badge: leftoverCount > 0 ? leftoverCount : undefined,
     },
     {
       id: "scanner",
@@ -116,6 +127,7 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
       {subTab === "presets" && <PresetsPage />}
       {subTab === "xray" && <XrayPage />}
       {subTab === "photos" && <PhotoDedupPage />}
+      {subTab === "optimize" && <OptimizePage />}
       {subTab === "scanner" && <ScannerPage />}
       {subTab === "dedup" && <DedupPage />}
     </div>

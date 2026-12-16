@@ -10,7 +10,10 @@ import type {
   AutopilotStepProgress,
   CacheCleanResult,
   CloseResult,
+  CompressionAlgorithm,
+  CompressionResult,
   ContextMenuDetails,
+  DecompressionResult,
   DedupResolutionRequest,
   DedupResolutionResult,
   DetectedPreset,
@@ -20,6 +23,7 @@ import type {
   InterruptedJobInfo,
   JobRequest,
   JobStatus,
+  LeftoverCleanupResult,
   LockingProcess,
   MoveMode,
   ParsedIntent,
@@ -38,6 +42,8 @@ import type {
   SafetyIssue,
   ScannedCandidate,
   SignedAutopilotPlan,
+  SignedCompressionInspection,
+  SignedLeftoverReport,
   SignedPhotoScanReport,
   SignedXrayReport,
   SolveGoalRequest,
@@ -259,6 +265,44 @@ export const api = {
       request,
       actionToken,
     }),
+
+  // DriveShift v4.0 Phase 3: Orphaned App Leftovers & NTFS WOF LZX Compactor IPC
+  discoverOrphanedLeftovers: (minSizeMb?: number, minStaleDays?: number) =>
+    invoke<SignedLeftoverReport>("discover_orphaned_leftovers", {
+      minSizeMb,
+      minStaleDays,
+    }),
+
+  cancelLeftoverScan: () => invoke<boolean>("cancel_leftover_scan"),
+
+  recycleLeftoverFolders: (paths: string[], actionToken: string) =>
+    invoke<LeftoverCleanupResult>("recycle_leftover_folders", {
+      paths,
+      actionToken,
+    }),
+
+  inspectCompressionCandidate: (folderPath: string) =>
+    invoke<SignedCompressionInspection>("inspect_compression_candidate", {
+      folderPath,
+    }),
+
+  compressFolderInPlace: (
+    folderPath: string,
+    algorithm: CompressionAlgorithm,
+    verifyBlake3: boolean,
+    actionToken: string
+  ) =>
+    invoke<CompressionResult>("compress_folder_in_place", {
+      folderPath,
+      algorithm,
+      verifyBlake3,
+      actionToken,
+    }),
+
+  decompressFolderInPlace: (folderPath: string) =>
+    invoke<DecompressionResult>("decompress_folder_in_place", { folderPath }),
+
+  cancelCompactor: () => invoke<boolean>("cancel_compactor"),
 };
 
 export async function pickFolders(title?: string): Promise<string[]> {
