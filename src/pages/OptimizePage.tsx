@@ -3,16 +3,19 @@ import {
   Archive,
   CheckCircle2,
   FolderOpen,
-  FolderSearch,
   FolderX,
-  HardDrive,
-  RefreshCw,
   RotateCcw,
-  ShieldCheck,
   Square,
   Trash2,
 } from "lucide-react";
-import { cn, formatBytes } from "../lib/format";
+import {
+  IosAppIcon,
+  IosListRow,
+  IosSection,
+  IosSegmentedControl,
+  IosSwitch,
+} from "../components/ios/IosPrimitives";
+import { formatBytes } from "../lib/format";
 import { useLanguage } from "../lib/i18n";
 import { api, pickSingleFolder } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
@@ -25,20 +28,15 @@ export function OptimizePage() {
   const isEn = lang === "en";
 
   const [section, setSection] = useState<OptimizeSection>("compactor");
-  const [folderInput, setFolderInput] = useState("");
-  const [minSizeMb, setMinSizeMb] = useState(5);
-  const [minStaleDays, setMinStaleDays] = useState(14);
   const [selectedLeftovers, setSelectedLeftovers] = useState<string[]>([]);
 
   const presets = useAppStore((s) => s.presets);
 
-  // Compactor store
+  // Compactor
   const inspection = useAppStore((s) => s.compactorInspection);
   const compactorToken = useAppStore((s) => s.compactorToken);
   const algorithm = useAppStore((s) => s.compactorAlgorithm);
   const setAlgorithm = useAppStore((s) => s.setCompactorAlgorithm);
-  const verifyBlake3 = useAppStore((s) => s.compactorVerifyBlake3);
-  const setVerifyBlake3 = useAppStore((s) => s.setCompactorVerifyBlake3);
   const compactorBusy = useAppStore((s) => s.compactorBusy);
   const lastCompress = useAppStore((s) => s.compactorLastResult);
   const lastDecompress = useAppStore((s) => s.compactorLastDecompress);
@@ -47,7 +45,7 @@ export function OptimizePage() {
   const runDecompress = useAppStore((s) => s.runDecompressFolder);
   const cancelCompactor = useAppStore((s) => s.cancelActiveCompactor);
 
-  // Leftovers store
+  // Leftovers
   const leftoverReport = useAppStore((s) => s.leftoverReport);
   const leftoverScanning = useAppStore((s) => s.leftoverScanning);
   const leftoverCleaning = useAppStore((s) => s.leftoverCleaning);
@@ -77,34 +75,16 @@ export function OptimizePage() {
 
   const handlePickCompactorFolder = async () => {
     const picked = await pickSingleFolder(
-      isEn
-        ? "Select NTFS folder to inspect & compress"
-        : "Chọn thư mục NTFS cần phân tích & nén trong suốt"
+      isEn ? "Choose folder to compress in place" : "Chọn thư mục muốn nén gọn"
     );
     if (picked) {
-      setFolderInput(picked);
       await inspectFolder(picked);
     }
-  };
-
-  const handleInspectClick = async () => {
-    const target = folderInput.trim();
-    if (!target) return;
-    await inspectFolder(target);
   };
 
   const handleToggleLeftover = (path: string) => {
     setSelectedLeftovers((prev) =>
       prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]
-    );
-  };
-
-  const handleSelectHighConfidence = () => {
-    if (!leftoverReport) return;
-    setSelectedLeftovers(
-      leftoverReport.candidates
-        .filter((c) => c.confidence === "HIGH")
-        .map((c) => c.path)
     );
   };
 
@@ -116,33 +96,6 @@ export function OptimizePage() {
     }
   };
 
-  const algorithms: {
-    id: CompressionAlgorithm;
-    title: string;
-    descVi: string;
-    descEn: string;
-  }[] = [
-    {
-      id: "XPRESS8K",
-      title: "XPRESS8K",
-      descVi: "Cân bằng tốc độ đọc & tỉ lệ nén — khuyên dùng cho SDK, app làm việc",
-      descEn: "Balanced read speed & ratio — best for dev SDKs and active apps",
-    },
-    {
-      id: "XPRESS16K",
-      title: "XPRESS16K",
-      descVi: "Nén chặt hơn cho thư mục game & asset đồ họa lớn",
-      descEn: "Tighter compression for heavy game assets & creative libraries",
-    },
-    {
-      id: "LZX",
-      title: "LZX (Max)",
-      descVi: "Tiết kiệm tối đa 35–55% dung lượng cho thư mục ít ghi sửa",
-      descEn: "Maximum 35–55% disk savings for cold & rarely written folders",
-    },
-  ];
-
-  const activeFolderPath = inspection?.folderPath || folderInput.trim();
   const savedPct =
     inspection && inspection.logicalBytes > 0
       ? Math.round(
@@ -151,567 +104,306 @@ export function OptimizePage() {
       : 0;
 
   return (
-    <div className="space-y-5">
-      {/* Header & Section Toggle */}
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
-            <Archive className="h-3.5 w-3.5" />
-            <span>
-              {isEn
-                ? "SINGLE-DRIVE C: LIFELINE · ZERO ADMIN · 100% REVERSIBLE"
-                : "CỨU TINH MÁY 1 Ổ C: · KHÔNG CẦN ADMIN · KHÔI PHỤC 100%"}
-            </span>
-          </div>
-          <h2 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
+          <h1 className="text-[26px] font-bold tracking-tight text-[var(--text-primary)]">
             {isEn
-              ? "In-Place NTFS Compression & Orphaned Leftovers"
-              : "Nén Trong Suốt NTFS LZX & Săn Tàn Dư App Đã Gỡ"}
-          </h2>
-          <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
+              ? "Compress & Clean Leftovers"
+              : "Nén gọn tại chỗ & Dọn tàn dư"}
+          </h1>
+          <p className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
             {isEn
-              ? "Reclaim gigabytes directly on C: without a second drive via native Win32 WOF compression, and safely recycle orphaned AppData leftovers."
-              : "Tiết kiệm hàng chục GB ngay tại chỗ trên ổ C: bằng chuẩn nén nhân Windows (WOF) không đổi đường dẫn, và dọn rác tàn dư AppData qua Thùng rác."}
+              ? "Free space right on C: without moving folders, and remove old uninstalled app data."
+              : "Tiết kiệm dung lượng ngay trên ổ C: không đổi đường dẫn, và dọn rác app đã gỡ."}
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1">
-          <button
-            type="button"
-            onClick={() => setSection("compactor")}
-            className={cn(
-              "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-[12px] font-semibold transition",
-              section === "compactor"
-                ? "bg-[var(--accent)] text-white"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            )}
-          >
-            <Archive className="h-3.5 w-3.5" />
-            <span>{isEn ? "NTFS WOF Compactor" : "Nén NTFS LZX / XPRESS"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSection("leftovers")}
-            className={cn(
-              "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-[12px] font-semibold transition",
-              section === "leftovers"
-                ? "bg-[var(--accent)] text-white"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            )}
-          >
-            <FolderX className="h-3.5 w-3.5" />
-            <span>{isEn ? "Orphaned Leftovers" : "Tàn dư App đã gỡ"}</span>
-            {leftoverReport && leftoverReport.candidates.length > 0 && (
-              <span
-                className={cn(
-                  "rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums",
-                  section === "leftovers"
-                    ? "bg-black/20 text-white"
-                    : "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
-                )}
-              >
-                {leftoverReport.candidates.length}
-              </span>
-            )}
-          </button>
-        </div>
+        <IosSegmentedControl<OptimizeSection>
+          value={section}
+          onChange={setSection}
+          options={[
+            { id: "compactor", label: isEn ? "Compress" : "Nén tại chỗ" },
+            { id: "leftovers", label: isEn ? "App Leftovers" : "Tàn dư app" },
+          ]}
+        />
       </div>
 
-      {/* SECTION A: IN-PLACE NTFS WOF COMPACTOR */}
+      {/* SECTION A: IN-PLACE COMPRESSION */}
       {section === "compactor" && (
-        <div className="space-y-4">
-          <section className="surface-card rounded-xl p-4 space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                value={folderInput}
-                onChange={(e) => setFolderInput(e.target.value)}
-                placeholder={
-                  isEn
-                    ? "Select or paste an NTFS folder path (e.g. C:\\Users\\...\\Android\\Sdk)"
-                    : "Chọn hoặc dán đường dẫn thư mục NTFS (VD: C:\\Users\\...\\Android\\Sdk)"
-                }
-                className="min-w-[260px] flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 font-mono text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => void handlePickCompactorFolder()}
-                disabled={compactorBusy}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 py-2 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] disabled:opacity-50 transition"
-              >
-                <FolderSearch className="h-3.5 w-3.5" />
-                <span>{isEn ? "Browse..." : "Chọn thư mục..."}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleInspectClick()}
-                disabled={compactorBusy || !folderInput.trim()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-2 text-[12px] font-semibold text-white hover:opacity-90 disabled:opacity-50 transition"
-              >
-                <RefreshCw
-                  className={cn("h-3.5 w-3.5", compactorBusy && "animate-spin")}
-                />
-                <span>{isEn ? "Inspect" : "Phân tích"}</span>
-              </button>
-              {compactorBusy && (
+        <div className="space-y-5">
+          <div className="surface-card rounded-2xl p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  {inspection
+                    ? inspection.folderPath
+                    : isEn
+                      ? "Choose any heavy folder to shrink"
+                      : "Chọn thư mục nặng muốn nén gọn"}
+                </p>
+                <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
+                  {inspection
+                    ? isEn
+                      ? `${formatBytes(inspection.onDiskBytes)} on disk (${savedPct}% saved) · Est. ~${formatBytes(inspection.estimatedAdditionalSavingsBytes)} extra`
+                      : `Đang chiếm ${formatBytes(inspection.onDiskBytes)} (đã giảm ${savedPct}%) · Ước tiết kiệm thêm ~${formatBytes(inspection.estimatedAdditionalSavingsBytes)}`
+                    : isEn
+                      ? "Apps and games keep working normally — 100% reversible in 1 tap."
+                      : "Ứng dụng và game vẫn chạy bình thường, có thể giải nén lại bất cứ lúc nào."}
+                </p>
+              </div>
+
+              {compactorBusy ? (
                 <button
                   type="button"
                   onClick={() => void cancelCompactor()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--danger)]/40 bg-[var(--danger-soft)] px-3 py-2 text-[12px] font-semibold text-[var(--danger)]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--danger-soft)] px-4 py-2 text-[13px] font-semibold text-[var(--danger)]"
                 >
                   <Square className="h-3 w-3" />
                   <span>{isEn ? "Stop" : "Dừng"}</span>
                 </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handlePickCompactorFolder()}
+                  className={
+                    inspection
+                      ? "btn-ios-secondary px-4 py-2 text-[13px]"
+                      : "btn-ios-primary px-5 py-2.5 text-[14px]"
+                  }
+                >
+                  {inspection
+                    ? isEn
+                      ? "Change Folder"
+                      : "Đổi thư mục"
+                    : isEn
+                      ? "Choose Folder"
+                      : "Chọn thư mục"}
+                </button>
               )}
             </div>
 
-            {quickPresets.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-                <span className="text-[var(--text-muted)]">
-                  {isEn ? "Quick inspect:" : "Chọn nhanh từ máy:"}
-                </span>
-                {quickPresets.map((p) => (
+            {inspection && (
+              <div className="flex flex-wrap items-center justify-between gap-3 hairline-t pt-4">
+                <IosSegmentedControl<CompressionAlgorithm>
+                  value={algorithm}
+                  onChange={setAlgorithm}
+                  options={[
+                    { id: "XPRESS8K", label: isEn ? "Balanced" : "Cân bằng" },
+                    { id: "XPRESS16K", label: isEn ? "Games" : "Tối ưu Game" },
+                    { id: "LZX", label: isEn ? "Maximum" : "Nén tối đa" },
+                  ]}
+                />
+
+                <div className="flex items-center gap-2">
+                  {inspection.alreadySavedBytes > 0 && (
+                    <button
+                      type="button"
+                      disabled={compactorBusy}
+                      onClick={() => void runDecompress(inspection.folderPath)}
+                      className="btn-ios-secondary inline-flex items-center gap-1.5 px-4 py-2 text-[13px]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>{isEn ? "Restore Original" : "Giải nén lại"}</span>
+                    </button>
+                  )}
+
                   <button
-                    key={p.id}
                     type="button"
-                    disabled={compactorBusy}
-                    onClick={() => {
-                      setFolderInput(p.path);
-                      void inspectFolder(p.path);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-[var(--bg-elevated)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] transition"
+                    disabled={
+                      compactorBusy ||
+                      !inspection.supportsWofNtfs ||
+                      !compactorToken
+                    }
+                    onClick={() => void runCompress(inspection.folderPath)}
+                    className="btn-ios-primary inline-flex items-center gap-1.5 px-5 py-2.5 text-[14px]"
                   >
-                    <span>{p.name}</span>
-                    <span className="font-mono text-[10.5px] text-[var(--text-muted)] tabular-nums">
-                      {formatBytes(p.sizeBytes)}
-                    </span>
+                    <Archive className="h-4 w-4" />
+                    <span>{isEn ? "Compress Now" : "Nén ngay"}</span>
                   </button>
-                ))}
+                </div>
               </div>
             )}
+          </div>
 
-            {/* Algorithm selector */}
-            <div className="grid gap-2.5 sm:grid-cols-3">
-              {algorithms.map((a) => {
-                const active = algorithm === a.id;
-                return (
-                  <button
-                    key={a.id}
-                    type="button"
-                    onClick={() => setAlgorithm(a.id)}
-                    className={cn(
-                      "rounded-lg border p-3 text-left transition",
-                      active
-                        ? "border-[var(--accent)] bg-[var(--accent-soft)]"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 hover:border-[var(--border-strong)]"
-                    )}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-[12px] font-bold text-[var(--text-primary)]">
-                        {a.title}
-                      </span>
-                      {active && (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent)]" />
-                      )}
-                    </div>
-                    <p className="mt-1 text-[11.5px] leading-snug text-[var(--text-secondary)]">
-                      {isEn ? a.descEn : a.descVi}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--text-secondary)]">
-                <input
-                  type="checkbox"
-                  checked={verifyBlake3}
-                  onChange={(e) => setVerifyBlake3(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[var(--accent)]"
-                />
-                <span>
-                  {isEn
-                    ? "Verify 100% BLAKE3 content hash before & after WOF compression"
-                    : "Xác minh mã băm BLAKE3 trước & sau nén từng tệp (an toàn tuyệt đối)"}
-                </span>
-              </label>
-
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--text-muted)]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[var(--ok)]" />
-                {isEn
-                  ? "Auto-skips MP4/JPG/ZIP, active DBs & protected OS paths"
-                  : "Tự bỏ qua MP4/JPG/ZIP, CSDL đang mở & thư mục hệ thống"}
-              </span>
-            </div>
-          </section>
-
-          {/* Inspection Telemetry Card */}
-          {inspection && (
-            <section className="surface-card rounded-xl p-4 space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <HardDrive className="h-4 w-4 text-[var(--accent)]" />
-                    <span className="truncate font-mono text-[12.5px] font-semibold text-[var(--text-primary)]">
-                      {inspection.folderPath}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
-                    {isEn
-                      ? `${inspection.totalFiles.toLocaleString()} total files · ${inspection.eligibleFiles.toLocaleString()} eligible for WOF compression · inspected in ${inspection.durationMs} ms`
-                      : `${inspection.totalFiles.toLocaleString()} tệp · ${inspection.eligibleFiles.toLocaleString()} tệp đủ điều kiện nén WOF · quét xong trong ${inspection.durationMs} ms`}
-                  </p>
-                </div>
-
-                {!inspection.supportsWofNtfs && (
-                  <span className="rounded-md bg-[var(--danger-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--danger)]">
-                    {isEn ? "Requires NTFS Volume" : "Chỉ hỗ trợ phân vùng NTFS"}
-                  </span>
-                )}
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-4">
-                <div className="rounded-lg bg-[var(--bg-elevated)] p-3">
-                  <span className="text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
-                    {isEn ? "Logical Size" : "Dung lượng gốc"}
-                  </span>
-                  <p className="mt-1 font-mono text-[15px] font-bold tabular-nums text-[var(--text-primary)]">
-                    {formatBytes(inspection.logicalBytes)}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-[var(--bg-elevated)] p-3">
-                  <span className="text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
-                    {isEn ? "Actual On Disk" : "Đang chiếm trên đĩa"}
-                  </span>
-                  <p className="mt-1 font-mono text-[15px] font-bold tabular-nums text-[var(--text-primary)]">
-                    {formatBytes(inspection.onDiskBytes)}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-[var(--bg-elevated)] p-3">
-                  <span className="text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
-                    {isEn ? "Already Saved" : "Đã tiết kiệm sẵn"}
-                  </span>
-                  <p className="mt-1 font-mono text-[15px] font-bold tabular-nums text-[var(--ok)]">
-                    {formatBytes(inspection.alreadySavedBytes)}{" "}
-                    <span className="text-[11px] font-semibold">({savedPct}%)</span>
-                  </p>
-                </div>
-                <div className="rounded-lg bg-[var(--ok-soft)] p-3">
-                  <span className="text-[10.5px] uppercase tracking-wider text-[var(--ok)]">
-                    {isEn ? "Est. Extra Savings" : "Ước tiết kiệm thêm"}
-                  </span>
-                  <p className="mt-1 font-mono text-[15px] font-bold tabular-nums text-[var(--ok)]">
-                    ~{formatBytes(inspection.estimatedAdditionalSavingsBytes)}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                <button
-                  type="button"
-                  disabled={
-                    compactorBusy ||
-                    !inspection.supportsWofNtfs ||
-                    !compactorToken
-                  }
-                  onClick={() => void runCompress(activeFolderPath)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-[12.5px] font-semibold text-white hover:opacity-90 disabled:opacity-50 transition"
-                >
-                  <Archive className="h-4 w-4" />
-                  <span>
-                    {compactorBusy
-                      ? isEn
-                        ? "Processing..."
-                        : "Đang xử lý..."
-                      : isEn
-                        ? `Compress In-Place (${algorithm})`
-                        : `Nén tại chỗ (${algorithm})`}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={compactorBusy || !activeFolderPath}
-                  onClick={() => void runDecompress(activeFolderPath)}
-                  className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] disabled:opacity-50 transition"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>
-                    {isEn ? "Decompress to Original" : "Giải nén về nguyên bản"}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void api.openPathInExplorer(activeFolderPath)}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] transition"
-                >
-                  <FolderOpen className="h-3.5 w-3.5" />
-                  <span>Explorer</span>
-                </button>
-              </div>
-            </section>
-          )}
-
-          {/* Last Compression / Decompression Report */}
           {lastCompress && (
-            <section className="rounded-xl border border-[var(--ok)]/40 bg-[var(--ok-soft)] p-4 text-[12.5px]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 font-semibold text-[var(--ok)]">
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>
-                    {isEn
-                      ? `Compressed ${lastCompress.compressedFiles} files with ${lastCompress.algorithm} — Saved ${formatBytes(lastCompress.bytesSaved)} on disk`
-                      : `Đã nén ${lastCompress.compressedFiles} tệp (${lastCompress.algorithm}) — Tiết kiệm thật ${formatBytes(lastCompress.bytesSaved)}`}
-                  </span>
-                </div>
-                <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+            <div className="surface-card flex items-center gap-3 rounded-2xl px-4 py-3.5">
+              <IosAppIcon color="green">
+                <CheckCircle2 className="h-4 w-4" />
+              </IosAppIcon>
+              <div>
+                <p className="text-[14px] font-semibold text-[var(--text-primary)]">
+                  {isEn
+                    ? `Saved ${formatBytes(lastCompress.bytesSaved)} on disk`
+                    : `Đã tiết kiệm thêm ${formatBytes(lastCompress.bytesSaved)}`}
+                </p>
+                <p className="text-[12.5px] text-[var(--text-secondary)]">
                   {formatBytes(lastCompress.onDiskBytesBefore)} →{" "}
                   {formatBytes(lastCompress.onDiskBytesAfter)} ·{" "}
-                  {lastCompress.durationMs} ms
-                </span>
+                  {lastCompress.compressedFiles}{" "}
+                  {isEn ? "files verified" : "tệp đã xác minh nguyên vẹn"}
+                </p>
               </div>
-              <p className="mt-1.5 text-[11.5px] text-[var(--text-secondary)]">
-                {isEn
-                  ? `BLAKE3 verified: ${lastCompress.blake3VerifiedFiles} · Skipped incompressible: ${lastCompress.skippedIncompressible} · Skipped locked: ${lastCompress.skippedLocked}`
-                  : `Khớp BLAKE3: ${lastCompress.blake3VerifiedFiles} tệp · Bỏ qua không cần nén: ${lastCompress.skippedIncompressible} · Bỏ qua đang mở: ${lastCompress.skippedLocked}`}
-              </p>
-            </section>
+            </div>
           )}
 
           {lastDecompress && (
-            <section className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] p-4 text-[12.5px]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-[var(--text-primary)]">
-                  {isEn
-                    ? `Restored ${lastDecompress.decompressedFiles} file(s) to raw NTFS storage`
-                    : `Đã giải nén ${lastDecompress.decompressedFiles} tệp về trạng thái nguyên bản`}
-                </span>
-                <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                  {formatBytes(lastDecompress.onDiskBytesBefore)} →{" "}
-                  {formatBytes(lastDecompress.onDiskBytesAfter)} ·{" "}
-                  {lastDecompress.durationMs} ms
-                </span>
-              </div>
-            </section>
+            <div className="surface-card flex items-center gap-3 rounded-2xl px-4 py-3.5">
+              <IosAppIcon color="blue">
+                <RotateCcw className="h-4 w-4" />
+              </IosAppIcon>
+              <p className="text-[14px] font-medium text-[var(--text-primary)]">
+                {isEn
+                  ? `Restored ${lastDecompress.decompressedFiles} file(s) to original size.`
+                  : `Đã giải nén ${lastDecompress.decompressedFiles} tệp về dung lượng ban đầu.`}
+              </p>
+            </div>
+          )}
+
+          {quickPresets.length > 0 && (
+            <IosSection
+              title={
+                isEn ? "Quick Picks on This PC" : "Chọn nhanh thư mục nặng trên máy"
+              }
+            >
+              {quickPresets.map((p) => (
+                <IosListRow
+                  key={p.id}
+                  icon={
+                    <IosAppIcon color="teal">
+                      <Archive className="h-4 w-4" />
+                    </IosAppIcon>
+                  }
+                  title={p.name}
+                  subtitle={p.path}
+                  value={formatBytes(p.sizeBytes)}
+                  chevron
+                  onClick={() => void inspectFolder(p.path)}
+                />
+              ))}
+            </IosSection>
           )}
         </div>
       )}
 
-      {/* SECTION B: ORPHANED APP LEFTOVER HUNTER */}
+      {/* SECTION B: ORPHANED APP LEFTOVERS */}
       {section === "leftovers" && (
-        <div className="space-y-4">
-          <section className="surface-card rounded-xl p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-3 text-[12px]">
-                <label className="flex items-center gap-2 text-[var(--text-secondary)]">
-                  <span>{isEn ? "Min size:" : "Tối thiểu:"}</span>
-                  <select
-                    value={minSizeMb}
-                    onChange={(e) => setMinSizeMb(Number(e.target.value))}
-                    className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 font-mono text-[12px] text-[var(--text-primary)]"
-                  >
-                    <option value={5}>5 MB</option>
-                    <option value={20}>20 MB</option>
-                    <option value={50}>50 MB</option>
-                  </select>
-                </label>
-
-                <label className="flex items-center gap-2 text-[var(--text-secondary)]">
-                  <span>{isEn ? "Untouched at least:" : "Không đụng tối thiểu:"}</span>
-                  <select
-                    value={minStaleDays}
-                    onChange={(e) => setMinStaleDays(Number(e.target.value))}
-                    className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 font-mono text-[12px] text-[var(--text-primary)]"
-                  >
-                    <option value={14}>{isEn ? "14 days" : "14 ngày"}</option>
-                    <option value={30}>{isEn ? "30 days" : "30 ngày"}</option>
-                    <option value={60}>{isEn ? "60 days" : "60 ngày"}</option>
-                  </select>
-                </label>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {leftoverScanning ? (
-                  <button
-                    type="button"
-                    onClick={() => void cancelLeftoverScan()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--danger)]/40 bg-[var(--danger-soft)] px-3.5 py-2 text-[12px] font-semibold text-[var(--danger)]"
-                  >
-                    <Square className="h-3.5 w-3.5" />
-                    <span>{isEn ? "Cancel Scan" : "Hủy quét"}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedLeftovers([]);
-                      void runLeftoverScan(minSizeMb, minStaleDays);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 text-[12.5px] font-semibold text-white hover:opacity-90 transition"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    <span>
-                      {isEn ? "Scan AppData Leftovers" : "Quét tàn dư AppData"}
-                    </span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 hairline-t pt-2.5 text-[11.5px] text-[var(--text-muted)]">
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="h-3.5 w-3.5 text-[var(--ok)]" />
+        <div className="space-y-5">
+          <div className="surface-card flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6">
+            <div>
+              <p className="text-[15.5px] font-semibold text-[var(--text-primary)]">
+                {leftoverReport
+                  ? isEn
+                    ? `${leftoverReport.candidates.length} leftover folder(s) (${formatBytes(leftoverReport.totalReclaimableBytes)})`
+                    : `Tìm thấy ${leftoverReport.candidates.length} thư mục tàn dư (${formatBytes(leftoverReport.totalReclaimableBytes)})`
+                  : isEn
+                    ? "Find data left behind by uninstalled apps"
+                    : "Tìm thư mục rác của ứng dụng đã gỡ bỏ"}
+              </p>
+              <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
                 {isEn
-                  ? "Cross-checked against HKLM/HKCU Uninstall Registry, Program Files, Start Menu & running processes. Protected vendors never flagged."
-                  : "Đối chiếu chéo Registry Uninstall (HKLM/HKCU), Program Files, Start Menu & tiến trình đang chạy. Danh sách hãng/hệ thống luôn được bảo vệ."}
-              </span>
-              {leftoverReport && (
-                <span className="font-mono tabular-nums">
-                  {leftoverReport.installedSignatureCount.toLocaleString()}{" "}
-                  {isEn ? "installed signatures" : "chữ ký app đang cài"} ·{" "}
-                  {leftoverReport.durationMs} ms
-                </span>
-              )}
+                  ? "Always moved to Windows Recycle Bin so you can restore anytime."
+                  : "Luôn chuyển vào Thùng rác Windows và tự tránh toàn bộ ứng dụng đang cài."}
+              </p>
             </div>
-          </section>
+
+            {leftoverScanning ? (
+              <button
+                type="button"
+                onClick={() => void cancelLeftoverScan()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--danger-soft)] px-4 py-2 text-[13px] font-semibold text-[var(--danger)]"
+              >
+                <Square className="h-3 w-3" />
+                <span>{isEn ? "Stop" : "Dừng"}</span>
+              </button>
+            ) : selectedLeftovers.length > 0 ? (
+              <button
+                type="button"
+                disabled={leftoverCleaning}
+                onClick={() => void handleRecycleSelected()}
+                className="btn-ios-primary inline-flex items-center gap-2 px-5 py-2.5 text-[14px]"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>
+                  {isEn
+                    ? `Clean ${formatBytes(selectedLeftoverBytes)}`
+                    : `Dọn ${formatBytes(selectedLeftoverBytes)}`}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedLeftovers([]);
+                  void runLeftoverScan(5, 14);
+                }}
+                className="btn-ios-primary px-5 py-2.5 text-[14px]"
+              >
+                {leftoverReport
+                  ? isEn
+                    ? "Scan Again"
+                    : "Quét lại"
+                  : isEn
+                    ? "Scan Now"
+                    : "Quét ngay"}
+              </button>
+            )}
+          </div>
 
           {leftoverReport && (
-            <section className="surface-card rounded-xl p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2 text-[12px]">
-                  <span className="font-semibold text-[var(--text-primary)]">
-                    {leftoverReport.candidates.length}{" "}
-                    {isEn ? "candidate folder(s)" : "thư mục nghi tàn dư"}
-                  </span>
-                  <span className="font-mono text-[var(--ok)] font-bold tabular-nums">
-                    ({formatBytes(leftoverReport.totalReclaimableBytes)})
-                  </span>
-                  {leftoverReport.candidates.length > 0 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={handleSelectHighConfidence}
-                        className="rounded-md bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] transition"
-                      >
-                        {isEn ? "Select HIGH (≥30d)" : "Chọn độ tin cậy CAO"}
-                      </button>
-                      {selectedLeftovers.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedLeftovers([])}
-                          className="rounded-md px-2 py-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                        >
-                          {isEn ? "Clear" : "Bỏ chọn"}
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-
-                {selectedLeftovers.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={leftoverCleaning}
-                    onClick={() => void handleRecycleSelected()}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-2 text-[12px] font-semibold text-white hover:opacity-90 disabled:opacity-50 transition"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>
-                      {leftoverCleaning
-                        ? isEn
-                          ? "Moving to Recycle Bin..."
-                          : "Đang đưa vào Thùng rác..."
-                        : isEn
-                          ? `Move ${selectedLeftovers.length} to Recycle Bin (${formatBytes(selectedLeftoverBytes)})`
-                          : `Đưa ${selectedLeftovers.length} mục vào Thùng rác (${formatBytes(selectedLeftoverBytes)})`}
-                    </span>
-                  </button>
-                )}
-              </div>
-
+            <IosSection
+              title={isEn ? "Uninstalled App Folders" : "Thư mục tàn dư tìm thấy"}
+            >
               {leftoverReport.candidates.length === 0 ? (
-                <div className="rounded-lg bg-[var(--bg-elevated)]/60 py-8 text-center text-[12.5px] text-[var(--text-secondary)]">
+                <div className="px-5 py-8 text-center text-[14px] text-[var(--text-secondary)]">
                   {isEn
-                    ? "Clean! No orphaned AppData leftover folders matched your thresholds."
-                    : "Sạch sẽ! Không phát hiện thư mục tàn dư AppData nào vượt ngưỡng đã chọn."}
+                    ? "All clean! No leftover folders found."
+                    : "Sạch sẽ! Không phát hiện thư mục tàn dư nào."}
                 </div>
               ) : (
-                <div className="divide-y divide-[var(--border-subtle)]">
-                  {leftoverReport.candidates.map((cand) => {
-                    const checked = selectedLeftoverSet.has(cand.path);
-                    return (
-                      <div
-                        key={cand.id}
-                        className="flex flex-wrap items-center justify-between gap-3 py-2.5"
-                      >
-                        <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => handleToggleLeftover(cand.path)}
-                            className="mt-1 h-4 w-4 accent-[var(--accent)]"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-[13px] text-[var(--text-primary)]">
-                                {cand.name}
-                              </span>
-                              <span
-                                className={cn(
-                                  "rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase",
-                                  cand.confidence === "HIGH"
-                                    ? "bg-[var(--ok-soft)] text-[var(--ok)]"
-                                    : "bg-[var(--warn-soft)] text-[var(--warn)]"
-                                )}
-                              >
-                                {cand.confidence === "HIGH"
-                                  ? isEn
-                                    ? "HIGH"
-                                    : "TIN CẬY CAO"
-                                  : isEn
-                                    ? "MEDIUM"
-                                    : "TRUNG BÌNH"}
-                              </span>
-                              <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
-                                {cand.parentLabel} · {cand.staleDays}d
-                              </span>
-                            </div>
-                            <p className="truncate font-mono text-[11px] text-[var(--text-muted)]">
-                              {cand.path}
-                            </p>
-                            <p className="text-[11.5px] text-[var(--text-secondary)]">
-                              {isEn ? cand.reasonEn : cand.reasonVi}
-                            </p>
-                          </div>
-                        </label>
-
-                        <div className="flex items-center gap-3">
-                          <div className="text-right font-mono">
-                            <p className="text-[12.5px] font-bold tabular-nums text-[var(--text-primary)]">
-                              {formatBytes(cand.sizeBytes)}
-                            </p>
-                            <p className="text-[10.5px] text-[var(--text-muted)] tabular-nums">
-                              {cand.fileCount.toLocaleString()}{" "}
-                              {isEn ? "files" : "tệp"}
-                            </p>
-                          </div>
+                leftoverReport.candidates.map((cand) => {
+                  const checked = selectedLeftoverSet.has(cand.path);
+                  return (
+                    <IosListRow
+                      key={cand.id}
+                      icon={
+                        <IosAppIcon
+                          color={cand.confidence === "HIGH" ? "red" : "orange"}
+                        >
+                          <FolderX className="h-4 w-4" />
+                        </IosAppIcon>
+                      }
+                      title={cand.name}
+                      subtitle={`${cand.parentLabel} · ${cand.staleDays} ${
+                        isEn ? "days untouched" : "ngày chưa dùng"
+                      }`}
+                      value={formatBytes(cand.sizeBytes)}
+                      onClick={() => handleToggleLeftover(cand.path)}
+                      trailing={
+                        <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => void api.openPathInExplorer(cand.path)}
-                            title={isEn ? "Open in Explorer" : "Mở trong Explorer"}
-                            className="rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] transition"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void api.openPathInExplorer(cand.path);
+                            }}
+                            className="rounded-full p-1.5 text-[var(--text-muted)] hover:bg-[var(--fill-tertiary)]"
+                            title="Explorer"
                           >
                             <FolderOpen className="h-4 w-4" />
                           </button>
+                          <IosSwitch
+                            checked={checked}
+                            onChange={() => handleToggleLeftover(cand.path)}
+                            ariaLabel={cand.name}
+                          />
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      }
+                    />
+                  );
+                })
               )}
-            </section>
+            </IosSection>
           )}
         </div>
       )}

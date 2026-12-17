@@ -5,12 +5,16 @@ import {
   CheckCircle2,
   FolderOpen,
   Gamepad2,
-  HardDrive,
-  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Square,
 } from "lucide-react";
+import {
+  IosAppIcon,
+  IosSection,
+  IosSegmentedControl,
+  IosSwitch,
+} from "../components/ios/IosPrimitives";
 import { cn, formatBytes } from "../lib/format";
 import { useLanguage } from "../lib/i18n";
 import { api, pickSingleFolder } from "../lib/tauri";
@@ -35,7 +39,6 @@ export function GameRelocatorPage() {
   const gameBusy = useAppStore((s) => s.gameBusy);
   const gameLastResult = useAppStore((s) => s.gameLastResult);
   const gameFilterQuery = useAppStore((s) => s.gameFilterQuery);
-  const setGameFilterQuery = useAppStore((s) => s.setGameFilterQuery);
   const discoverGames = useAppStore((s) => s.discoverGames);
   const cancelActiveGameOp = useAppStore((s) => s.cancelActiveGameOp);
   const relocateGame = useAppStore((s) => s.relocateGame);
@@ -86,8 +89,8 @@ export function GameRelocatorPage() {
   const handlePickDest = async () => {
     const picked = await pickSingleFolder(
       isEn
-        ? "Select target NTFS folder for games (e.g. D:\\Games)"
-        : "Chọn thư mục đích trên ổ NTFS cho Game (VD: D:\\Games)"
+        ? "Choose destination folder for games"
+        : "Chọn thư mục đích cho Game"
     );
     if (picked) setDestRoot(picked);
   };
@@ -105,238 +108,160 @@ export function GameRelocatorPage() {
     });
   };
 
-  const handleCompressGameInPlace = async (g: DetectedGame) => {
-    setCockpitSubTab("optimize");
-    await inspectCompactorFolder(g.installPath);
-  };
-
   return (
-    <div className="space-y-5">
-      {/* Header */}
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
-            <Gamepad2 className="h-3.5 w-3.5" />
-            <span>
-              {isEn
-                ? "NATIVE LAUNCHER MANIFEST SYNC · ANTI-CHEAT SHIELD"
-                : "ĐỒNG BỘ MANIFEST LAUNCHER GỐC · LÁ CHẮN ANTI-CHEAT"}
-            </span>
-          </div>
-          <h2 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
+          <h1 className="text-[26px] font-bold tracking-tight text-[var(--text-primary)]">
+            {isEn ? "Move Games Safely" : "Chuyển Game sang ổ khác"}
+          </h1>
+          <p className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
             {isEn
-              ? "Game-Aware Native Relocator (Riot · Steam · Epic · HoYo)"
-              : "Chuyển Game An Toàn (Riot · Steam · Epic · HoYoverse)"}
-          </h2>
-          <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-            {isEn
-              ? "Moves heavy game files across NTFS drives with 100% BLAKE3 verification and native launcher manifest updates — keeping Riot Vanguard & Riot Client locked safely on C:."
-              : "Di chuyển bộ cài game nặng sang ổ khác với xác minh BLAKE3 100% và tự cập nhật file cấu hình launcher gốc — luôn khóa nguyên Riot Vanguard & Riot Client trên ổ C: để không lỗi VAN9001."}
+              ? "Moves game data cleanly and updates launcher settings while keeping Riot Vanguard on C:."
+              : "Chuyển bộ dữ liệu game và tự đồng bộ launcher gốc, luôn giữ nguyên Riot Vanguard trên ổ C:."}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {gameBusy ? (
-            <button
-              type="button"
-              onClick={() => void cancelActiveGameOp()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--danger)]/40 bg-[var(--danger-soft)] px-3.5 py-2 text-[12px] font-semibold text-[var(--danger)]"
-            >
-              <Square className="h-3.5 w-3.5" />
-              <span>{isEn ? "Cancel" : "Hủy"}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void discoverGames()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-3.5 py-2 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>{isEn ? "Rescan Games" : "Quét lại game"}</span>
-            </button>
-          )}
-        </div>
+        {gameBusy ? (
+          <button
+            type="button"
+            onClick={() => void cancelActiveGameOp()}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--danger-soft)] px-4 py-1.5 text-[13px] font-semibold text-[var(--danger)]"
+          >
+            <Square className="h-3 w-3" />
+            <span>{isEn ? "Stop" : "Dừng"}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void discoverGames()}
+            className="text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 transition"
+          >
+            {isEn ? "Rescan" : "Quét lại"}
+          </button>
+        )}
       </div>
 
-      {/* Destination & Filter Bar */}
-      <section className="surface-card rounded-xl p-4 space-y-3.5">
-        <div className="grid gap-3 md:grid-cols-2">
-          <div className="space-y-1">
-            <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              {isEn
-                ? "Target NTFS Games Root (e.g. D:\\Games or D:\\SteamLibrary)"
-                : "Thư mục đích trên ổ NTFS (VD: D:\\Games hoặc D:\\SteamLibrary)"}
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={destRoot}
-                onChange={(e) => setDestRoot(e.target.value)}
-                placeholder="D:\Games"
-                className="flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 font-mono text-[12px] text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => void handlePickDest()}
-                className="shrink-0 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 py-2 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] transition"
-              >
-                {isEn ? "Browse..." : "Chọn ổ..."}
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              {isEn ? "Filter Installed Games" : "Lọc nhanh theo tên / nền tảng"}
-            </label>
-            <input
-              type="text"
-              value={gameFilterQuery}
-              onChange={(e) => setGameFilterQuery(e.target.value)}
-              placeholder={
-                isEn
-                  ? "Search VALORANT, League, Genshin, Steam..."
-                  : "Gõ VALORANT, Liên Minh, Genshin, Steam..."
-              }
-              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 hairline-t pt-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                "ALL",
-                "RIOT_GAMES",
-                "STEAM",
-                "EPIC_GAMES",
-                "HOYOVERSE",
-              ] as const
-            ).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setPlatformFilter(p)}
-                className={cn(
-                  "rounded-md px-2.5 py-1 text-[11.5px] font-semibold transition",
-                  platformFilter === p
-                    ? "bg-[var(--accent)] text-white"
-                    : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                )}
-              >
-                {p === "ALL" ? (isEn ? "All" : "Tất cả") : PLATFORM_LABEL[p]}
-              </button>
-            ))}
-          </div>
-
-          <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--text-secondary)]">
-            <input
-              type="checkbox"
-              checked={keepBackup}
-              onChange={(e) => setKeepBackup(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[var(--accent)]"
-            />
-            <span>
-              {isEn
-                ? "Keep temporary source backup (._driveshift_game_bak) until verified"
-                : "Giữ bản gốc tạm (._driveshift_game_bak) cho tới khi vào game test xong"}
-            </span>
-          </label>
-        </div>
-      </section>
-
-      {/* Post-Move Verification Banner */}
-      {gameLastResult && (
-        <section className="rounded-xl border border-[var(--ok)]/40 bg-[var(--ok-soft)] p-4 text-[12.5px] space-y-1">
-          <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-[var(--ok)]">
-            <span className="inline-flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4" />
-              {isEn
-                ? `Moved ${formatBytes(gameLastResult.bytesMoved)} (${gameLastResult.filesVerifiedBlake3} files BLAKE3 verified)`
-                : `Đã chuyển xong ${formatBytes(gameLastResult.bytesMoved)} (${gameLastResult.filesVerifiedBlake3} tệp khớp BLAKE3 100%)`}
-            </span>
-            <span className="font-mono text-[11px] text-[var(--text-secondary)]">
-              {gameLastResult.durationMs} ms
-            </span>
-          </div>
-          <p className="font-mono text-[11.5px] text-[var(--text-primary)]">
-            {gameLastResult.oldPath} → {gameLastResult.newPath}
-          </p>
-          {gameLastResult.manifestUpdatedPath && (
-            <p className="text-[11.5px] text-[var(--text-secondary)]">
-              {isEn ? "Launcher manifest synced:" : "Đã đồng bộ manifest gốc:"}{" "}
-              <span className="font-mono">
-                {gameLastResult.manifestUpdatedPath}
-              </span>
+      {/* Calm Destination & Safety Settings Card */}
+      <IosSection>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+          <div className="min-w-0 flex-1">
+            <p className="text-[14px] font-medium text-[var(--text-primary)]">
+              {isEn ? "Destination Folder" : "Thư mục lưu Game mới"}
             </p>
-          )}
-        </section>
+            <p className="truncate text-[12.5px] text-[var(--text-secondary)]">
+              {destRoot ||
+                (isEn
+                  ? "No secondary NTFS drive — use In-Place Compress below"
+                  : "Chưa có ổ NTFS phụ — dùng Nén tại chỗ trên ổ C:")}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handlePickDest()}
+            className="btn-ios-secondary px-4 py-1.5 text-[13px]"
+          >
+            {isEn ? "Change" : "Chọn ổ"}
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+          <div>
+            <p className="text-[14px] font-medium text-[var(--text-primary)]">
+              {isEn ? "Keep temporary backup" : "Giữ bản gốc tạm cho đến khi vào game xong"}
+            </p>
+            <p className="text-[12.5px] text-[var(--text-secondary)]">
+              {isEn
+                ? "Keeps original folder renamed until you confirm the game launches"
+                : "Đổi tên thư mục cũ dự phòng để bạn yên tâm tuyệt đối"}
+            </p>
+          </div>
+          <IosSwitch checked={keepBackup} onChange={setKeepBackup} />
+        </div>
+      </IosSection>
+
+      {/* Clean Platform Filter */}
+      <IosSegmentedControl<GamePlatform | "ALL">
+        value={platformFilter}
+        onChange={setPlatformFilter}
+        className="w-full"
+        options={[
+          { id: "ALL", label: isEn ? "All" : "Tất cả" },
+          { id: "RIOT_GAMES", label: "Riot" },
+          { id: "STEAM", label: "Steam" },
+          { id: "EPIC_GAMES", label: "Epic" },
+          { id: "HOYOVERSE", label: "HoYo" },
+        ]}
+      />
+
+      {gameLastResult && (
+        <div className="surface-card flex items-center gap-3 rounded-2xl px-4 py-3.5">
+          <IosAppIcon color="green">
+            <CheckCircle2 className="h-4 w-4" />
+          </IosAppIcon>
+          <div className="min-w-0 flex-1">
+            <p className="text-[14px] font-semibold text-[var(--text-primary)]">
+              {isEn
+                ? `Moved ${formatBytes(gameLastResult.bytesMoved)} successfully`
+                : `Đã chuyển xong ${formatBytes(gameLastResult.bytesMoved)}`}
+            </p>
+            <p className="truncate text-[12.5px] text-[var(--text-secondary)]">
+              {gameLastResult.newPath}
+            </p>
+          </div>
+        </div>
       )}
 
-      {/* Discovered Games List */}
-      <section className="space-y-3">
+      {/* Clean Game Cards */}
+      <div className="space-y-3">
         {filteredGames.length === 0 ? (
-          <div className="surface-card rounded-xl py-10 text-center text-[13px] text-[var(--text-secondary)]">
+          <div className="surface-card rounded-2xl py-10 text-center text-[14px] text-[var(--text-secondary)]">
             {gameBusy
               ? isEn
-                ? "Scanning Riot, Steam, Epic & HoYoverse libraries..."
-                : "Đang quét thư viện Riot Games, Steam, Epic Games & HoYoverse..."
+                ? "Scanning installed games..."
+                : "Đang tìm game đã cài trên máy..."
               : isEn
-                ? "No supported games matched this filter on your PC."
-                : "Chưa phát hiện game thuộc hệ sinh thái Riot / Steam / Epic / HoYoverse khớp bộ lọc."}
+                ? "No games found for this launcher."
+                : "Chưa phát hiện game thuộc nền tảng này."}
           </div>
         ) : (
           filteredGames.map((g) => {
             const blocked = g.recommendedStrategy === "BLOCKED_ANTICHEAT";
+            const singleDrive =
+              g.recommendedStrategy === "IN_PLACE_WOF_COMPRESS" || !destRoot;
             return (
               <div
                 key={g.id}
-                className="surface-card rounded-xl p-4 space-y-3"
+                className="surface-card rounded-2xl p-5 space-y-3.5"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[var(--accent)]">
-                        {PLATFORM_LABEL[g.platform]}
-                      </span>
-                      <h3 className="text-[14.5px] font-bold text-[var(--text-primary)]">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <IosAppIcon color="indigo">
+                      <Gamepad2 className="h-4 w-4" />
+                    </IosAppIcon>
+                    <div className="min-w-0">
+                      <h3 className="truncate text-[15.5px] font-semibold text-[var(--text-primary)]">
                         {g.title}
                       </h3>
-                      <span className="inline-flex items-center gap-1 rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--text-secondary)]">
-                        <HardDrive className="h-3 w-3" />
-                        {g.driveLetter}
-                      </span>
-                      {g.anticheatName && (
-                        <span className="inline-flex items-center gap-1 rounded bg-[var(--ok-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ok)]">
-                          <ShieldCheck className="h-3 w-3" />
-                          {g.anticheatName}
-                        </span>
-                      )}
+                      <p className="text-[12.5px] text-[var(--text-secondary)]">
+                        {PLATFORM_LABEL[g.platform]} ·{" "}
+                        {isEn ? "Drive" : "Ổ"} {g.driveLetter}
+                        {g.anticheatName ? ` · ${g.anticheatName}` : ""}
+                      </p>
                     </div>
-                    <p className="mt-1 truncate font-mono text-[11.5px] text-[var(--text-muted)]">
-                      {g.installPath}
-                    </p>
                   </div>
-
-                  <div className="text-right font-mono">
-                    <p className="text-[15px] font-bold tabular-nums text-[var(--text-primary)]">
-                      {formatBytes(g.sizeBytes)}
-                    </p>
-                    <p className="text-[10.5px] text-[var(--text-muted)] tabular-nums">
-                      {g.fileCount.toLocaleString()} {isEn ? "files" : "tệp"}
-                    </p>
-                  </div>
+                  <span className="shrink-0 text-[15px] font-semibold tabular-nums text-[var(--text-primary)]">
+                    {formatBytes(g.sizeBytes)}
+                  </span>
                 </div>
 
-                {/* Compatibility & Anti-Cheat Advisories */}
                 {g.advisories.length > 0 && (
                   <div className="space-y-1.5">
-                    {g.advisories.map((adv, idx) => (
+                    {g.advisories.slice(0, 2).map((adv, idx) => (
                       <div
                         key={`${g.id}-${adv.code}-${idx}`}
                         className={cn(
-                          "flex items-start gap-2 rounded-lg px-3 py-1.5 text-[11.5px]",
+                          "flex items-start gap-2 rounded-xl px-3 py-2 text-[12.5px]",
                           adv.severity === "BLOCKED"
                             ? "bg-[var(--danger-soft)] text-[var(--danger)]"
                             : adv.severity === "WARNING"
@@ -357,51 +282,50 @@ export function GameRelocatorPage() {
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    disabled={
-                      blocked || gameBusy || !destRoot.trim() || !gameToken
-                    }
-                    onClick={() => void handleMoveGame(g)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-2 text-[12px] font-semibold text-white hover:opacity-90 disabled:opacity-45 transition"
-                  >
-                    <Gamepad2 className="h-3.5 w-3.5" />
-                    <span>
-                      {isEn
-                        ? "Move Game Natively (BLAKE3)"
-                        : "Chuyển Game Gốc (BLAKE3)"}
-                    </span>
-                  </button>
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  {!singleDrive ? (
+                    <button
+                      type="button"
+                      disabled={blocked || gameBusy || !gameToken}
+                      onClick={() => void handleMoveGame(g)}
+                      className="btn-ios-primary px-5 py-2 text-[13.5px]"
+                    >
+                      {isEn ? "Move to Target Drive" : "Chuyển sang ổ mới"}
+                    </button>
+                  ) : null}
 
                   <button
                     type="button"
                     disabled={blocked || gameBusy}
-                    onClick={() => void handleCompressGameInPlace(g)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-45 transition"
+                    onClick={() => {
+                      setCockpitSubTab("optimize");
+                      void inspectCompactorFolder(g.installPath);
+                    }}
+                    className={cn(
+                      singleDrive ? "btn-ios-primary" : "btn-ios-secondary",
+                      "inline-flex items-center gap-1.5 px-4 py-2 text-[13px]"
+                    )}
                   >
                     <Archive className="h-3.5 w-3.5" />
                     <span>
-                      {isEn
-                        ? "Compress In-Place (WOF LZX)"
-                        : "Nén tại chỗ trên C: (WOF)"}
+                      {isEn ? "Compress on C:" : "Nén tại chỗ trên C:"}
                     </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => void api.openPathInExplorer(g.installPath)}
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-[11.5px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] transition"
+                    className="ml-auto inline-flex items-center gap-1 text-[12.5px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition"
                   >
                     <FolderOpen className="h-3.5 w-3.5" />
-                    <span>Explorer</span>
+                    <span>{isEn ? "Open" : "Mở thư mục"}</span>
                   </button>
                 </div>
               </div>
             );
           })
         )}
-      </section>
+      </div>
     </div>
   );
 }

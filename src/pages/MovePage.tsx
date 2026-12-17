@@ -51,12 +51,12 @@ export function MovePage({ isDragOver }: MovePageProps) {
       {/* Page Title & Destination Vault Selector */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
             {isEn
               ? "Relocate & Free Up Drive Space"
               : "Di chuyển & Giải phóng ổ đĩa"}
           </h2>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
             {isEn
               ? "Drag & drop apps, code projects, or data folders to move them onto another drive without breaking shortcuts or settings."
               : "Kéo-thả ứng dụng, dự án code hoặc thư mục dữ liệu để chuyển sang ổ phụ mà không ảnh hưởng hoạt động."}
@@ -65,22 +65,22 @@ export function MovePage({ isDragOver }: MovePageProps) {
 
         {/* Inline Target Root Pill */}
         <div className="surface-card flex items-center gap-2 rounded-xl px-3 py-1.5">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          <span className="text-[11px] font-semibold text-[var(--text-muted)]">
             {isEn ? "Vault Target:" : "Kho đích:"}
           </span>
           <input
             type="text"
             value={targetRoot}
             onChange={(e) => setTargetRoot(e.target.value)}
-            className="w-48 sm:w-56 bg-transparent font-mono text-xs font-medium text-slate-800 focus:outline-none dark:text-slate-100"
+            className="w-48 sm:w-56 bg-transparent font-mono text-xs font-medium text-[var(--text-primary)] focus:outline-none "
             placeholder="D:\DriveShift_Vault"
           />
           <button
             type="button"
             onClick={() => void handleBrowseTarget()}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 transition"
+            className="inline-flex items-center gap-1 rounded-lg bg-[var(--fill-tertiary)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--fill-tertiary)]   dark:hover:bg-[var(--fill-tertiary)] transition"
           >
-            <FolderOpen className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+            <FolderOpen className="h-3.5 w-3.5 text-[var(--accent)]" />
             {isEn ? "Change" : "Đổi"}
           </button>
         </div>
@@ -160,14 +160,14 @@ export function MovePage({ isDragOver }: MovePageProps) {
       {hasItems && (
         <div className="surface-card sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-3.5 backdrop-blur-md">
           <div className="flex flex-wrap items-center gap-5">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
               <input
                 type="checkbox"
                 checked={verifyLevel === "BLAKE3"}
                 onChange={(e) =>
                   setVerifyLevel(e.target.checked ? "BLAKE3" : "FAST")
                 }
-                className="h-4 w-4 rounded accent-blue-600"
+                className="h-4 w-4 rounded accent-[var(--accent)]"
               />
               <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               <span>
@@ -176,7 +176,7 @@ export function MovePage({ isDragOver }: MovePageProps) {
             </label>
 
             <label
-              className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--text-primary)]"
               title={
                 isEn
                   ? "Keep a temporary ._driveshift_bak source backup until you test the app and purge it from Link Vault."

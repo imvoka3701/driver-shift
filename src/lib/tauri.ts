@@ -1,7 +1,15 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
+import { invokePreviewFallback, isTauriRuntime } from "./previewFallback";
+
+function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (!isTauriRuntime()) {
+    return invokePreviewFallback<T>(cmd, args);
+  }
+  return tauriInvoke<T>(cmd, args);
+}
 import type {
   AppBootstrapInfo,
   AppSettings,
@@ -331,6 +339,7 @@ export const api = {
 };
 
 export async function pickFolders(title?: string): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
   const res = await open({
     directory: true,
     multiple: true,
@@ -341,6 +350,7 @@ export async function pickFolders(title?: string): Promise<string[]> {
 }
 
 export async function pickFiles(title?: string): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
   const res = await open({
     directory: false,
     multiple: true,
@@ -351,6 +361,7 @@ export async function pickFiles(title?: string): Promise<string[]> {
 }
 
 export async function pickSingleFolder(title: string): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
   const res = await open({
     directory: true,
     multiple: false,
@@ -365,6 +376,7 @@ export function onNativeDragDrop(handlers: {
   onLeave?: () => void;
   onDrop: (paths: string[]) => void;
 }): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return Promise.resolve(() => {});
   return getCurrentWebview().onDragDropEvent((event) => {
     const payload = event.payload;
     if (payload.type === "enter" || payload.type === "over") {
@@ -429,6 +441,7 @@ export interface EventHandlers {
 export async function subscribeCoreEvents(
   h: EventHandlers
 ): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
   const unlisteners = await Promise.all([
     listen<{ sourcePath: string; sizeBytes: number; fileCount: number }>(
       "drop:size_updated",

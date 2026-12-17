@@ -134,14 +134,17 @@ impl TransferEngine {
             issues.retain(|i| i.code != "JUNCTION_SAME_DRIVE");
         }
         if aggregate_severity(&issues) == SafetySeverity::Blocked {
-            let first_block = issues
+            let (code, reason) = issues
                 .iter()
                 .find(|i| i.severity == SafetySeverity::Blocked)
-                .unwrap();
-            let err = DriveShiftError::Blocked {
-                code: first_block.code.clone(),
-                reason: first_block.message.clone(),
-            };
+                .map(|b| (b.code.clone(), b.message.clone()))
+                .unwrap_or_else(|| {
+                    (
+                        "SAFETY_BLOCKED".into(),
+                        "Thao tác bị chặn bởi lớp bảo vệ an toàn DriveShift.".into(),
+                    )
+                });
+            let err = DriveShiftError::Blocked { code, reason };
             self.fail_job(&job, JobStatus::Blocked, &err, cb)?;
             return Err(err);
         }

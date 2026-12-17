@@ -185,7 +185,7 @@ impl Database {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
-        self.conn.lock().expect("SQLite mutex poisoned")
+        self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn create_job(&self, req: &JobRequest) -> Result<TransferJob> {

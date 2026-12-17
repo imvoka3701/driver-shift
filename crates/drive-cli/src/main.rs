@@ -1,4 +1,4 @@
-//! DriveShift v3.0 Headless Pure-Rust CLI (`driveshift-cli.exe`).
+//! DriveShift v4.0 Headless Pure-Rust CLI (`driveshift-cli.exe`).
 //!
 //! 100% offline, zero external dependencies beyond `drive-core`, zero Admin UAC required.
 //! Designed for developers, power users, and local automation scripts that want deterministic

@@ -677,7 +677,7 @@ pub async fn scan_drive(
     let scan_id = uuid::Uuid::new_v4().to_string();
     let cancel = Arc::new(AtomicBool::new(false));
     {
-        let mut guard = state.scan_cancels.lock().expect("scan mutex poisoned");
+        let mut guard = state.scan_cancels.lock().unwrap_or_else(|e| e.into_inner());
         guard.insert(scan_id.clone(), cancel.clone());
     }
 
@@ -717,7 +717,7 @@ pub async fn scan_drive(
 
 #[tauri::command]
 pub async fn cancel_scan(state: State<'_, AppState>, scan_id: String) -> Result<(), CommandError> {
-    let mut guard = state.scan_cancels.lock().expect("scan mutex poisoned");
+    let mut guard = state.scan_cancels.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(flag) = guard.remove(&scan_id) {
         flag.store(true, Ordering::SeqCst);
     }

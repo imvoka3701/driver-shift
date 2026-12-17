@@ -80,7 +80,7 @@ function DraggableCandidateRow({
         "surface-card group relative overflow-hidden rounded-xl px-3.5 py-3 transition-all",
         isDragging
           ? "opacity-40 ring-1 ring-blue-500/40"
-          : "hover:border-slate-300 dark:hover:border-slate-600"
+          : "hover:bg-[var(--bg-elevated)]"
       )}
     >
       {/* Subtle proportional size bar background */}
@@ -94,7 +94,7 @@ function DraggableCandidateRow({
           type="button"
           {...listeners}
           {...attributes}
-          className="cursor-grab touch-none rounded-lg p-1 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 active:cursor-grabbing dark:hover:bg-slate-800 dark:hover:text-slate-200"
+          className="cursor-grab touch-none rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--text-primary)] active:cursor-grabbing  "
           title={
             lang === "en"
               ? "Drag directly onto a target drive card above"
@@ -108,12 +108,12 @@ function DraggableCandidateRow({
           type="checkbox"
           checked={checked}
           onChange={onToggle}
-          className="h-4 w-4 rounded accent-blue-600"
+          className="h-4 w-4 rounded accent-[var(--accent)]"
         />
 
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100/90 text-slate-600 dark:bg-slate-800/90 dark:text-slate-300">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--fill-tertiary)] text-[var(--text-secondary)]  ">
           {item.isDir ? (
-            <Folder className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+            <Folder className="h-4 w-4 text-[var(--accent)]" />
           ) : (
             <FileIcon className="h-4 w-4" />
           )}
@@ -121,26 +121,26 @@ function DraggableCandidateRow({
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+            <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
               {item.name}
             </span>
-            <span className="rounded-md bg-slate-100/90 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            <span className="rounded-md bg-[var(--fill-tertiary)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]  ">
               {categoryLabel(item.category, lang)}
             </span>
-            <span className="rounded-md bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-400/15 dark:text-blue-300">
+            <span className="rounded-md bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)] dark:bg-blue-400/15 ">
               {modeLabel(item.recommendedMode, lang)}
             </span>
           </div>
-          <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
+          <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--text-muted)]">
             {item.path}
           </p>
         </div>
 
         <div className="shrink-0 text-right tabular-nums">
-          <p className="text-sm font-bold text-slate-900 dark:text-white">
+          <p className="text-sm font-bold text-[var(--text-primary)]">
             {formatBytes(item.sizeBytes)}
           </p>
-          <p className="text-[10px] text-slate-400">
+          <p className="text-[10px] text-[var(--text-muted)]">
             {item.fileCount.toLocaleString()} {lang === "en" ? "files" : "tệp"}
           </p>
         </div>
@@ -148,7 +148,7 @@ function DraggableCandidateRow({
         <button
           type="button"
           onClick={onAddSingle}
-          className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-200 dark:hover:border-blue-500 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 transition"
+          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]    dark:hover:border-blue-500 dark:hover:bg-blue-950/50 dark:hover:text-[var(--accent)] transition"
         >
           <Plus className="h-3.5 w-3.5" />
           {lang === "en" ? "Queue" : "Thêm"}
@@ -357,10 +357,10 @@ export function ScannerPage() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
               {isEn ? "Storage Cockpit & Smart Scanner" : "Storage Cockpit & Quét thông minh"}
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
               {isEn
                 ? "Native Win32 parallel scanner with interactive Treemap, Growth Timeline, and Zero-Data-Loss Safe Cache Cleaner."
                 : "Quét Win32 song song kèm bản đồ khối Treemap, theo dõi biến động dung lượng và dọn Cache tái tạo an toàn."}
@@ -387,13 +387,13 @@ export function ScannerPage() {
           <section className="surface-card rounded-2xl !border-emerald-500/45 p-4 space-y-3.5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-0.5">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
                   <ShieldCheck className="h-4 w-4 text-emerald-500" />
                   {isEn
                     ? "Safe Reconstructible Cache Cleaner (Zero-Data-Loss)"
                     : "Dọn bộ đệm tái tạo an toàn (Zero-Data-Loss)"}
                 </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="text-[11px] text-[var(--text-muted)]">
                   {isEn
                     ? "Strictly targets reconstructible Windows Temp (>24h), CrashDumps, GPU Shaders & package caches. Never traverses NTFS Junctions or user files."
                     : "Chỉ quét bộ đệm tái tạo được (Temp > 24h, CrashDumps, Shader GPU, cache gói). Chặn tuyệt đối đi xuyên Junction hay đụng dữ liệu cá nhân."}
@@ -403,7 +403,7 @@ export function ScannerPage() {
                 type="button"
                 disabled={safeCachesLoading || safeCachesCleaning}
                 onClick={() => void handleRescanCaches()}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 disabled:opacity-50"
+                className="rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]    disabled:opacity-50"
               >
                 {safeCachesLoading
                   ? isEn
@@ -416,7 +416,7 @@ export function ScannerPage() {
             </div>
 
             {safeCachesLoading ? (
-              <div className="flex items-center justify-center gap-2 py-6 text-xs text-slate-500">
+              <div className="flex items-center justify-center gap-2 py-6 text-xs text-[var(--text-muted)]">
                 <Loader2 className="h-4 w-4 animate-spin text-emerald-500" />
                 <span>
                   {isEn
@@ -442,7 +442,7 @@ export function ScannerPage() {
                           "flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition",
                           checked
                             ? "border-emerald-500/60 bg-emerald-500/[0.06]"
-                            : "border-slate-200/80 bg-slate-50/60 hover:bg-slate-100/70 dark:border-slate-800 dark:bg-slate-900/50"
+                            : "border-transparent bg-[var(--bg-elevated)] hover:bg-[var(--fill-tertiary)]  "
                         )}
                       >
                         <input
@@ -460,17 +460,17 @@ export function ScannerPage() {
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                            <span className="truncate text-xs font-bold text-[var(--text-primary)]">
                               {isEn ? cache.nameEn : cache.nameVi}
                             </span>
                             <span className="shrink-0 font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">
                               {formatBytes(cache.sizeBytes)}
                             </span>
                           </div>
-                          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                             {isEn ? cache.descriptionEn : cache.descriptionVi}
                           </p>
-                          <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400">
+                          <p className="mt-0.5 truncate font-mono text-[10px] text-[var(--text-muted)]">
                             {cache.path} ({cache.entryCount.toLocaleString()}{" "}
                             {isEn ? "items" : "mục"})
                           </p>
@@ -480,8 +480,8 @@ export function ScannerPage() {
                   })}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-800">
-                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3 ">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
                     <input
                       type="checkbox"
                       checked={cacheUseRecycleBin}
@@ -525,11 +525,11 @@ export function ScannerPage() {
         <section className="surface-card rounded-2xl p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
-                <TrendingUp className="h-4 w-4 text-blue-500" />
+              <h3 className="flex items-center gap-2 text-xs font-bold text-[var(--text-primary)]">
+                <TrendingUp className="h-4 w-4 text-[var(--accent)]" />
                 {tGrowth.title}
               </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] text-[var(--text-muted)]">
                 {tGrowth.subtitle}
               </p>
             </div>
@@ -537,7 +537,7 @@ export function ScannerPage() {
               type="button"
               disabled={growthCapturing}
               onClick={() => void captureGrowthSnapshot(customRoot, Math.max(10, minMb))}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-blue-500/35 bg-blue-500/10 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-500/15 dark:text-blue-300 disabled:opacity-50 transition"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-blue-500/35 bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-bold text-[var(--accent)] hover:bg-[var(--accent-hover)]/15  disabled:opacity-50 transition"
             >
               {growthCapturing ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -549,7 +549,7 @@ export function ScannerPage() {
           </div>
 
           {!growthReport || growthReport.snapshotCount === 0 ? (
-            <p className="text-[11px] text-slate-400">{tGrowth.noSnapshots}</p>
+            <p className="text-[11px] text-[var(--text-muted)]">{tGrowth.noSnapshots}</p>
           ) : growthReport.snapshotCount < 2 ? (
             <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
               {tGrowth.needTwo}
@@ -566,7 +566,7 @@ export function ScannerPage() {
                     key={g.folderPath}
                     className="flex items-center justify-between gap-2 text-[11px]"
                   >
-                    <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                    <span className="truncate font-medium text-[var(--text-primary)]">
                       {g.name}
                       {g.isNew && (
                         <span className="ml-1.5 rounded bg-rose-500/20 px-1 py-0.2 text-[9px] font-bold text-rose-700 dark:text-rose-300">
@@ -599,7 +599,7 @@ export function ScannerPage() {
                     key={s.folderPath}
                     className="flex items-center justify-between gap-2 text-[11px]"
                   >
-                    <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                    <span className="truncate font-medium text-[var(--text-primary)]">
                       {s.name}
                     </span>
                     <span className="shrink-0 font-mono font-bold text-emerald-600 dark:text-emerald-400">
@@ -632,13 +632,13 @@ export function ScannerPage() {
                     "surface-card flex flex-col items-start gap-1 rounded-xl p-3 text-left transition-all hover:-translate-y-0.5",
                     active
                       ? "!border-blue-500/70 ring-1 ring-blue-500/20"
-                      : "hover:border-slate-300 dark:hover:border-slate-600"
+                      : "hover:bg-[var(--bg-elevated)]"
                   )}
                 >
-                  <span className="text-xs font-bold text-slate-900 dark:text-white">
+                  <span className="text-xs font-bold text-[var(--text-primary)]">
                     {p.label}
                   </span>
-                  <span className="truncate w-full text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="truncate w-full text-[11px] text-[var(--text-muted)]">
                     {p.hint}
                   </span>
                 </button>
@@ -648,7 +648,7 @@ export function ScannerPage() {
 
           {drives.length >= 2 && (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] font-semibold text-[var(--text-muted)]">
                 {isEn ? "Scan drive root:" : "Quét gốc ổ đĩa:"}
               </span>
               {drives.map((d) => (
@@ -663,8 +663,8 @@ export function ScannerPage() {
                   className={cn(
                     "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition",
                     customRoot.toLowerCase() === d.rootPath.toLowerCase()
-                      ? "border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300"
-                      : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-[#131823] dark:text-slate-300"
+                      ? "border-blue-500 bg-[var(--accent-soft)] text-[var(--accent)]"
+                      : "border-transparent bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-subtle)]  dark:bg-[#131823] "
                   )}
                 >
                   {isEn ? `Drive ${d.letter}:` : `Ổ ${d.letter}:`}{" "}
@@ -677,13 +677,13 @@ export function ScannerPage() {
 
         {/* Custom Path + Threshold Bar */}
         <div className="surface-card flex flex-wrap items-center gap-2.5 rounded-2xl p-3">
-          <div className="flex min-w-60 flex-1 items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-900/70">
-            <FolderSearch className="h-4 w-4 shrink-0 text-slate-400" />
+          <div className="flex min-w-60 flex-1 items-center gap-2 rounded-xl bg-[var(--bg-elevated)] px-3 py-2 ">
+            <FolderSearch className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
             <input
               type="text"
               value={customRoot}
               onChange={(e) => setCustomRoot(e.target.value)}
-              className="w-full bg-transparent font-mono text-xs text-slate-800 focus:outline-none dark:text-slate-200"
+              className="w-full bg-transparent font-mono text-xs text-[var(--text-primary)] focus:outline-none "
             />
           </div>
 
@@ -691,17 +691,17 @@ export function ScannerPage() {
             type="button"
             disabled={isScanning}
             onClick={() => void handleBrowseRoot()}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 transition"
+            className="rounded-xl bg-[var(--bg-card)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]    transition"
           >
             {isEn ? "Browse..." : "Chọn thư mục..."}
           </button>
 
-          <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-900/70">
-            <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" />
+          <div className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-elevated)] px-2.5 py-1.5  ">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--text-muted)]" />
             <select
               value={minMb}
               onChange={(e) => setMinMb(Number(e.target.value))}
-              className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200"
+              className="bg-transparent text-xs font-semibold text-[var(--text-primary)] focus:outline-none "
             >
               <option value={50}>{isEn ? "Min 50 MB" : "Từ 50 MB"}</option>
               <option value={200}>{isEn ? "Min 200 MB" : "Từ 200 MB"}</option>
@@ -723,7 +723,7 @@ export function ScannerPage() {
             <button
               type="button"
               onClick={() => void startScan(customRoot, minMb)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-blue-600/25 hover:bg-blue-700"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-blue-600/25 hover:bg-[var(--accent-hover)]"
             >
               <Search className="h-4 w-4" />
               {isEn ? "Scan Now" : "Quét ngay"}
@@ -734,7 +734,7 @@ export function ScannerPage() {
         {/* Category Filter Tabs + View Switch + Search + Bulk CTA */}
         {scanResults.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-900/80">
+            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--fill-tertiary)] p-1 ">
               {CATEGORY_KEYS.map((key) => {
                 const count =
                   key === "ALL"
@@ -755,8 +755,8 @@ export function ScannerPage() {
                     className={cn(
                       "rounded-lg px-2.5 py-1 text-xs font-semibold transition",
                       activeCategory === key
-                        ? "bg-white text-blue-700 shadow-xs dark:bg-[#1e2636] dark:text-blue-300"
-                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                        ? "bg-[var(--seg-active)] text-[var(--accent)] shadow-xs"
+                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] dark:text-[var(--text-muted)] "
                     )}
                   >
                     {label}{" "}
@@ -767,15 +767,15 @@ export function ScannerPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-[#131823]">
+              <div className="inline-flex items-center rounded-xl bg-[var(--bg-card)] p-0.5  dark:bg-[#131823]">
                 <button
                   type="button"
                   onClick={() => setShowTreemap(true)}
                   className={cn(
                     "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition",
                     showTreemap
-                      ? "bg-blue-600 text-white"
-                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                      ? "bg-[var(--accent)] text-white"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)] dark:text-[var(--text-muted)]"
                   )}
                   title="Treemap + List"
                 >
@@ -788,8 +788,8 @@ export function ScannerPage() {
                   className={cn(
                     "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition",
                     !showTreemap
-                      ? "bg-blue-600 text-white"
-                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                      ? "bg-[var(--accent)] text-white"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)] dark:text-[var(--text-muted)]"
                   )}
                   title="List Only"
                 >
@@ -798,14 +798,14 @@ export function ScannerPage() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-[#131823]">
-                <Search className="h-3.5 w-3.5 text-slate-400" />
+              <div className="flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-2.5 py-1.5  dark:bg-[#131823]">
+                <Search className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                 <input
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={isEn ? "Filter by name..." : "Lọc theo tên..."}
-                  className="w-32 bg-transparent text-xs text-slate-800 focus:outline-none dark:text-slate-200"
+                  className="w-32 bg-transparent text-xs text-[var(--text-primary)] focus:outline-none "
                 />
               </div>
 
@@ -840,20 +840,20 @@ export function ScannerPage() {
         {/* Results List */}
         {isScanning ? (
           <div className="surface-card flex flex-col items-center justify-center gap-3 rounded-2xl py-16">
-            <Loader2 className="h-7 w-7 animate-spin text-blue-600 dark:text-blue-400" />
-            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+            <Loader2 className="h-7 w-7 animate-spin text-[var(--accent)]" />
+            <p className="text-sm font-semibold text-[var(--text-primary)]">
               {isEn
                 ? "Parallel scanning with Win32 FindFirstFileExW..."
                 : "Đang quét song song bằng Win32 FindFirstFileExW..."}
             </p>
-            <p className="font-mono text-xs text-slate-400">{customRoot}</p>
+            <p className="font-mono text-xs text-[var(--text-muted)]">{customRoot}</p>
           </div>
         ) : filtered.length === 0 ? (
           <div className="surface-card rounded-2xl px-6 py-14 text-center space-y-1.5">
-            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+            <p className="text-sm font-semibold text-[var(--text-primary)]">
               {isEn ? "No items displayed yet" : "Chưa có mục nào hiển thị"}
             </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[var(--text-muted)]">
               {isEn
                 ? "Choose a Quick Scan card above or click Scan Now to visualize storage usage."
                 : "Chọn một thẻ Quét nhanh phía trên hoặc bấm Quét ngay để khám phá dung lượng chiếm dụng."}
@@ -861,7 +861,7 @@ export function ScannerPage() {
           </div>
         ) : (
           <div className="space-y-2">
-            <div className="flex items-center justify-between px-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+            <div className="flex items-center justify-between px-1 text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
               <span>
                 {isEn
                   ? `Showing ${filtered.length} large items • Total ${formatBytes(totalFoundBytes)}`
@@ -892,11 +892,11 @@ export function ScannerPage() {
       <DragOverlay dropAnimation={null}>
         {draggingItem ? (
           <div className="inline-flex items-center gap-2.5 rounded-xl border border-blue-500 bg-white/95 px-3.5 py-2 shadow-2xl shadow-blue-600/20 backdrop-blur-md dark:bg-[#131823]/95">
-            <Folder className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-            <span className="text-xs font-bold text-slate-900 dark:text-white">
+            <Folder className="h-4 w-4 text-[var(--accent)]" />
+            <span className="text-xs font-bold text-[var(--text-primary)]">
               {draggingItem.name}
             </span>
-            <span className="rounded-md bg-blue-500/12 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-blue-700 dark:text-blue-300">
+            <span className="rounded-md bg-blue-500/12 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--accent)]">
               {formatBytes(draggingItem.sizeBytes)}
             </span>
           </div>

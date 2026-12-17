@@ -768,3 +768,154 @@ fn test_solver_signed_plan_token_protects_new_phase3_step_kinds() {
         .unwrap_err();
     assert_eq!(blocked_code(&err), "EXEC_TOKEN_TAMPERED");
 }
+
+#[test]
+fn test_leftover_protects_game_savegames_portable_projects_and_suffixed_allowlist() {
+    let tmp = TempDir::new().expect("tempdir");
+    let fake_local = tmp.path().join("Local");
+
+    // 1. Unreal Engine game save folder (like Palworld's AppData\Local\Pal\Saved\SaveGames)
+    let pal = fake_local.join("Pal");
+    write_compressible_asset(&pal.join("Saved").join("SaveGames").join("slot1.sav"), 128);
+    backdate_tree(&pal, 120);
+
+    // 2. Portable reverse-engineering workspace containing .gpr project file (no Registry Uninstall)
+    let portable_work = fake_local.join("CustomReSuite");
+    write_compressible_asset(&portable_work.join("analysis.gpr"), 128);
+    backdate_tree(&portable_work, 180);
+
+    // 3. Suffixed allowlisted app folder (like "ollama app.exe")
+    let ollama_suffixed = fake_local.join("ollama app.exe");
+    write_compressible_asset(&ollama_suffixed.join("cache.bin"), 128);
+    backdate_tree(&ollama_suffixed, 130);
+
+    // 4. Genuine uninstalled app leftover (no saves, no allowlist) — MUST still be detected
+    let real_orphan = fake_local.join("LegacyAbandonedViewer88");
+    write_compressible_asset(&real_orphan.join("junk.bin"), 128);
+    backdate_tree(&real_orphan, 90);
+
+    let cancel = Arc::new(AtomicBool::new(false));
+    let report = scan_orphaned_leftovers_in(
+        &[("AppData\\Local".into(), fake_local)],
+        &HashSet::new(),
+        64 * 1024,
+        14,
+        &cancel,
+    )
+    .expect("scan");
+
+    let names: Vec<&str> = report.candidates.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(
+        names,
+        vec!["LegacyAbandonedViewer88"],
+        "Game saves, portable projects, and suffixed allowlisted folders must NEVER be flagged; got {names:?}"
+    );
+}
+
+#[test]
+fn test_solver_target_drive_budget_never_overcommits_tight_d_drive() {
+    use drive_core::models::MoveMode;
+    use drive_core::solver::select_optimal_steps_with_budget;
+
+    let gb = 1024u64 * 1024 * 1024;
+    let steps = vec![
+        AutopilotPlanStep {
+            id: "cache-1".into(),
+            kind: PlanStepKind::CleanSafeCache {
+                cache_id: "gpu".into(),
+                use_recycle_bin: true,
+            },
+            title_vi: "Cache".into(),
+            title_en: "Cache".into(),
+            reason_vi: "Safe".into(),
+            reason_en: "Safe".into(),
+            path: r"C:\Cache".into(),
+            reclaimable_bytes: 2 * gb,
+            safety_score: 98,
+            reversible: true,
+            requires_app_close: false,
+            selected: false,
+            estimated_seconds: 1,
+        },
+        AutopilotPlanStep {
+            id: "reloc-huge".into(),
+            kind: PlanStepKind::RelocateFolder {
+                source_path: r"C:\AndroidSdk".into(),
+                target_path: r"D:\Vault\AndroidSdk".into(),
+                mode: MoveMode::Junction,
+                known_folder_guid: None,
+            },
+            title_vi: "Android SDK".into(),
+            title_en: "Android SDK".into(),
+            reason_vi: "Move".into(),
+            reason_en: "Move".into(),
+            path: r"C:\AndroidSdk".into(),
+            reclaimable_bytes: 15 * gb,
+            safety_score: 88,
+            reversible: true,
+            requires_app_close: false,
+            selected: false,
+            estimated_seconds: 30,
+        },
+        AutopilotPlanStep {
+            id: "reloc-small".into(),
+            kind: PlanStepKind::RelocateFolder {
+                source_path: r"C:\SmallDocs".into(),
+                target_path: r"D:\Vault\SmallDocs".into(),
+                mode: MoveMode::Junction,
+                known_folder_guid: None,
+            },
+            title_vi: "Small".into(),
+            title_en: "Small".into(),
+            reason_vi: "Move".into(),
+            reason_en: "Move".into(),
+            path: r"C:\SmallDocs".into(),
+            reclaimable_bytes: gb,
+            safety_score: 88,
+            reversible: true,
+            requires_app_close: false,
+            selected: false,
+            estimated_seconds: 3,
+        },
+        AutopilotPlanStep {
+            id: "wof-1".into(),
+            kind: PlanStepKind::CompressFolderLzx {
+                folder_path: r"C:\BigAssets".into(),
+                algorithm: CompressionAlgorithm::Xpress8k,
+            },
+            title_vi: "WOF".into(),
+            title_en: "WOF".into(),
+            reason_vi: "Compress".into(),
+            reason_en: "Compress".into(),
+            path: r"C:\BigAssets".into(),
+            reclaimable_bytes: 5 * gb,
+            safety_score: 84,
+            reversible: true,
+            requires_app_close: false,
+            selected: false,
+            estimated_seconds: 15,
+        },
+    ];
+
+    // Simulate tight D: with only 2 GB usable budget while requesting 20 GB free on C:
+    let out = select_optimal_steps_with_budget(steps, 20 * gb, Some(2 * gb));
+    let selected_ids: Vec<&str> = out
+        .iter()
+        .filter(|s| s.selected)
+        .map(|s| s.id.as_str())
+        .collect();
+
+    assert!(selected_ids.contains(&"cache-1"), "Safe cache must be selected");
+    assert!(
+        !selected_ids.contains(&"reloc-huge"),
+        "15 GB relocation MUST NOT be selected when D: only has 2 GB budget"
+    );
+    assert!(
+        selected_ids.contains(&"reloc-small"),
+        "1 GB relocation fits inside 2 GB budget and should be selected"
+    );
+    assert!(
+        selected_ids.contains(&"wof-1"),
+        "In-place WOF compression does not consume D: budget and should be selected"
+    );
+}

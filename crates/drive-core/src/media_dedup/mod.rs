@@ -429,7 +429,10 @@ pub fn scan_similar_photos(
                 .collect();
 
             PhotoDuplicateGroup {
-                id: format!("pg-{g_idx:04}-{}", &keeper.blake3_hash[..10]),
+                id: format!(
+                    "pg-{g_idx:04}-{}",
+                    keeper.blake3_hash.get(..10).unwrap_or(&keeper.blake3_hash)
+                ),
                 match_kind,
                 can_hardlink_all,
                 reclaimable_bytes,

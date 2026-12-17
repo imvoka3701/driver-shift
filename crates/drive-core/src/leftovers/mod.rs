@@ -186,6 +186,11 @@ pub fn scan_orphaned_leftovers_in(
                 return None;
             }
 
+            // Never flag folders containing valuable game savegames, configs, or dev/security user data
+            if contains_valuable_user_data_markers(&dir_path, 400) {
+                return None;
+            }
+
             // Verify folder & its direct/recent contents are genuinely stale (untouched >= min_stale_days)
             let latest_mtime = latest_modification_time(&dir_path, 1500)?;
             if latest_mtime > stale_cutoff {
@@ -443,6 +448,47 @@ pub fn build_installed_app_tokens() -> HashSet<String> {
         insert_tokens(&mut tokens, &proc_name);
     }
 
+    // 4. Desktop shortcuts & portable tools on PATH (prevents false positives on unzipped/portable apps)
+    if let Some(profile) = std::env::var_os("USERPROFILE") {
+        let desktop = PathBuf::from(profile).join("Desktop");
+        if let Ok(rd) = std::fs::read_dir(&desktop) {
+            for entry in rd.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let stem = name.strip_suffix(".lnk").unwrap_or(&name);
+                insert_tokens(&mut tokens, stem);
+            }
+        }
+    }
+    if let Some(path_env) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_env) {
+            for comp in dir.components().rev().take(2) {
+                if let std::path::Component::Normal(part) = comp {
+                    insert_tokens(&mut tokens, &part.to_string_lossy());
+                }
+            }
+        }
+    }
+
+    // 5. Installed PC Games (Riot Games metadata, Steam, Epic, HoYoverse)
+    if let Some(pd) = std::env::var_os("PROGRAMDATA") {
+        let riot_meta = PathBuf::from(pd).join("Riot Games").join("Metadata");
+        if let Ok(rd) = std::fs::read_dir(&riot_meta) {
+            for entry in rd.flatten() {
+                insert_tokens(&mut tokens, &entry.file_name().to_string_lossy());
+            }
+        }
+    }
+    let noop_cancel = Arc::new(AtomicBool::new(false));
+    if let Ok(games) = crate::game_relocator::discover_installed_games(&noop_cancel) {
+        for g in games.games {
+            insert_tokens(&mut tokens, &g.title);
+            insert_tokens(&mut tokens, &g.app_id);
+            if let Some(leaf) = Path::new(&g.install_path).file_name() {
+                insert_tokens(&mut tokens, &leaf.to_string_lossy());
+            }
+        }
+    }
+
     tokens
 }
 
@@ -618,8 +664,29 @@ pub fn is_allowlisted_vendor_or_os_folder(folder_name: &str) -> bool {
         "gemini",
         "claude",
         "cursor",
+        "valorant",
+        "riotclient",
+        "leagueoflegends",
+        "palworld",
+        "unrealengine",
+        "unity",
+        "godot",
+        "ghidra",
+        "blenderfoundation",
+        "obsstudio",
+        "davinciresolve",
     ];
-    ALLOWLIST.contains(&compact.as_str())
+    if ALLOWLIST.contains(&compact.as_str()) {
+        return true;
+    }
+    // Also catch suffixed app folders like "ollama app.exe" or "Discord PTB"
+    for part in folder_name.split(|c: char| !c.is_ascii_alphanumeric()) {
+        let low = part.to_ascii_lowercase();
+        if low.len() >= 4 && ALLOWLIST.contains(&low.as_str()) {
+            return true;
+        }
+    }
+    false
 }
 
 fn list_running_process_stems() -> Vec<String> {
@@ -655,6 +722,60 @@ fn list_running_process_stems() -> Vec<String> {
         let _ = CloseHandle(snap);
     }
     out
+}
+
+/// Bounded depth-3 detector for valuable user data markers (game SaveGames, Unreal `Saved\Config`,
+/// `.git` repos, Ghidra `.gpr` projects, password/crypto vaults) so Leftover Hunter NEVER flags
+/// irreplaceable user saves or portable workspaces as uninstalled junk.
+pub fn contains_valuable_user_data_markers(dir: &Path, max_visit: usize) -> bool {
+    let mut stack: Vec<(PathBuf, u8)> = vec![(dir.to_path_buf(), 0)];
+    let mut visited = 0usize;
+    while let Some((cur, depth)) = stack.pop() {
+        visited += 1;
+        if visited > max_visit {
+            return false;
+        }
+        let Ok(rd) = std::fs::read_dir(to_extended_path(&cur)) else {
+            continue;
+        };
+        for entry in rd.flatten() {
+            let p = strip_extended_prefix(&entry.path());
+            let name_lower = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+            if is_dir {
+                if matches!(
+                    name_lower.as_str(),
+                    "savegames"
+                        | "savedata"
+                        | "saves"
+                        | "save"
+                        | ".git"
+                        | "repositories"
+                        | "keystores"
+                ) {
+                    return true;
+                }
+                // Unreal Engine game config/save container: `<Game>\Saved\Config` or `<Game>\Saved\SaveGames`
+                if name_lower == "saved"
+                    && (p.join("SaveGames").is_dir() || p.join("Config").is_dir())
+                {
+                    return true;
+                }
+                if depth < 3 && !is_junction(&p) {
+                    stack.push((p, depth + 1));
+                }
+            } else if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
+                let ext_low = ext.to_ascii_lowercase();
+                if matches!(
+                    ext_low.as_str(),
+                    "sav" | "save" | "srm" | "mcr" | "world" | "gpr" | "kdbx" | "wallet"
+                ) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 fn contains_nested_reparse(dir: &Path, max_visit: usize) -> bool {

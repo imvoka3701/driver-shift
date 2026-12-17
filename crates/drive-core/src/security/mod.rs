@@ -531,7 +531,7 @@ impl ExecutionTokenManager {
             });
         };
 
-        let mut guard = self.grants.lock().expect("token manager mutex poisoned");
+        let mut guard = self.grants.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
         let Some(grant) = guard.get_mut(nonce) else {
             return Err(DriveShiftError::Blocked {
@@ -615,7 +615,7 @@ impl ExecutionTokenManager {
         let mac_hex = blake3::Hash::from(mac).to_hex();
         let token = format!("{nonce}.{mac_hex}");
 
-        let mut guard = self.grants.lock().expect("token manager mutex poisoned");
+        let mut guard = self.grants.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
         guard.retain(|_, g| g.expires_at > now);
         if guard.len() >= MAX_ACTIVE_TOKENS {
@@ -666,7 +666,7 @@ impl ExecutionTokenManager {
             });
         };
 
-        let mut guard = self.grants.lock().expect("token manager mutex poisoned");
+        let mut guard = self.grants.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
         let Some(grant) = guard.remove(nonce) else {
             return Err(DriveShiftError::Blocked {

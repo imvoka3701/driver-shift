@@ -241,11 +241,19 @@ pub fn solve_storage_goal(
             .and_then(|s| s.chars().next())
             .map(|c| c.to_ascii_uppercase())
     };
-    let target_drive_valid = target_letter_opt
+    let target_drive_info = target_letter_opt
         .filter(|&tl| tl != src_letter)
-        .and_then(|tl| get_drive_info_for_path(Path::new(&format!("{tl}:\\"))).ok())
+        .and_then(|tl| get_drive_info_for_path(Path::new(&format!("{tl}:\\"))).ok());
+    let target_drive_valid = target_drive_info
+        .as_ref()
         .map(|d| d.supports_junction)
         .unwrap_or(false);
+    // Reserve 512 MB safety headroom on the destination drive so Autopilot NEVER fills D: to 0 bytes.
+    const TARGET_DRIVE_HEADROOM_BYTES: u64 = 512 * 1024 * 1024;
+    let target_usable_bytes: u64 = target_drive_info
+        .as_ref()
+        .map(|d| d.free_bytes.saturating_sub(TARGET_DRIVE_HEADROOM_BYTES))
+        .unwrap_or(0);
     let single_drive_mode = !target_drive_valid;
     let src_root_str = format!("{src_letter}:\\");
     let src_drive_info = get_drive_info_for_path(Path::new(&src_root_str)).ok();
@@ -298,7 +306,10 @@ pub fn solve_storage_goal(
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_else(|| "Duplicate".into());
                     candidates.push(AutopilotPlanStep {
-                        id: format!("dedup-{}", &g.hash_blake3[..12]),
+                        id: format!(
+                            "dedup-{}",
+                            g.hash_blake3.get(..12).unwrap_or(&g.hash_blake3)
+                        ),
                         kind: PlanStepKind::HardlinkDuplicates {
                             keep_path: keep.clone(),
                             duplicate_paths: dups.clone(),
@@ -338,7 +349,9 @@ pub fn solve_storage_goal(
     }
 
     // 3. Smart App & Ecosystem Presets strictly on source_drive:
-    //    - Multi-drive mode: relocate via atomic BLAKE3 + NTFS Junction / Known Folder.
+    //    - Multi-drive mode: relocate via atomic BLAKE3 + NTFS Junction / Known Folder ONLY if
+    //      the target drive has enough usable free space; if the target drive is too tight for a
+    //      heavy folder, automatically fall back to transparent in-place NTFS WOF compression on C:!
     //    - Single-drive C: mode: apply transparent in-place NTFS WOF XPRESS8K compression (zero Junction)!
     if !single_drive_mode {
         let clean_vault = strip_extended_prefix(Path::new(trimmed_vault));
@@ -356,8 +369,23 @@ pub fn solve_storage_goal(
             if claimed_source_paths.contains(&normalize_for_compare(Path::new(&p.path))) {
                 continue;
             }
-            if let Some(step) = preset_to_step(&p, &clean_vault, &mut used_targets) {
-                candidates.push(step);
+            if p.size_bytes <= target_usable_bytes {
+                if let Some(step) = preset_to_step(&p, &clean_vault, &mut used_targets) {
+                    candidates.push(step);
+                }
+            } else if src_supports_ntfs
+                && p.size_bytes >= 100 * 1024 * 1024
+                && matches!(
+                    p.category,
+                    PresetCategory::Developer
+                        | PresetCategory::Games
+                        | PresetCategory::Creative
+                        | PresetCategory::AiModels
+                )
+                && classify_xray_protection(Path::new(&p.path), true, false, false).is_none()
+            {
+                // Target drive lacks space for full relocation -> transparent in-place WOF compression!
+                candidates.push(preset_to_wof_compress_step(&p));
             }
         }
     } else if src_supports_ntfs {
@@ -410,7 +438,12 @@ pub fn solve_storage_goal(
         }
     }
 
-    let steps = select_optimal_steps(candidates, req.target_free_bytes);
+    let target_budget = if single_drive_mode {
+        None
+    } else {
+        Some(target_usable_bytes)
+    };
+    let steps = select_optimal_steps_with_budget(candidates, req.target_free_bytes, target_budget);
     let total_available_bytes: u64 = steps.iter().map(|s| s.reclaimable_bytes).sum();
     let total_selected_bytes: u64 = steps
         .iter()
@@ -447,8 +480,20 @@ pub fn solve_storage_goal(
 /// 2. Composite utility `(safety_score^2 * reclaimable_bytes)` so we prefer safe high-impact wins
 ///    and never unnecessarily disturb risky apps when safer steps already satisfy `target_free_bytes`.
 pub fn select_optimal_steps(
+    candidates: Vec<AutopilotPlanStep>,
+    target_free_bytes: u64,
+) -> Vec<AutopilotPlanStep> {
+    select_optimal_steps_with_budget(candidates, target_free_bytes, None)
+}
+
+/// Deterministic subset selection with optional cumulative destination-drive free-space budget.
+///
+/// Guarantees that the sum of selected `RelocateFolder` steps never exceeds `target_drive_budget_bytes`
+/// (preventing mid-plan `InsufficientSpace` failures when `D:` is nearly full).
+pub fn select_optimal_steps_with_budget(
     mut candidates: Vec<AutopilotPlanStep>,
     target_free_bytes: u64,
+    target_drive_budget_bytes: Option<u64>,
 ) -> Vec<AutopilotPlanStep> {
     candidates.sort_by(|a, b| {
         let tier_a = safety_tier(a.safety_score);
@@ -464,13 +509,25 @@ pub fn select_optimal_steps(
     });
 
     let mut accumulated: u64 = 0;
+    let mut relocation_budget_used: u64 = 0;
     for step in &mut candidates {
-        if target_free_bytes == 0 || accumulated < target_free_bytes {
-            step.selected = true;
-            accumulated = accumulated.saturating_add(step.reclaimable_bytes);
-        } else {
+        let want_more = target_free_bytes == 0 || accumulated < target_free_bytes;
+        if !want_more {
             step.selected = false;
+            continue;
         }
+        if matches!(step.kind, PlanStepKind::RelocateFolder { .. }) {
+            if let Some(budget) = target_drive_budget_bytes {
+                if relocation_budget_used.saturating_add(step.reclaimable_bytes) > budget {
+                    step.selected = false;
+                    continue;
+                }
+                relocation_budget_used =
+                    relocation_budget_used.saturating_add(step.reclaimable_bytes);
+            }
+        }
+        step.selected = true;
+        accumulated = accumulated.saturating_add(step.reclaimable_bytes);
     }
     candidates
 }

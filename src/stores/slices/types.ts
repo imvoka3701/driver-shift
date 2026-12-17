@@ -1,0 +1,375 @@
+import type { StateCreator } from "zustand";
+import type {
+  ActiveTab,
+  AppBootstrapInfo,
+  AppSettings,
+  AutopilotPlan,
+  AutopilotRule,
+  AutopilotStepProgress,
+  CacheCleanResult,
+  CockpitSubTab,
+  CompressionAlgorithm,
+  CompressionInspection,
+  CompressionResult,
+  ContextMenuDetails,
+  DecompressionResult,
+  DetectedPreset,
+  DraftQueueItem,
+  DriveInfo,
+  DuplicateScanReport,
+  GameDiscoveryReport,
+  GameRelocateRequest,
+  GameRelocateResult,
+  InterruptedJobInfo,
+  JobStatus,
+  LeftoverCleanupResult,
+  LeftoverScanReport,
+  LockingProcess,
+  MoveMode,
+  PhotoDedupAction,
+  PhotoResolveResult,
+  PhotoScanReport,
+  PhotoSimilarityLevel,
+  PlanExecutionReport,
+  PlanSessionRecord,
+  PresetCategory,
+  RecoveryAction,
+  RelocatedItem,
+  RuleEvaluationReport,
+  SafeCacheCandidate,
+  SafetySeverity,
+  ScannedCandidate,
+  SolveStrategy,
+  StorageGrowthReport,
+  TransferJob,
+  TransferProgress,
+  VaultSubTab,
+  VerifyLevel,
+  VolumeRelinkCandidate,
+  WindowsStartupDetails,
+  XrayCleanupResult,
+  XrayReport,
+} from "../../types";
+
+export interface LockModalState {
+  sourcePath: string;
+  jobId: string | null;
+  processes: LockingProcess[];
+}
+
+export interface ToastMessage {
+  id: string;
+  tone: "info" | "success" | "warning" | "error";
+  text: string;
+}
+
+export interface AutopilotSlice {
+  autopilotGoalGb: number;
+  autopilotStrategy: SolveStrategy;
+  autopilotIncludeDedup: boolean;
+  autopilotPlan: AutopilotPlan | null;
+  autopilotToken: string | null;
+  autopilotSelectedStepIds: string[];
+  autopilotSolving: boolean;
+  autopilotExecuting: boolean;
+  autopilotPaused: boolean;
+  autopilotRollingBack: boolean;
+  autopilotProgress: AutopilotStepProgress | null;
+  autopilotLastReport: PlanExecutionReport | null;
+  planSessions: PlanSessionRecord[];
+
+  setAutopilotGoalGb: (gb: number) => void;
+  setAutopilotStrategy: (strategy: SolveStrategy) => void;
+  setAutopilotIncludeDedup: (include: boolean) => void;
+  togglePlanStepSelection: (stepId: string) => void;
+  solveAutopilotPlan: (overrides?: {
+    targetGb?: number;
+    sourceDrive?: string;
+    strategy?: SolveStrategy;
+    excludeTerms?: string[];
+  }) => Promise<void>;
+  executeCurrentAutopilotPlan: () => Promise<void>;
+  pauseAutopilotPlan: () => Promise<void>;
+  resumeAutopilotPlan: () => Promise<void>;
+  cancelAutopilotPlan: () => Promise<void>;
+  rollbackAutopilotSession: (sessionId: string) => Promise<void>;
+  handleAutopilotProgress: (progress: AutopilotStepProgress) => void;
+  handleAutopilotLocked: (
+    sourcePath: string,
+    processes: LockingProcess[]
+  ) => void;
+  loadPlanSessions: () => Promise<void>;
+}
+
+export interface XrayMediaSlice {
+  xrayReport: XrayReport | null;
+  xrayToken: string | null;
+  xrayScanning: boolean;
+  xrayCleaning: boolean;
+
+  photoReport: PhotoScanReport | null;
+  photoToken: string | null;
+  photoScanning: boolean;
+  photoResolving: boolean;
+  photoSimilarityLevel: PhotoSimilarityLevel;
+
+  leftoverReport: LeftoverScanReport | null;
+  leftoverToken: string | null;
+  leftoverScanning: boolean;
+  leftoverCleaning: boolean;
+
+  compactorInspection: CompressionInspection | null;
+  compactorToken: string | null;
+  compactorAlgorithm: CompressionAlgorithm;
+  compactorVerifyBlake3: boolean;
+  compactorBusy: boolean;
+  compactorLastResult: CompressionResult | null;
+  compactorLastDecompress: DecompressionResult | null;
+
+  gameReport: GameDiscoveryReport | null;
+  gameToken: string | null;
+  gameBusy: boolean;
+  gameLastResult: GameRelocateResult | null;
+  gameFilterQuery: string;
+
+  runXrayScan: (rootPath: string, includeAds?: boolean) => Promise<void>;
+  cancelActiveXrayScan: () => Promise<void>;
+  recycleSelectedXrayItems: (
+    paths: string[]
+  ) => Promise<XrayCleanupResult | null>;
+
+  setPhotoSimilarityLevel: (level: PhotoSimilarityLevel) => void;
+  runPhotoScan: (
+    rootPath: string,
+    similarityLevel?: PhotoSimilarityLevel
+  ) => Promise<void>;
+  cancelActivePhotoScan: () => Promise<void>;
+  resolveSelectedPhotos: (
+    keepPath: string,
+    duplicatePaths: string[],
+    action: PhotoDedupAction
+  ) => Promise<PhotoResolveResult | null>;
+
+  runLeftoverScan: (minSizeMb?: number, minStaleDays?: number) => Promise<void>;
+  cancelActiveLeftoverScan: () => Promise<void>;
+  recycleSelectedLeftovers: (
+    paths: string[]
+  ) => Promise<LeftoverCleanupResult | null>;
+
+  setCompactorAlgorithm: (algorithm: CompressionAlgorithm) => void;
+  setCompactorVerifyBlake3: (verify: boolean) => void;
+  inspectCompactorFolder: (folderPath: string) => Promise<void>;
+  runCompressFolder: (folderPath: string) => Promise<CompressionResult | null>;
+  runDecompressFolder: (
+    folderPath: string
+  ) => Promise<DecompressionResult | null>;
+  cancelActiveCompactor: () => Promise<void>;
+
+  setGameFilterQuery: (query: string) => void;
+  discoverGames: () => Promise<void>;
+  cancelActiveGameOp: () => Promise<void>;
+  relocateGame: (
+    request: GameRelocateRequest
+  ) => Promise<GameRelocateResult | null>;
+}
+
+export interface VaultTransferSlice {
+  draftQueue: DraftQueueItem[];
+  jobs: TransferJob[];
+  relocatedItems: RelocatedItem[];
+  interruptedJobs: InterruptedJobInfo[];
+  showCrashModal: boolean;
+
+  isQueueRunning: boolean;
+  activeJobId: string | null;
+  activeStage: JobStatus | null;
+  activeStageMessage: string;
+  activeProgress: TransferProgress | null;
+  drawerVisible: boolean;
+  lockModal: LockModalState | null;
+
+  activeScanId: string | null;
+  isScanning: boolean;
+  scanRoot: string;
+  scanMinSizeMb: number;
+  scanResults: ScannedCandidate[];
+
+  presets: DetectedPreset[];
+  presetsLoading: boolean;
+  presetsLoadedOnce: boolean;
+  dedupReport: DuplicateScanReport | null;
+  dedupScanning: boolean;
+  growthReport: StorageGrowthReport | null;
+  growthCapturing: boolean;
+  safeCaches: SafeCacheCandidate[];
+  safeCachesLoading: boolean;
+  safeCachesCleaning: boolean;
+
+  setShowCrashModal: (v: boolean) => void;
+  setDrawerVisible: (v: boolean) => void;
+  openLockModal: (state: LockModalState | null) => void;
+
+  refreshVault: () => Promise<void>;
+  refreshJobs: () => Promise<void>;
+  refreshInterrupted: () => Promise<void>;
+
+  addDroppedPaths: (
+    paths: string[],
+    overrideTargetRoot?: string
+  ) => Promise<void>;
+  removeDraftItem: (id: string) => void;
+  clearDraftQueue: () => void;
+  updateDraftMode: (id: string, mode: MoveMode) => Promise<void>;
+  updateDraftTarget: (id: string, newTarget: string) => Promise<void>;
+  retargetAllDraftItems: (newTargetRoot: string) => Promise<void>;
+  acknowledgeDraftWarning: (id: string) => void;
+
+  startTransferQueue: () => Promise<void>;
+  pauseActiveJob: () => Promise<void>;
+  resumeActiveJob: () => Promise<void>;
+  cancelActiveJob: (cleanupPartial: boolean) => Promise<void>;
+  recoverInterrupted: (
+    jobId: string,
+    action: RecoveryAction
+  ) => Promise<void>;
+  purgeSafetyBackup: (jobId: string) => Promise<void>;
+  relinkVaultItem: (relocatedId: string, newTarget: string) => Promise<void>;
+  restoreVaultItem: (relocatedId: string) => Promise<void>;
+
+  startScan: (root: string, minSizeMb: number) => Promise<void>;
+  cancelActiveScan: () => Promise<void>;
+
+  loadPresets: (minSizeMb?: number) => Promise<void>;
+  runDuplicateScan: (rootPath: string, minSizeMb: number) => Promise<void>;
+  captureGrowthSnapshot: (
+    scanRoot: string,
+    minFolderMb?: number
+  ) => Promise<void>;
+  loadGrowthDiff: (scanRoot: string) => Promise<void>;
+  loadSafeCaches: () => Promise<void>;
+  runCleanSafeCaches: (
+    cacheIds: string[],
+    useRecycleBin: boolean
+  ) => Promise<CacheCleanResult | null>;
+  handleForwardedShiftPaths: (paths: string[]) => Promise<void>;
+
+  handleDropSizeUpdated: (
+    sourcePath: string,
+    sizeBytes: number,
+    fileCount: number
+  ) => void;
+  handleDropLocksUpdated: (
+    sourcePath: string,
+    lockingProcesses: LockingProcess[]
+  ) => void;
+  handleStageChanged: (
+    jobId: string,
+    toStage: JobStatus,
+    message: string
+  ) => void;
+  handleProgress: (progress: TransferProgress) => void;
+  handleTransferBlocked: (
+    jobId: string,
+    sourcePath: string,
+    reason: string,
+    processes: LockingProcess[]
+  ) => void;
+  handleTransferCompleted: (job: TransferJob) => void;
+  handleTransferFailed: (jobId: string, message: string) => void;
+  handleQueueFinished: () => void;
+  handleScannerCompleted: (
+    scanId: string,
+    scanRoot: string,
+    candidates: ScannedCandidate[]
+  ) => void;
+  handleScannerCancelled: (scanId: string) => void;
+  handleScannerError: (scanId: string, message: string) => void;
+}
+
+export interface GuardianSettingsSlice {
+  activeTab: ActiveTab;
+  cockpitSubTab: CockpitSubTab;
+  toolsMenuOpen: boolean;
+  vaultSubTab: VaultSubTab;
+  commandPaletteOpen: boolean;
+  presetCategoryFilter: PresetCategory | "ALL";
+  vaultAutoOpenSurvivalKit: boolean;
+
+  bootstrap: AppBootstrapInfo | null;
+  drives: DriveInfo[];
+  targetRoot: string;
+  verifyLevel: VerifyLevel;
+  keepSafetyBackup: boolean;
+
+  contextMenuEnabled: boolean;
+  contextMenuDetails: ContextMenuDetails | null;
+  startupDetails: WindowsStartupDetails | null;
+
+  autopilotRules: AutopilotRule[];
+  guardianReport: RuleEvaluationReport | null;
+  guardianEvaluating: boolean;
+  volumeRelinkCandidates: VolumeRelinkCandidate[];
+
+  toasts: ToastMessage[];
+
+  setActiveTab: (tab: ActiveTab) => void;
+  setCockpitSubTab: (sub: CockpitSubTab) => void;
+  setToolsMenuOpen: (open: boolean) => void;
+  setVaultSubTab: (sub: VaultSubTab) => void;
+  setCommandPaletteOpen: (open: boolean) => void;
+  setPresetCategoryFilter: (cat: PresetCategory | "ALL") => void;
+  setVaultAutoOpenSurvivalKit: (open: boolean) => void;
+  setTargetRoot: (path: string) => void;
+  setVerifyLevel: (v: VerifyLevel) => void;
+  setKeepSafetyBackup: (v: boolean) => void;
+  pushToast: (tone: ToastMessage["tone"], text: string) => void;
+  dismissToast: (id: string) => void;
+
+  bootstrapApp: () => Promise<void>;
+  refreshDrives: () => Promise<void>;
+  saveSettings: (
+    settings: AppSettings,
+    options?: { silent?: boolean }
+  ) => Promise<void>;
+  toggleExplorerContextMenu: (enabled: boolean) => Promise<void>;
+  loadWindowsStartupDetails: () => Promise<void>;
+  toggleWindowsStartup: (enabled: boolean) => Promise<void>;
+
+  loadAutopilotRules: () => Promise<void>;
+  updateAutopilotRule: (
+    ruleId: string,
+    enabled: boolean,
+    thresholdBytes: number,
+    minAgeDays: number,
+    targetRoot: string
+  ) => Promise<void>;
+  evaluateGuardianNow: (silent?: boolean) => Promise<void>;
+  scanVolumeRelink: () => Promise<void>;
+  applyVolumeRelinkAll: () => Promise<void>;
+  handleGuardianReportEvent: (report: RuleEvaluationReport) => void;
+}
+
+export type AppStoreState = AutopilotSlice &
+  XrayMediaSlice &
+  VaultTransferSlice &
+  GuardianSettingsSlice;
+
+export type AppSliceCreator<T> = StateCreator<AppStoreState, [], [], T>;
+
+export function normalizeWin(p: string): string {
+  return p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+}
+
+export function aggregateSeverity(
+  issues: { severity: SafetySeverity }[]
+): SafetySeverity {
+  if (issues.some((i) => i.severity === "BLOCKED")) return "BLOCKED";
+  if (issues.some((i) => i.severity === "WARNING")) return "WARNING";
+  return "OK";
+}
+
+export function extractErrMessage(err: unknown): string {
+  return typeof err === "object" && err && "message" in err
+    ? String((err as { message: unknown }).message)
+    : String(err);
+}

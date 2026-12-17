@@ -11,7 +11,7 @@ use drive_core::autopilot::{
 };
 use drive_core::security::harden_process_startup;
 use drive_core::win_api::drives::resolve_default_vault_root;
-use drive_core::win_api::notify::show_windows_notification;
+use drive_core::win_api::notify::{show_fatal_error_dialog, show_windows_notification};
 use drive_core::win_api::single_instance::{
     acquire_single_instance, sanitize_ipc_shift_paths, InstanceAcquisition,
 };
@@ -70,8 +70,19 @@ pub fn run() {
         }
     };
 
-    let app_state = AppState::init(initial_shift_paths)
-        .expect("Failed to initialize DriveShift SQLite state");
+    let app_state = match AppState::init(initial_shift_paths) {
+        Ok(state) => state,
+        Err(err) => {
+            tracing::error!("Failed to initialize DriveShift SQLite state: {err}");
+            show_fatal_error_dialog(
+                "DriveShift — Lỗi khởi động cơ sở dữ liệu",
+                &format!(
+                    "Không thể mở cơ sở dữ liệu trạng thái của DriveShift:\n\n{err}\n\nVui lòng kiểm tra xem tiến trình khác có đang giữ tệp state.db không rồi thử mở lại."
+                ),
+            );
+            return;
+        }
+    };
     let ipc_shutdown = Arc::new(AtomicBool::new(false));
     let bg_db = app_state.db.clone();
 
@@ -117,7 +128,7 @@ pub fn run() {
 
             // 2. System Tray Guardian (always available; close-to-tray controlled by setting)
             let show_item =
-                MenuItemBuilder::with_id("tray_show", "Open DriveShift v3.0").build(app)?;
+                MenuItemBuilder::with_id("tray_show", "Open DriveShift v4.0").build(app)?;
             let quick_plan = MenuItemBuilder::with_id(
                 "tray_quick_plan",
                 "Autopilot: Solve +25 GB Plan",
@@ -135,7 +146,7 @@ pub fn run() {
                 .build()?;
 
             let mut tray_builder = TrayIconBuilder::with_id("driveshift-guardian")
-                .tooltip("DriveShift v3.0 — Storage Autopilot Guardian")
+                .tooltip("DriveShift v4.0 — Storage Autopilot Guardian")
                 .menu(&tray_menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app_handle, event| match event.id().as_ref() {
@@ -298,5 +309,11 @@ pub fn run() {
             commands::verify_vault_db_integrity,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running DriveShift application");
+        .unwrap_or_else(|err| {
+            tracing::error!("Fatal Tauri runtime error: {err}");
+            show_fatal_error_dialog(
+                "DriveShift — Lỗi chạy ứng dụng",
+                &format!("DriveShift gặp lỗi khởi tạo giao diện:\n\n{err}"),
+            );
+        });
 }

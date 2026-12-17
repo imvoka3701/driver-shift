@@ -302,6 +302,15 @@ pub fn evaluate_autopilot_rules(
                 }
             }
             AutopilotRuleKind::ColdDownloads => {
+                let sys_letter = drives
+                    .iter()
+                    .find(|d| d.is_system_drive)
+                    .and_then(|d| d.letter.chars().next())
+                    .map(|c| c.to_ascii_uppercase())
+                    .unwrap_or('C');
+                let target_letter = extract_drive_letter(Path::new(&rule.target_root))
+                    .and_then(|s| s.chars().next())
+                    .map(|c| c.to_ascii_uppercase());
                 let downloads_dir = guid_from_str("374DE290-123F-4565-9164-39C4925E467B")
                     .and_then(|g| get_known_folder_path(&g).ok())
                     .or_else(|| {
@@ -309,6 +318,16 @@ pub fn evaluate_autopilot_rules(
                             .map(|u| PathBuf::from(u).join("Downloads"))
                     });
                 if let Some(dir) = downloads_dir {
+                    // Only flag cold Downloads if Downloads still resides on the system drive (C:)
+                    // and is NOT already relocated onto the destination drive!
+                    let dir_letter = extract_drive_letter(&dir)
+                        .and_then(|s| s.chars().next())
+                        .map(|c| c.to_ascii_uppercase());
+                    let still_on_system_drive = dir_letter == Some(sys_letter)
+                        && target_letter.map(|tl| dir_letter != Some(tl)).unwrap_or(true);
+                    if !still_on_system_drive {
+                        continue;
+                    }
                     if let Some((total, paths)) =
                         scan_cold_large_files(&dir, rule.threshold_bytes, rule.min_age_days)
                     {

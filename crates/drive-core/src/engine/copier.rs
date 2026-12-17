@@ -171,7 +171,7 @@ pub fn copy_manifest(
             let done_b = copied_bytes.load(Ordering::Relaxed);
 
             let batch_to_flush: Option<StatusBatch> = {
-                let mut guard = pending_db_batch.lock().unwrap();
+                let mut guard = pending_db_batch.lock().unwrap_or_else(|e| e.into_inner());
                 guard.push((
                     rec.relative_path.clone(),
                     JobFileStatus::Copied,
@@ -198,7 +198,7 @@ pub fn copy_manifest(
 
     // Always flush any remaining completed file checkpoints (even on Pause/Cancel/Error!)
     let leftover = {
-        let mut guard = pending_db_batch.lock().unwrap();
+        let mut guard = pending_db_batch.lock().unwrap_or_else(|e| e.into_inner());
         std::mem::take(&mut *guard)
     };
     if !leftover.is_empty() {
@@ -415,7 +415,7 @@ pub fn verify_manifest_on_disk(
             let done_b = verified_bytes.load(Ordering::Relaxed);
 
             let batch_to_flush: Option<StatusBatch> = {
-                let mut guard = pending_db_batch.lock().unwrap();
+                let mut guard = pending_db_batch.lock().unwrap_or_else(|e| e.into_inner());
                 guard.push((
                     rec.relative_path.clone(),
                     JobFileStatus::Verified,
@@ -441,7 +441,7 @@ pub fn verify_manifest_on_disk(
     });
 
     let leftover = {
-        let mut guard = pending_db_batch.lock().unwrap();
+        let mut guard = pending_db_batch.lock().unwrap_or_else(|e| e.into_inner());
         std::mem::take(&mut *guard)
     };
     if !leftover.is_empty() {
@@ -693,7 +693,7 @@ fn maybe_emit_progress(
     current_file: Option<&str>,
 ) {
     let should_emit = {
-        let mut guard = last_emit.lock().unwrap();
+        let mut guard = last_emit.lock().unwrap_or_else(|e| e.into_inner());
         if guard.elapsed().as_millis() >= 150 {
             *guard = Instant::now();
             true

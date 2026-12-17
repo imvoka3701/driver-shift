@@ -1,20 +1,19 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  AlertOctagon,
-  Cpu,
+  AlertCircle,
+  Archive,
+  HardDrive,
   LayoutGrid,
-  ShieldCheck,
-  SlidersHorizontal,
-  Vault,
+  Settings,
   X,
 } from "lucide-react";
 import { CommandPalette } from "./components/CommandPalette";
 import { CrashRecoveryModal } from "./components/CrashRecoveryModal";
 import { LockResolveModal } from "./components/LockResolveModal";
 import { ProgressDrawer } from "./components/ProgressDrawer";
-import { StatusBar } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
+import { IosAppIcon } from "./components/ios/IosPrimitives";
 import { cn, formatBytes } from "./lib/format";
 import { useLanguage } from "./lib/i18n";
 import { onNativeDragDrop, subscribeCoreEvents } from "./lib/tauri";
@@ -50,8 +49,8 @@ export default function App() {
     0
   );
 
-  // Apply Dark/Light theme class to <html> (default industrial dark)
-  const themePref = bootstrap?.settings.theme ?? "dark";
+  // Follow user's Windows Light/Dark preference cleanly by default (Apple System style)
+  const themePref = bootstrap?.settings.theme ?? "system";
   useEffect(() => {
     const root = document.documentElement;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -65,7 +64,7 @@ export default function App() {
     return () => mq.removeEventListener("change", apply);
   }, [themePref]);
 
-  // Bootstrap + subscribe native Tauri v2 drag-drop & Rust engine + Tray Guardian events
+  // Bootstrap + subscribe native Tauri v2 drag-drop & Rust engine events
   useEffect(() => {
     const store = useAppStore.getState();
     void store.bootstrapApp();
@@ -159,58 +158,58 @@ export default function App() {
   const navItems: {
     id: ActiveTab;
     label: string;
-    hint: string;
-    icon: typeof Cpu;
+    color: "orange" | "indigo" | "teal" | "gray";
+    icon: typeof HardDrive;
     badge?: number;
   }[] = [
     {
       id: "autopilot",
-      label: "Autopilot",
-      hint: isEn ? "Goal Solver" : "Giải phóng mục tiêu",
-      icon: Cpu,
+      label: isEn ? "Storage" : "Bộ nhớ",
+      color: "orange",
+      icon: HardDrive,
     },
     {
       id: "cockpit",
-      label: isEn ? "Cockpit" : "Công cụ ổ đĩa",
-      hint: isEn ? "Move · Presets · Dedup" : "Chuyển · Gợi ý · Trùng",
+      label: isEn ? "Tools" : "Công cụ",
+      color: "indigo",
       icon: LayoutGrid,
       badge: draftCount,
     },
     {
       id: "vault",
-      label: isEn ? "Link Vault" : "Kho liên kết",
-      hint: isEn ? "Watchdog · Survival" : "Watchdog · Cứu hộ",
-      icon: Vault,
-      badge: volumeRelinks > 0 ? volumeRelinks : relocatedItems.length,
+      label: isEn ? "Moved" : "Đã chuyển",
+      color: "teal",
+      icon: Archive,
+      badge: volumeRelinks > 0 ? volumeRelinks : undefined,
     },
     {
       id: "guardian",
-      label: isEn ? "Guardian" : "Luật & Cài đặt",
-      hint: isEn ? "Rules · Tray · HKCU" : "Luật · Tray · Hệ thống",
-      icon: SlidersHorizontal,
+      label: isEn ? "Settings" : "Cài đặt",
+      color: "gray",
+      icon: Settings,
       badge: guardianAlerts,
     },
   ];
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Custom Industrial Frameless TitleBar with Ctrl+K Omnibar */}
+      {/* Clean Frameless Spotlight TitleBar */}
       <TitleBar />
 
-      {/* Center Workspace Row */}
+      {/* Main Apple System Split Layout */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Slim Industrial Rail Sidebar (4 Focused Workspaces) */}
-        <aside className="hairline-r flex w-[208px] shrink-0 flex-col bg-[var(--bg-sidebar)] p-3">
+        {/* Calm Translucent Sidebar — 4 Everyday Destinations */}
+        <aside className="hairline-r flex w-[212px] shrink-0 flex-col bg-[var(--bg-sidebar)] px-3 py-4 backdrop-blur-xl">
           {interruptedCount > 0 && (
             <button
               type="button"
               onClick={() => setShowCrashModal(true)}
-              className="mb-3 flex items-center gap-2 rounded-lg border border-[var(--warn)]/50 bg-[var(--warn-soft)] px-2.5 py-2 text-[11.5px] font-semibold text-[var(--warn)] hover:opacity-90 transition"
+              className="mb-3 flex items-center gap-2 rounded-xl bg-[var(--warn-soft)] px-3 py-2.5 text-[12.5px] font-semibold text-[var(--warn)] hover:opacity-90 transition"
             >
-              <AlertOctagon className="h-3.5 w-3.5 shrink-0" />
+              <AlertCircle className="h-4 w-4 shrink-0" />
               <span>
                 {interruptedCount}{" "}
-                {isEn ? "interrupted job(s)" : "tác vụ dở dang"}
+                {isEn ? "interrupted" : "phiên cần khôi phục"}
               </span>
             </button>
           )}
@@ -225,40 +224,34 @@ export default function App() {
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
                   className={cn(
-                    "relative flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors",
+                    "flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors duration-150",
                     active
-                      ? "bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-strong)]"
-                      : "border border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                      ? "bg-[var(--accent)] text-white shadow-[0_4px_12px_rgba(234,78,23,0.28)]"
+                      : "text-[var(--text-primary)] hover:bg-[var(--fill-tertiary)]"
                   )}
                 >
-                  {active && (
-                    <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-[var(--accent)]" />
-                  )}
-
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <Icon
-                      className={cn(
-                        "h-4 w-4 shrink-0",
-                        active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"
-                      )}
-                    />
-                    <span className="min-w-0">
-                      <span className="block truncate text-[12.5px] font-semibold leading-tight">
-                        {tab.label}
+                  <span className="flex min-w-0 items-center gap-3">
+                    {active ? (
+                      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-white/20 text-white">
+                        <Icon className="h-4 w-4" />
                       </span>
-                      <span className="block truncate text-[10px] text-[var(--text-muted)]">
-                        {tab.hint}
-                      </span>
+                    ) : (
+                      <IosAppIcon color={tab.color}>
+                        <Icon className="h-4 w-4" />
+                      </IosAppIcon>
+                    )}
+                    <span className="truncate text-[14px] font-medium">
+                      {tab.label}
                     </span>
                   </span>
 
                   {typeof tab.badge === "number" && tab.badge > 0 && (
                     <span
                       className={cn(
-                        "shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums",
+                        "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums",
                         active
-                          ? "bg-[var(--accent)] text-white"
-                          : "bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
+                          ? "bg-white/25 text-white"
+                          : "bg-[var(--danger)] text-white"
                       )}
                     >
                       {tab.badge}
@@ -269,41 +262,42 @@ export default function App() {
             })}
           </nav>
 
-          {/* Compact Reclaimed Telemetry Footer */}
-          <button
-            type="button"
-            onClick={() => setActiveTab("vault")}
-            className="surface-card mt-3 w-full rounded-lg p-3 text-left hover:border-[var(--ok)]/50 transition"
-          >
-            <div className="flex items-center justify-between font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              <span>{isEn ? "Protected Freed" : "Đã giải phóng"}</span>
-              <ShieldCheck className="h-3.5 w-3.5 text-[var(--ok)]" />
-            </div>
-            <p className="mt-1 font-mono text-[16px] font-bold tabular-nums text-[var(--ok)]">
-              {formatBytes(totalReclaimedBytes)}
-            </p>
-            <p className="font-mono text-[10px] text-[var(--text-muted)]">
-              {relocatedItems.length}{" "}
-              {isEn ? "active vault links" : "liên kết đang bảo vệ"}
-            </p>
-          </button>
+          {/* Subtle Calm Summary Footer */}
+          {totalReclaimedBytes > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("vault")}
+              className="surface-card mt-4 w-full rounded-2xl p-3.5 text-left transition hover:opacity-90"
+            >
+              <p className="text-[11.5px] font-medium text-[var(--text-muted)]">
+                {isEn ? "Space Saved" : "Đã giải phóng"}
+              </p>
+              <p className="mt-0.5 text-[18px] font-bold tracking-tight tabular-nums text-[var(--accent)]">
+                {formatBytes(totalReclaimedBytes)}
+              </p>
+              <p className="text-[11.5px] text-[var(--text-secondary)]">
+                {relocatedItems.length}{" "}
+                {isEn ? "folders protected" : "thư mục an toàn"}
+              </p>
+            </button>
+          )}
         </aside>
 
-        {/* Main Scrollable Viewport */}
+        {/* Calm Single-Column Centered Viewport */}
         <main className="ambient-canvas relative flex-1 overflow-y-auto">
           <div
             className={cn(
-              "mx-auto max-w-5xl px-6 py-5",
+              "mx-auto max-w-[780px] px-7 py-7",
               drawerVisible && "pb-48"
             )}
           >
             <AnimatePresence mode="wait">
               <motion.div
                 key={activeTab}
-                initial={{ opacity: 0, y: 4 }}
+                initial={{ opacity: 0, y: 5 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -3 }}
-                transition={{ duration: 0.12 }}
+                transition={{ duration: 0.14 }}
               >
                 {activeTab === "autopilot" && <AutopilotPage />}
                 {activeTab === "cockpit" && (
@@ -317,36 +311,29 @@ export default function App() {
         </main>
       </div>
 
-      {/* Bottom Live Hardware Status Bar */}
-      <StatusBar />
-
-      {/* Elevated Toast Notifications */}
-      <div className="pointer-events-none fixed right-4 top-14 z-50 flex w-84 flex-col gap-2">
+      {/* Calm Floating iOS Pill Toasts */}
+      <div className="pointer-events-none fixed right-5 top-16 z-50 flex w-80 flex-col gap-2">
         <AnimatePresence>
           {toasts.map((toast) => (
             <motion.div
               key={toast.id}
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 20 }}
-              transition={{ duration: 0.14 }}
+              initial={{ opacity: 0, y: -8, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.96 }}
+              transition={{ duration: 0.16 }}
               className={cn(
-                "pointer-events-auto flex items-start justify-between gap-2.5 rounded-lg border bg-[var(--bg-card)] px-3.5 py-2.5 text-[12px] font-semibold shadow-xl",
-                toast.tone === "success" &&
-                  "border-[var(--ok)]/50 text-[var(--ok)]",
-                toast.tone === "error" &&
-                  "border-[var(--danger)]/50 text-[var(--danger)]",
-                toast.tone === "warning" &&
-                  "border-[var(--warn)]/50 text-[var(--warn)]",
-                toast.tone === "info" &&
-                  "border-[var(--accent)]/50 text-[var(--text-primary)]"
+                "pointer-events-auto flex items-center justify-between gap-3 rounded-2xl bg-[var(--bg-card)]/95 px-4 py-3 text-[13px] font-medium shadow-[0_8px_28px_rgba(0,0,0,0.14)] backdrop-blur-xl",
+                toast.tone === "success" && "text-[var(--ok)]",
+                toast.tone === "error" && "text-[var(--danger)]",
+                toast.tone === "warning" && "text-[var(--warn)]",
+                toast.tone === "info" && "text-[var(--text-primary)]"
               )}
             >
-              <span className="leading-relaxed">{toast.text}</span>
+              <span className="leading-snug">{toast.text}</span>
               <button
                 type="button"
                 onClick={() => dismissToast(toast.id)}
-                className="shrink-0 opacity-60 hover:opacity-100"
+                className="shrink-0 rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--fill-tertiary)]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>

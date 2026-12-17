@@ -13,6 +13,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[features]
+# Activated automatically by `tauri build` to embed `dist/` offline inside the .exe
+custom-protocol = ["tauri/custom-protocol"]
+
 [dependencies]
 drive-core = { path = "../crates/drive-core" }
 tauri = { version = "2", features = ["tray-icon"] }

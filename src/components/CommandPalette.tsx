@@ -287,7 +287,7 @@ export function CommandPalette() {
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 pt-[10vh] px-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/35 pt-[11vh] px-4 backdrop-blur-xs"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setOpen(false);
           }}
@@ -297,7 +297,7 @@ export function CommandPalette() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.985 }}
             transition={{ duration: 0.14 }}
-            className="w-full max-w-[640px] overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] shadow-2xl"
+            className="w-full max-w-[600px] overflow-hidden rounded-2xl bg-[var(--bg-card)] shadow-[0_24px_64px_rgba(0,0,0,0.22)]"
           >
             {/* Input Bar */}
             <form

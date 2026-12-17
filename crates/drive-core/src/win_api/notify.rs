@@ -3,11 +3,30 @@
 //! Uses Win32 `Shell_NotifyIconW` (`NIF_INFO`) to surface Guardian 24/7 storage alerts directly in
 //! Windows Action Center / Notification Toast area without spawning child shells.
 
+use windows::core::PCWSTR;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Shell::{
     Shell_NotifyIconW, NIF_INFO, NIF_TIP, NIIF_INFO, NIIF_WARNING, NIM_ADD, NIM_DELETE,
     NOTIFYICONDATAW,
 };
+use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+
+use crate::win_api::to_wide_null;
+
+/// Displays a native Win32 modal error box (`MB_ICONERROR`) so fatal startup errors
+/// (e.g. locked or corrupt SQLite state) never fail silently under `panic = "abort"`.
+pub fn show_fatal_error_dialog(title: &str, body: &str) {
+    let w_title = to_wide_null(title);
+    let w_body = to_wide_null(body);
+    unsafe {
+        let _ = MessageBoxW(
+            HWND::default(),
+            PCWSTR(w_body.as_ptr()),
+            PCWSTR(w_title.as_ptr()),
+            MB_OK | MB_ICONERROR,
+        );
+    }
+}
 
 /// Shows a native Windows balloon / Action Center notification (`asInvoker`).
 /// Fails silently in headless or service sessions without impacting Guardian execution.
