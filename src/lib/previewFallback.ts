@@ -1,6 +1,13 @@
 import type {
   AppBootstrapInfo,
+  AutoShutdownRequest,
+  AutoShutdownStatus,
   AutopilotRule,
+  BoostApplyRequest,
+  BoostMode,
+  BoostPlan,
+  BoostRestoreReport,
+  BoostSessionRecord,
   BrowserCleanReport,
   BrowserCleanRequest,
   BrowserCleanResult,
@@ -17,9 +24,12 @@ import type {
   ParsedIntent,
   RecycleBinSummary,
   RecyclePurgeResult,
+  RegistryUndoSnapshot,
   RelocatedItem,
   RuleEvaluationReport,
   SafeCacheCandidate,
+  SafeSystemTweak,
+  ShellContextMenuEntry,
   SignedAutopilotPlan,
   SignedBrowserCleanReport,
   SignedDevArtifactReport,
@@ -28,10 +38,13 @@ import type {
   SignedLockInspectionReport,
   SignedPhotoScanReport,
   SignedRecycleBinSummary,
+  SignedSurgicalRepairReport,
   SignedXrayReport,
   SolveGoalRequest,
   StartupEntry,
   StartupInventory,
+  SurgicalRepairReport,
+  SurgicalRepairResult,
   UnlockRequest,
   UnlockResult,
   WindowsStartupDetails,
@@ -757,6 +770,147 @@ export async function invokePreviewFallback<T>(
     }
     case "audit_browser_extensions_and_homepage":
       return PREVIEW_BROWSER_AUDIT as T;
+    // Phase 5.2 preview adapters (never executed inside Tauri desktop runtime)
+    case "preview_boost_profile": {
+      const mode = (args?.mode as BoostMode | undefined) ?? "GAME";
+      return buildPreviewBoostPlan(mode) as T;
+    }
+    case "apply_boost_profile": {
+      const req = args?.request as BoostApplyRequest | undefined;
+      const mode = req?.mode ?? "GAME";
+      const selected = PREVIEW_BOOST_CANDIDATES.filter((c) =>
+        (req?.pids ?? []).includes(c.pid)
+      );
+      previewActiveBoost = {
+        id: `boost-preview-${Date.now()}`,
+        mode,
+        prevPowerGuid: "381b4222-f694-41f0-9685-ff5bb260df2e",
+        powerPlanChanged: true,
+        throttledProcesses: selected.map((c) => ({
+          pid: c.pid,
+          name: c.name,
+          originalPriority: c.originalPriority,
+          ecoQosApplied: true,
+        })),
+        trimmedRamBytes: req?.trimRamOnce ? 480 * MB : 0,
+        startedAt: new Date().toISOString(),
+      };
+      return { ...previewActiveBoost } as T;
+    }
+    case "restore_boost_session": {
+      const sid = String(args?.sessionId ?? previewActiveBoost?.id ?? "boost-preview");
+      const count = previewActiveBoost?.throttledProcesses.length ?? 0;
+      previewActiveBoost = null;
+      return {
+        sessionId: sid,
+        restoredProcessCount: count,
+        skippedExitedCount: 0,
+        powerPlanRestored: true,
+      } satisfies BoostRestoreReport as T;
+    }
+    case "schedule_auto_shutdown": {
+      const req = args?.request as AutoShutdownRequest | undefined;
+      const action = req?.action ?? "SLEEP";
+      const trigger = req?.trigger ?? { type: "COUNTDOWN", delaySeconds: 1800 };
+      previewShutdownState = {
+        active: true,
+        action,
+        trigger,
+        remainingSeconds:
+          trigger.type === "COUNTDOWN" ? trigger.delaySeconds : null,
+        inFinalWarning:
+          trigger.type === "COUNTDOWN" ? trigger.delaySeconds <= 60 : false,
+        scheduledAt: new Date().toISOString(),
+      };
+      return { ...previewShutdownState } as T;
+    }
+    case "cancel_auto_shutdown": {
+      const had = previewShutdownState.active;
+      previewShutdownState = {
+        active: false,
+        action: null,
+        trigger: null,
+        remainingSeconds: null,
+        inFinalWarning: false,
+        scheduledAt: null,
+      };
+      return had as T;
+    }
+    case "get_auto_shutdown_status":
+      return { ...previewShutdownState } as T;
+    case "list_shell_context_menu_entries":
+      return previewContextMenus.map((e) => ({ ...e })) as T;
+    case "set_shell_context_menu_enabled": {
+      const id = String(args?.entryId ?? "");
+      const enabled = Boolean(args?.enabled);
+      const idx = previewContextMenus.findIndex((e) => e.id === id);
+      if (idx >= 0 && previewContextMenus[idx].editableAsInvoker) {
+        previewContextMenus[idx] = { ...previewContextMenus[idx], enabled };
+        return { ...previewContextMenus[idx] } as T;
+      }
+      throw new Error("Mục menu chuột phải toàn máy (HKLM) chỉ hỗ trợ xem.");
+    }
+    case "scan_surgical_repairs":
+      return {
+        report: {
+          ...previewSurgicalReport,
+          items: previewSurgicalReport.items.map((i) => ({ ...i })),
+        },
+        actionToken: "preview.surgical",
+        tokenExpiresInSecs: 600,
+      } satisfies SignedSurgicalRepairReport as T;
+    case "apply_surgical_repairs": {
+      const ids = (args?.selectedIds as string[] | undefined) ?? [];
+      const matched = previewSurgicalReport.items.filter((i) =>
+        ids.includes(i.id)
+      );
+      const regItems = matched.filter((i) => i.kind !== "BROKEN_SHORTCUT");
+      const lnkItems = matched.filter((i) => i.kind === "BROKEN_SHORTCUT");
+      previewSurgicalReport = {
+        ...previewSurgicalReport,
+        items: previewSurgicalReport.items.filter((i) => !ids.includes(i.id)),
+      };
+      let snap: RegistryUndoSnapshot | null = null;
+      if (regItems.length > 0) {
+        snap = {
+          id: `reg-snap-${Date.now()}`,
+          label: `Sao lưu ${regItems.length} khóa Registry HKCU`,
+          regBackupPath:
+            "C:\\Users\\Demo\\AppData\\Local\\DriveShift\\backups\\reg_backup.reg",
+          affectedCount: regItems.length,
+          createdAt: new Date().toISOString(),
+          restoredAt: null,
+        };
+        previewRegSnapshots = [snap, ...previewRegSnapshots];
+      }
+      return {
+        repairedShortcuts: lnkItems.length,
+        repairedRegistryKeys: regItems.length,
+        backupSnapshot: snap,
+        errors: [],
+      } satisfies SurgicalRepairResult as T;
+    }
+    case "list_registry_undo_snapshots":
+      return previewRegSnapshots.map((s) => ({ ...s })) as T;
+    case "restore_registry_snapshot": {
+      const sid = String(args?.snapshotId ?? "");
+      previewRegSnapshots = previewRegSnapshots.map((s) =>
+        s.id === sid ? { ...s, restoredAt: new Date().toISOString() } : s
+      );
+      return 2 as T;
+    }
+    case "read_safe_system_tweaks":
+      return previewSystemTweaks.map((t) => ({ ...t })) as T;
+    case "apply_safe_system_tweak": {
+      const id = String(args?.tweakId ?? "");
+      const enabled = Boolean(args?.enabled);
+      previewSystemTweaks = previewSystemTweaks.map((t) =>
+        t.id === id ? { ...t, enabled } : t
+      );
+      return previewSystemTweaks.map((t) => ({ ...t })) as T;
+    }
+    case "open_windows_default_apps":
+      return undefined as T;
     default:
       return null as T;
   }
@@ -1261,3 +1415,224 @@ const PREVIEW_BROWSER_AUDIT: BrowserSecurityAudit = {
     },
   ],
 };
+
+const PREVIEW_BOOST_CANDIDATES = [
+  {
+    pid: 12040,
+    name: "Discord.exe",
+    workingSetBytes: 420 * MB,
+    originalPriority: 32,
+    recommendedDefault: true,
+    categoryVi: "Ứng dụng nền — khuyến nghị EcoQoS",
+    categoryEn: "Background app — EcoQoS recommended",
+  },
+  {
+    pid: 14188,
+    name: "OneDrive.exe",
+    workingSetBytes: 215 * MB,
+    originalPriority: 32,
+    recommendedDefault: true,
+    categoryVi: "Ứng dụng nền — khuyến nghị EcoQoS",
+    categoryEn: "Background app — EcoQoS recommended",
+  },
+  {
+    pid: 18520,
+    name: "Spotify.exe",
+    workingSetBytes: 312 * MB,
+    originalPriority: 32,
+    recommendedDefault: true,
+    categoryVi: "Ứng dụng nền — khuyến nghị EcoQoS",
+    categoryEn: "Background app — EcoQoS recommended",
+  },
+  {
+    pid: 22190,
+    name: "steamwebhelper.exe",
+    workingSetBytes: 286 * MB,
+    originalPriority: 32,
+    recommendedDefault: true,
+    categoryVi: "Ứng dụng nền — khuyến nghị EcoQoS",
+    categoryEn: "Background app — EcoQoS recommended",
+  },
+  {
+    pid: 9320,
+    name: "Code.exe",
+    workingSetBytes: 640 * MB,
+    originalPriority: 32,
+    recommendedDefault: false,
+    categoryVi: "Công cụ làm việc (giữ nguyên)",
+    categoryEn: "Work tool (keep)",
+  },
+];
+
+let previewActiveBoost: BoostSessionRecord | null = null;
+let previewShutdownState: AutoShutdownStatus = {
+  active: false,
+  action: null,
+  trigger: null,
+  remainingSeconds: null,
+  inFinalWarning: false,
+  scheduledAt: null,
+};
+
+function buildPreviewBoostPlan(mode: BoostMode): BoostPlan {
+  const labels =
+    mode === "GAME"
+      ? {
+          vi: "Hiệu năng cao (High Performance)",
+          en: "High Performance",
+        }
+      : mode === "ECONOMY"
+        ? {
+            vi: "Tiết kiệm pin tối đa (Power Saver)",
+            en: "Power Saver",
+          }
+        : {
+            vi: "Cân bằng ổn định (Balanced)",
+            en: "Balanced",
+          };
+  return {
+    mode,
+    currentPowerSchemeGuid: "381b4222-f694-41f0-9685-ff5bb260df2e",
+    targetPowerSchemeLabelVi: labels.vi,
+    targetPowerSchemeLabelEn: labels.en,
+    candidates: PREVIEW_BOOST_CANDIDATES.map((c) => ({ ...c })),
+    totalCandidateRamBytes: PREVIEW_BOOST_CANDIDATES.reduce(
+      (a, c) => a + c.workingSetBytes,
+      0
+    ),
+    activeSession: previewActiveBoost ? { ...previewActiveBoost } : null,
+  };
+}
+
+let previewContextMenus: ShellContextMenuEntry[] = [
+  {
+    id: "HKCU::Software\\Classes\\Directory\\shell\\VSCode",
+    keyName: "VSCode",
+    displayName: "Open with Code",
+    command: "\"C:\\Users\\Demo\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe\" \"%V\"",
+    location: "FOLDERS",
+    registryPath: "HKCU\\Software\\Classes\\Directory\\shell\\VSCode",
+    editableAsInvoker: true,
+    enabled: true,
+  },
+  {
+    id: "HKCU::Software\\Classes\\*\\shell\\DriveShiftMove",
+    keyName: "DriveShiftMove",
+    displayName: "Di chuyển với DriveShift",
+    command: "\"C:\\Program Files\\DriveShift\\DriveShift.exe\" --shift \"%1\"",
+    location: "FILES",
+    registryPath: "HKCU\\Software\\Classes\\*\\shell\\DriveShiftMove",
+    editableAsInvoker: true,
+    enabled: true,
+  },
+  {
+    id: "HKCU::Software\\Classes\\Directory\\Background\\shell\\OldQuickNote",
+    keyName: "OldQuickNote",
+    displayName: "QuickNote Legacy Menu",
+    command: "\"C:\\Tools\\QuickNote.exe\"",
+    location: "BACKGROUND",
+    registryPath:
+      "HKCU\\Software\\Classes\\Directory\\Background\\shell\\OldQuickNote",
+    editableAsInvoker: true,
+    enabled: false,
+  },
+  {
+    id: "HKLM::SOFTWARE\\Classes\\*\\shell\\WinRAR",
+    keyName: "WinRAR",
+    displayName: "WinRAR Archive",
+    command: "\"C:\\Program Files\\WinRAR\\WinRAR.exe\" \"%1\"",
+    location: "FILES",
+    registryPath: "HKLM\\SOFTWARE\\Classes\\*\\shell\\WinRAR",
+    editableAsInvoker: false,
+    enabled: true,
+  },
+];
+
+let previewSurgicalReport: SurgicalRepairReport = {
+  scanId: "preview-surgical-1",
+  skippedOfflineDriveCount: 1,
+  durationMs: 92,
+  items: [
+    {
+      id: "LNK::C:\\Users\\Demo\\Desktop\\OldGameLauncher.lnk",
+      kind: "BROKEN_SHORTCUT",
+      title: "OldGameLauncher",
+      targetPath: "C:\\Users\\Demo\\Desktop\\OldGameLauncher.lnk",
+      brokenReference: "C:\\Games\\OldLauncher\\launcher.exe",
+      reasonVi: "Lối tắt trỏ tới tệp không còn tồn tại (sẽ đưa vào Thùng rác).",
+      reasonEn: "Shortcut target no longer exists (moves safely to Recycle Bin).",
+    },
+    {
+      id: "REG_UNINSTALL::Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\LegacyEditor",
+      kind: "GHOST_UNINSTALL",
+      title: "Legacy Video Editor 2022",
+      targetPath:
+        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\LegacyEditor",
+      brokenReference: "C:\\Users\\Demo\\AppData\\Local\\LegacyEditor\\unins000.exe",
+      reasonVi:
+        "Mục Uninstall dư thừa trỏ tới thư mục & trình gỡ không còn tồn tại (tự sao lưu .reg).",
+      reasonEn:
+        "Orphaned HKCU uninstall entry pointing to deleted app (auto .reg backup).",
+    },
+    {
+      id: "REG_APPPATH::Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\oldtool.exe",
+      kind: "DEAD_APP_PATH",
+      title: "oldtool.exe",
+      targetPath:
+        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\oldtool.exe",
+      brokenReference: "D:\\OldTools\\oldtool.exe",
+      reasonVi:
+        "Khóa App Paths trỏ tới tệp .exe đã bị xóa (tự sao lưu .reg trước khi dọn).",
+      reasonEn:
+        "HKCU App Paths entry pointing to missing .exe (auto .reg backup).",
+    },
+  ],
+};
+
+let previewRegSnapshots: RegistryUndoSnapshot[] = [];
+
+let previewSystemTweaks: SafeSystemTweak[] = [
+  {
+    id: "show_file_extensions",
+    titleVi: "Hiện đuôi tệp mở rộng (.exe, .zip, .mp4)",
+    titleEn: "Show File Name Extensions",
+    descriptionVi:
+      "Giúp nhận diện nhanh định dạng thật và tránh nhấn nhầm tệp giả mạo.",
+    descriptionEn:
+      "Reveals real extensions in File Explorer to avoid disguised files.",
+    enabled: true,
+    requiresExplorerRestart: false,
+  },
+  {
+    id: "show_hidden_files",
+    titleVi: "Hiện tệp & thư mục ẩn trong File Explorer",
+    titleEn: "Show Hidden Files & Folders",
+    descriptionVi:
+      "Cho phép xem thư mục AppData và tệp cấu hình ẩn (vẫn ẩn tệp lõi OS).",
+    descriptionEn:
+      "Reveals AppData and hidden folders while keeping protected OS files hidden.",
+    enabled: false,
+    requiresExplorerRestart: false,
+  },
+  {
+    id: "classic_win11_context_menu",
+    titleVi: "Dùng Menu chuột phải đầy đủ kiểu Windows 10 trên Win 11",
+    titleEn: "Restore Classic Full Right-Click Menu (Win 11)",
+    descriptionVi:
+      "Hiện thẳng mọi lệnh khi chuột phải mà không cần bấm thêm 'Show more options'.",
+    descriptionEn:
+      "Shows the full right-click menu immediately without 'Show more options'.",
+    enabled: false,
+    requiresExplorerRestart: true,
+  },
+  {
+    id: "disable_start_menu_suggestions",
+    titleVi: "Tắt gợi ý quảng cáo & ứng dụng tài trợ trong Start Menu",
+    titleEn: "Disable Start Menu Suggestions & Sponsored Tips",
+    descriptionVi:
+      "Giữ Start Menu gọn gàng, chỉ hiện ứng dụng thật bạn đã cài đặt.",
+    descriptionEn: "Keeps Start Menu clean without sponsored app suggestions.",
+    enabled: true,
+    requiresExplorerRestart: false,
+  },
+];

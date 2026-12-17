@@ -8,8 +8,8 @@ use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUC
 use windows::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegDeleteValueW, RegEnumKeyExW, RegEnumValueW,
     RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
-    KEY_ENUMERATE_SUB_KEYS, KEY_QUERY_VALUE, KEY_READ, KEY_WRITE, REG_BINARY, REG_EXPAND_SZ,
-    REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE,
+    KEY_ENUMERATE_SUB_KEYS, KEY_QUERY_VALUE, KEY_READ, KEY_WRITE, REG_BINARY, REG_DWORD,
+    REG_EXPAND_SZ, REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE,
 };
 
 use crate::error::{DriveShiftError, Result};
@@ -482,4 +482,312 @@ pub fn write_hkcu_binary(subkey: &str, value_name: &str, data: &[u8]) -> Result<
         });
     }
     Ok(())
+}
+
+/// Checks whether a specific named value exists under `HKCU\<subkey>`.
+pub fn hkcu_value_exists(subkey: &str, value_name: &str) -> bool {
+    hive_value_exists(HKEY_CURRENT_USER, subkey, value_name)
+}
+
+/// Checks whether a specific named value exists under `HKLM\<subkey>` (read-only).
+pub fn hklm_value_exists(subkey: &str, value_name: &str) -> bool {
+    hive_value_exists(HKEY_LOCAL_MACHINE, subkey, value_name)
+}
+
+fn hive_value_exists(hive: HKEY, subkey: &str, value_name: &str) -> bool {
+    let wide_subkey = to_wide_null(subkey);
+    let mut hkey = HKEY::default();
+    let status = unsafe {
+        RegOpenKeyExW(
+            hive,
+            PCWSTR::from_raw(wide_subkey.as_ptr()),
+            0,
+            KEY_READ,
+            &mut hkey,
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return false;
+    }
+    let _guard = RegKeyGuard(hkey);
+    let wide_val = to_wide_null(value_name);
+    let mut reg_type = REG_VALUE_TYPE(0);
+    let mut byte_len: u32 = 0;
+    let res = unsafe {
+        RegQueryValueExW(
+            hkey,
+            PCWSTR::from_raw(wide_val.as_ptr()),
+            None,
+            Some(&mut reg_type),
+            None,
+            Some(&mut byte_len),
+        )
+    };
+    res == ERROR_SUCCESS || res == ERROR_MORE_DATA
+}
+
+/// Reads a `REG_DWORD` value from `HKCU\<subkey>\<value_name>`.
+pub fn read_hkcu_dword(subkey: &str, value_name: &str) -> Option<u32> {
+    let wide_subkey = to_wide_null(subkey);
+    let mut hkey = HKEY::default();
+    let status = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR::from_raw(wide_subkey.as_ptr()),
+            0,
+            KEY_READ,
+            &mut hkey,
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return None;
+    }
+    let _guard = RegKeyGuard(hkey);
+
+    let wide_val = to_wide_null(value_name);
+    let mut reg_type = REG_VALUE_TYPE(0);
+    let mut data: u32 = 0;
+    let mut byte_len: u32 = std::mem::size_of::<u32>() as u32;
+    let res = unsafe {
+        RegQueryValueExW(
+            hkey,
+            PCWSTR::from_raw(wide_val.as_ptr()),
+            None,
+            Some(&mut reg_type),
+            Some((&mut data as *mut u32) as *mut u8),
+            Some(&mut byte_len),
+        )
+    };
+    if res == ERROR_SUCCESS && reg_type == REG_DWORD {
+        Some(data)
+    } else {
+        None
+    }
+}
+
+/// Writes a `REG_DWORD` value to `HKCU\<subkey>\<value_name>` (`asInvoker`).
+pub fn write_hkcu_dword(subkey: &str, value_name: &str, value: u32) -> Result<()> {
+    let wide_subkey = to_wide_null(subkey);
+    let mut hkey = HKEY::default();
+    let create_res = unsafe {
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR::from_raw(wide_subkey.as_ptr()),
+            0,
+            PCWSTR::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_WRITE,
+            None,
+            &mut hkey,
+            None,
+        )
+    };
+    if create_res != ERROR_SUCCESS {
+        return Err(DriveShiftError::Win32 {
+            operation: "RegCreateKeyExW".into(),
+            code: create_res.0,
+            message: format!("Không thể tạo khóa Registry HKCU\\{subkey}"),
+        });
+    }
+    let _guard = RegKeyGuard(hkey);
+
+    let wide_val = to_wide_null(value_name);
+    let bytes = value.to_le_bytes();
+    let set_res = unsafe {
+        RegSetValueExW(
+            hkey,
+            PCWSTR::from_raw(wide_val.as_ptr()),
+            0,
+            REG_DWORD,
+            Some(&bytes),
+        )
+    };
+    if set_res != ERROR_SUCCESS {
+        return Err(DriveShiftError::Win32 {
+            operation: "RegSetValueExW(REG_DWORD)".into(),
+            code: set_res.0,
+            message: format!("Không thể ghi giá trị DWORD HKCU\\{subkey}\\{value_name}"),
+        });
+    }
+    Ok(())
+}
+
+/// Writes a `REG_EXPAND_SZ` string value to `HKCU\<subkey>`.
+pub fn write_hkcu_expand_string(
+    subkey: &str,
+    value_name: Option<&str>,
+    value: &str,
+) -> Result<()> {
+    let wide_subkey = to_wide_null(subkey);
+    let mut hkey = HKEY::default();
+    let create_res = unsafe {
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR::from_raw(wide_subkey.as_ptr()),
+            0,
+            PCWSTR::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_WRITE,
+            None,
+            &mut hkey,
+            None,
+        )
+    };
+    if create_res != ERROR_SUCCESS {
+        return Err(DriveShiftError::Win32 {
+            operation: "RegCreateKeyExW".into(),
+            code: create_res.0,
+            message: format!("Không thể tạo khóa Registry HKCU\\{subkey}"),
+        });
+    }
+    let _guard = RegKeyGuard(hkey);
+
+    let wide_val = value_name.map(to_wide_null);
+    let val_ptr = wide_val
+        .as_ref()
+        .map_or(PCWSTR::null(), |v| PCWSTR::from_raw(v.as_ptr()));
+    let wide_data = to_wide_null(value);
+    let bytes: &[u8] = unsafe {
+        std::slice::from_raw_parts(
+            wide_data.as_ptr() as *const u8,
+            wide_data.len() * std::mem::size_of::<u16>(),
+        )
+    };
+    let set_res = unsafe { RegSetValueExW(hkey, val_ptr, 0, REG_EXPAND_SZ, Some(bytes)) };
+    if set_res != ERROR_SUCCESS {
+        return Err(DriveShiftError::Win32 {
+            operation: "RegSetValueExW(REG_EXPAND_SZ)".into(),
+            code: set_res.0,
+            message: format!("Không thể ghi giá trị REG_EXPAND_SZ HKCU\\{subkey}"),
+        });
+    }
+    Ok(())
+}
+
+/// Ensures an `HKCU\<subkey>` exists (even with zero values).
+pub fn create_hkcu_key(subkey: &str) -> Result<()> {
+    let wide_subkey = to_wide_null(subkey);
+    let mut hkey = HKEY::default();
+    let create_res = unsafe {
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR::from_raw(wide_subkey.as_ptr()),
+            0,
+            PCWSTR::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_WRITE,
+            None,
+            &mut hkey,
+            None,
+        )
+    };
+    if create_res != ERROR_SUCCESS {
+        return Err(DriveShiftError::Win32 {
+            operation: "RegCreateKeyExW".into(),
+            code: create_res.0,
+            message: format!("Không thể tạo khóa Registry HKCU\\{subkey}"),
+        });
+    }
+    let _guard = RegKeyGuard(hkey);
+    Ok(())
+}
+
+/// Typed Registry value representation used for lossless UTF-16LE `.reg` backup & pure-Rust restore.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RegRawValue {
+    Sz(String),
+    ExpandSz(String),
+    Dword(u32),
+    Binary(Vec<u8>),
+    Other { reg_type: u32, data: Vec<u8> },
+}
+
+/// Enumerates EVERY value (including default `""` value) under `HKCU\<subkey>` for lossless `.reg` export.
+pub fn enum_hkcu_all_values(subkey: &str) -> Vec<(String, RegRawValue)> {
+    let wide_subkey = to_wide_null(subkey);
+    let mut hkey = HKEY::default();
+    let status = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR::from_raw(wide_subkey.as_ptr()),
+            0,
+            KEY_QUERY_VALUE | KEY_READ,
+            &mut hkey,
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return Vec::new();
+    }
+    let _guard = RegKeyGuard(hkey);
+
+    let mut out = Vec::new();
+    let mut index: u32 = 0;
+    let mut name_buf = [0u16; 512];
+    let mut data_buf = vec![0u8; 4096];
+
+    loop {
+        let mut name_len = name_buf.len() as u32;
+        let mut data_len = data_buf.len() as u32;
+        let mut reg_type: u32 = 0;
+        let res = unsafe {
+            RegEnumValueW(
+                hkey,
+                index,
+                windows::core::PWSTR::from_raw(name_buf.as_mut_ptr()),
+                &mut name_len,
+                None,
+                Some(&mut reg_type),
+                Some(data_buf.as_mut_ptr()),
+                Some(&mut data_len),
+            )
+        };
+        if res == ERROR_NO_MORE_ITEMS {
+            break;
+        }
+        if res == ERROR_MORE_DATA && data_len as usize > data_buf.len() {
+            data_buf.resize(data_len as usize, 0);
+            continue;
+        }
+        if res != ERROR_SUCCESS {
+            break;
+        }
+        index += 1;
+
+        let name = OsString::from_wide(&name_buf[..name_len as usize])
+            .to_string_lossy()
+            .into_owned();
+        let raw = &data_buf[..data_len as usize];
+
+        let parsed = if reg_type == REG_SZ.0 || reg_type == REG_EXPAND_SZ.0 {
+            let wide_slice: Vec<u16> = raw
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&c| u16::from_le_bytes(c))
+                .collect();
+            let trimmed_len = wide_slice
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(wide_slice.len());
+            let s = OsString::from_wide(&wide_slice[..trimmed_len])
+                .to_string_lossy()
+                .into_owned();
+            if reg_type == REG_EXPAND_SZ.0 {
+                RegRawValue::ExpandSz(s)
+            } else {
+                RegRawValue::Sz(s)
+            }
+        } else if reg_type == REG_DWORD.0 && raw.len() >= 4 {
+            RegRawValue::Dword(u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]))
+        } else if reg_type == REG_BINARY.0 {
+            RegRawValue::Binary(raw.to_vec())
+        } else {
+            RegRawValue::Other {
+                reg_type,
+                data: raw.to_vec(),
+            }
+        };
+        out.push((name, parsed));
+    }
+    out
 }

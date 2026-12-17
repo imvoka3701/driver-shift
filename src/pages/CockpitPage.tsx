@@ -12,6 +12,8 @@ import {
   Radar,
   ScanSearch,
   Sparkles,
+  Wrench,
+  Zap,
 } from "lucide-react";
 import { SectionErrorBoundary } from "../components/SectionErrorBoundary";
 import {
@@ -24,6 +26,7 @@ import { useLanguage } from "../lib/i18n";
 import { SPRING_FLUID } from "../lib/motionPresets";
 import { useAppStore } from "../stores/useAppStore";
 import type { CockpitSubTab } from "../types";
+import { BoostPage } from "./BoostPage";
 import { BrowserCleanerPage } from "./BrowserCleanerPage";
 import { DedupPage } from "./DedupPage";
 import { GameRelocatorPage } from "./GameRelocatorPage";
@@ -34,6 +37,7 @@ import { PresetsPage } from "./PresetsPage";
 import { ScannerPage } from "./ScannerPage";
 import { SpaceDiagnosisPage } from "./SpaceDiagnosisPage";
 import { StartupPage } from "./StartupPage";
+import { SystemRepairPage } from "./SystemRepairPage";
 import { UnlockerPage } from "./UnlockerPage";
 import { XrayPage } from "./XrayPage";
 
@@ -54,6 +58,7 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
   const lowSpaceCount = useAppStore(
     (s) => s.spaceDiagnosis?.lowSpaceDrives.length ?? 0
   );
+  const activeBoost = useAppStore((s) => s.activeBoostSession);
   const lang = useLanguage();
   const isEn = lang === "en";
   const reducedMotion = useReducedMotion();
@@ -101,6 +106,26 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
               value={gamesCount > 0 ? `${gamesCount}` : undefined}
               chevron
               onClick={() => openTool("games")}
+            />
+            <IosListRow
+              icon={
+                <IosGlassIcon active={Boolean(activeBoost)}>
+                  <Zap className="h-4 w-4" />
+                </IosGlassIcon>
+              }
+              title={
+                isEn
+                  ? "Focus & Game Boost + Auto Shutdown"
+                  : "Chế độ Tập trung & Chơi Game (Boost + Hẹn giờ)"
+              }
+              subtitle={
+                isEn
+                  ? "Windows 11 EcoQoS background throttling, crash-safe restore & sleep/shutdown timer"
+                  : "Tối ưu EcoQoS không đóng mất app đang mở, tự khôi phục & hẹn giờ tắt/ngủ máy"
+              }
+              value={activeBoost ? (isEn ? "ON" : "Đang bật") : undefined}
+              chevron
+              onClick={() => openTool("boost")}
             />
             <IosListRow
               icon={
@@ -239,8 +264,8 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
             />
           </IosSection>
 
-          {/* Group 3: Unlock & Stuck Files */}
-          <IosSection title={isEn ? "Unlock & Rescue" : "Mở khóa & Xử lý kẹt tệp"}>
+          {/* Group 3: Unlock & Repair */}
+          <IosSection title={isEn ? "Unlock & System Repair" : "Mở khóa & Sửa lỗi nhẹ"}>
             <IosListRow
               icon={
                 <IosGlassIcon>
@@ -259,6 +284,25 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
               }
               chevron
               onClick={() => openTool("unlocker")}
+            />
+            <IosListRow
+              icon={
+                <IosGlassIcon>
+                  <Wrench className="h-4 w-4" />
+                </IosGlassIcon>
+              }
+              title={
+                isEn
+                  ? "Context Menu, Safe Repair & Win Tweaks"
+                  : "Menu chuột phải, Sửa lỗi nhẹ & Tùy chỉnh Win"
+              }
+              subtitle={
+                isEn
+                  ? "Toggle Explorer context menus via LegacyDisable, fix broken shortcuts with .reg undo"
+                  : "Bật/tắt menu chuột phải không xóa khóa gốc, sửa lối tắt hỏng có sao lưu .reg"
+              }
+              chevron
+              onClick={() => openTool("system_repair")}
             />
           </IosSection>
 
@@ -333,6 +377,8 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
             sectionName={subTab}
             onBack={() => setToolsMenuOpen(true)}
           >
+            {subTab === "boost" && <BoostPage />}
+            {subTab === "system_repair" && <SystemRepairPage />}
             {subTab === "space_diagnosis" && <SpaceDiagnosisPage />}
             {subTab === "browsers" && <BrowserCleanerPage />}
             {subTab === "startup" && <StartupPage />}

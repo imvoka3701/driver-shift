@@ -128,7 +128,7 @@ pub fn run() {
 
             // 2. System Tray Guardian (always available; close-to-tray controlled by setting)
             let show_item =
-                MenuItemBuilder::with_id("tray_show", "Open DriveShift v4.0").build(app)?;
+                MenuItemBuilder::with_id("tray_show", "Open DriveShift v5.0").build(app)?;
             let quick_plan = MenuItemBuilder::with_id(
                 "tray_quick_plan",
                 "Autopilot: Solve +25 GB Plan",
@@ -146,7 +146,7 @@ pub fn run() {
                 .build()?;
 
             let mut tray_builder = TrayIconBuilder::with_id("driveshift-guardian")
-                .tooltip("DriveShift v4.0 — Storage Autopilot Guardian")
+                .tooltip("DriveShift v5.0 — Storage & System Optimization")
                 .menu(&tray_menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app_handle, event| match event.id().as_ref() {
@@ -325,6 +325,23 @@ pub fn run() {
             commands::cancel_browser_scan,
             commands::execute_browser_clean,
             commands::audit_browser_extensions_and_homepage,
+            // DriveShift v5.0 Phase 5.2: Focus/Game Boost, Auto Shutdown,
+            // Context Menu Manager, Surgical Repair & Win 11 Safe Tweaks
+            commands::preview_boost_profile,
+            commands::apply_boost_profile,
+            commands::restore_boost_session,
+            commands::schedule_auto_shutdown,
+            commands::cancel_auto_shutdown,
+            commands::get_auto_shutdown_status,
+            commands::list_shell_context_menu_entries,
+            commands::set_shell_context_menu_enabled,
+            commands::scan_surgical_repairs,
+            commands::apply_surgical_repairs,
+            commands::list_registry_undo_snapshots,
+            commands::restore_registry_snapshot,
+            commands::read_safe_system_tweaks,
+            commands::apply_safe_system_tweak,
+            commands::open_windows_default_apps,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|err| {

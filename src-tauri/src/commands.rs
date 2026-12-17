@@ -491,6 +491,7 @@ pub async fn start_queue(app: AppHandle, state: State<'_, AppState>) -> Result<(
 
     let db = state.db.clone();
     let queue_flag = state.queue_running.clone();
+    let auto_shutdown = state.auto_shutdown.clone();
     let queued = tokio::task::spawn_blocking({
         let db = db.clone();
         move || db.list_queued_jobs()
@@ -515,6 +516,7 @@ pub async fn start_queue(app: AppHandle, state: State<'_, AppState>) -> Result<(
 
         queue_flag.store(false, Ordering::SeqCst);
         let _ = app.emit("queue:finished", ());
+        auto_shutdown.notify_queue_finished();
     });
 
     Ok(())
@@ -1968,6 +1970,209 @@ pub async fn execute_browser_clean(
 pub async fn audit_browser_extensions_and_homepage(
 ) -> Result<drive_core::browser_cleaner::BrowserSecurityAudit, CommandError> {
     tokio::task::spawn_blocking(drive_core::browser_cleaner::audit_browser_extensions_and_homepage)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+// -----------------------------------------------------------------------------
+// DriveShift v5.0 Phase 5.2: Focus / Game Boost (EcoQoS + Power Plan),
+// Auto Shutdown Timer, Context Menu Manager (`LegacyDisable`),
+// Surgical Orphan Repair (UTF-16LE `.reg` Backup & Undo) & Win 11 Safe Tweaks
+// -----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedSurgicalRepairReport {
+    pub report: drive_core::system_repair::SurgicalRepairReport,
+    pub action_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[tauri::command]
+pub async fn preview_boost_profile(
+    state: State<'_, AppState>,
+    mode: drive_core::boost::BoostMode,
+) -> Result<drive_core::boost::BoostPlan, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || drive_core::boost::preview_boost_profile(&db, mode))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn apply_boost_profile(
+    state: State<'_, AppState>,
+    request: drive_core::boost::BoostApplyRequest,
+) -> Result<drive_core::boost::BoostSessionRecord, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || drive_core::boost::apply_boost_profile(&db, &request))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn restore_boost_session(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<drive_core::boost::BoostRestoreReport, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || drive_core::boost::restore_boost_session(&db, &session_id))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn schedule_auto_shutdown(
+    state: State<'_, AppState>,
+    request: drive_core::boost::AutoShutdownRequest,
+) -> Result<drive_core::boost::AutoShutdownStatus, CommandError> {
+    state
+        .auto_shutdown
+        .schedule(request)
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn cancel_auto_shutdown(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    Ok(state.auto_shutdown.cancel())
+}
+
+#[tauri::command]
+pub async fn get_auto_shutdown_status(
+    state: State<'_, AppState>,
+) -> Result<drive_core::boost::AutoShutdownStatus, CommandError> {
+    Ok(state.auto_shutdown.status())
+}
+
+#[tauri::command]
+pub async fn list_shell_context_menu_entries(
+) -> Result<Vec<drive_core::system_repair::ContextMenuEntry>, CommandError> {
+    tokio::task::spawn_blocking(drive_core::system_repair::list_context_menu_entries)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn set_shell_context_menu_enabled(
+    entry_id: String,
+    enabled: bool,
+) -> Result<drive_core::system_repair::ContextMenuEntry, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        drive_core::system_repair::set_context_menu_enabled(&entry_id, enabled)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn scan_surgical_repairs(
+    state: State<'_, AppState>,
+) -> Result<SignedSurgicalRepairReport, CommandError> {
+    let report = tokio::task::spawn_blocking(drive_core::system_repair::scan_surgical_repairs)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)?;
+
+    let catalog = drive_core::system_repair::collect_surgical_repair_catalog_ids(&report);
+    let issued = state
+        .token_manager
+        .issue_catalog_token("SURGICAL_REPAIR", &catalog);
+
+    Ok(SignedSurgicalRepairReport {
+        report,
+        action_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
+}
+
+#[tauri::command]
+pub async fn apply_surgical_repairs(
+    state: State<'_, AppState>,
+    selected_ids: Vec<String>,
+    action_token: String,
+) -> Result<drive_core::system_repair::SurgicalRepairResult, CommandError> {
+    if selected_ids.is_empty() {
+        return Err(CommandError::from(DriveShiftError::Blocked {
+            code: "EMPTY_SELECTION".into(),
+            reason: "Chưa chọn mục nào để sửa lỗi.".into(),
+        }));
+    }
+    state
+        .token_manager
+        .verify_catalog_subset_token(&action_token, "SURGICAL_REPAIR", &selected_ids)
+        .map_err(CommandError::from)?;
+
+    let db = state.db.clone();
+    let backups_dir = state
+        .db_path
+        .parent()
+        .map(|p| p.join("backups"))
+        .unwrap_or_else(|| std::env::temp_dir().join("DriveShift").join("backups"));
+
+    tokio::task::spawn_blocking(move || {
+        drive_core::system_repair::apply_surgical_repairs(&db, &selected_ids, &backups_dir)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn list_registry_undo_snapshots(
+    state: State<'_, AppState>,
+) -> Result<Vec<drive_core::system_repair::RegistryUndoSnapshot>, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || drive_core::system_repair::list_registry_undo_snapshots(&db))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn restore_registry_snapshot(
+    state: State<'_, AppState>,
+    snapshot_id: String,
+) -> Result<usize, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        drive_core::system_repair::restore_registry_snapshot(&db, &snapshot_id)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn read_safe_system_tweaks(
+) -> Result<Vec<drive_core::system_repair::SafeSystemTweak>, CommandError> {
+    tokio::task::spawn_blocking(drive_core::system_repair::read_safe_system_tweaks)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn apply_safe_system_tweak(
+    tweak_id: String,
+    enabled: bool,
+) -> Result<Vec<drive_core::system_repair::SafeSystemTweak>, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        drive_core::system_repair::apply_safe_system_tweak(&tweak_id, enabled)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn open_windows_default_apps() -> Result<(), CommandError> {
+    tokio::task::spawn_blocking(drive_core::system_repair::open_windows_default_apps)
         .await
         .map_err(|e| CommandError::from(e.to_string()))?
         .map_err(CommandError::from)

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createAutopilotSlice } from "./slices/autopilotSlice";
+import { createBoostRepairSlice } from "./slices/boostRepairSlice";
 import { createGuardianSettingsSlice } from "./slices/guardianSettingsSlice";
 import { createSystemToolsSlice } from "./slices/systemToolsSlice";
 import type { AppStoreState } from "./slices/types";
@@ -14,4 +15,5 @@ export const useAppStore = create<AppStoreState>((...a) => ({
   ...createXrayMediaSlice(...a),
   ...createVaultTransferSlice(...a),
   ...createSystemToolsSlice(...a),
+  ...createBoostRepairSlice(...a),
 }));

@@ -14,6 +14,7 @@
 //! - Per-user (`HKCU`) Windows Explorer right-click Context Menu integration (`asInvoker`)
 
 pub mod autopilot;
+pub mod boost;
 pub mod browser_cleaner;
 pub mod cleaner;
 pub mod compactor;
@@ -36,6 +37,7 @@ pub mod security;
 pub mod solver;
 pub mod space_audit;
 pub mod startup_mgr;
+pub mod system_repair;
 pub mod unlocker;
 pub mod vault_portable;
 pub mod watchdog;

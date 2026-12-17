@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
+use drive_core::boost::{recover_orphaned_boost_sessions_on_startup, AutoShutdownController};
 use drive_core::db::Database;
 use drive_core::engine::TransferControl;
 use drive_core::security::ExecutionTokenManager;
@@ -10,6 +11,7 @@ use drive_core::security::ExecutionTokenManager;
 pub struct AppState {
     pub db: Database,
     pub db_path: PathBuf,
+    pub auto_shutdown: AutoShutdownController,
     pub controls: Mutex<HashMap<String, TransferControl>>,
     pub autopilot_control: Mutex<Option<TransferControl>>,
     pub xray_cancel: Mutex<Option<Arc<AtomicBool>>>,
@@ -30,9 +32,20 @@ impl AppState {
     pub fn init(initial_shift_paths: Vec<String>) -> Result<Self, String> {
         let db_path = resolve_db_path();
         let db = Database::open(&db_path).map_err(|e| e.to_string())?;
+        // Phase 5.2 Crash Safety: automatically restore any orphaned ACTIVE boost session
+        // (e.g. Windows Power Scheme) left over from an abrupt power loss or app crash!
+        if let Ok(recovered) = recover_orphaned_boost_sessions_on_startup(&db) {
+            if !recovered.is_empty() {
+                tracing::info!(
+                    "Recovered {} orphaned Boost session(s) on startup",
+                    recovered.len()
+                );
+            }
+        }
         Ok(Self {
             db,
             db_path,
+            auto_shutdown: AutoShutdownController::new(),
             controls: Mutex::new(HashMap::new()),
             autopilot_control: Mutex::new(None),
             xray_cancel: Mutex::new(None),

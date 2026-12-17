@@ -13,9 +13,16 @@ function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
 import type {
   AppBootstrapInfo,
   AppSettings,
+  AutoShutdownRequest,
+  AutoShutdownStatus,
   AutopilotPlan,
   AutopilotRule,
   AutopilotStepProgress,
+  BoostApplyRequest,
+  BoostMode,
+  BoostPlan,
+  BoostRestoreReport,
+  BoostSessionRecord,
   BrowserCleanRequest,
   BrowserCleanResult,
   BrowserSecurityAudit,
@@ -52,11 +59,14 @@ import type {
   ReattachSummary,
   RecoveryAction,
   RecyclePurgeResult,
+  RegistryUndoSnapshot,
   RelocatedItem,
   RuleEvaluationReport,
   SafeCacheCandidate,
+  SafeSystemTweak,
   SafetyIssue,
   ScannedCandidate,
+  ShellContextMenuEntry,
   SignedAutopilotPlan,
   SignedBrowserCleanReport,
   SignedCompressionInspection,
@@ -66,12 +76,14 @@ import type {
   SignedLockInspectionReport,
   SignedPhotoScanReport,
   SignedRecycleBinSummary,
+  SignedSurgicalRepairReport,
   SignedXrayReport,
   SolveGoalRequest,
   StartupEntry,
   StartupInventory,
   StorageGrowthReport,
   StorageSnapshotSummary,
+  SurgicalRepairResult,
   TransferJob,
   TransferProgress,
   UnlockRequest,
@@ -409,6 +421,60 @@ export const api = {
 
   auditBrowserExtensionsAndHomepage: () =>
     invoke<BrowserSecurityAudit>("audit_browser_extensions_and_homepage"),
+
+  // DriveShift v5.0 Phase 5.2: Focus / Game Boost (EcoQoS), Auto Shutdown,
+  // Context Menu Manager (LegacyDisable), Surgical Repair & Win 11 Safe Tweaks
+  previewBoostProfile: (mode: BoostMode) =>
+    invoke<BoostPlan>("preview_boost_profile", { mode }),
+
+  applyBoostProfile: (request: BoostApplyRequest) =>
+    invoke<BoostSessionRecord>("apply_boost_profile", { request }),
+
+  restoreBoostSession: (sessionId: string) =>
+    invoke<BoostRestoreReport>("restore_boost_session", { sessionId }),
+
+  scheduleAutoShutdown: (request: AutoShutdownRequest) =>
+    invoke<AutoShutdownStatus>("schedule_auto_shutdown", { request }),
+
+  cancelAutoShutdown: () => invoke<boolean>("cancel_auto_shutdown"),
+
+  getAutoShutdownStatus: () =>
+    invoke<AutoShutdownStatus>("get_auto_shutdown_status"),
+
+  listShellContextMenuEntries: () =>
+    invoke<ShellContextMenuEntry[]>("list_shell_context_menu_entries"),
+
+  setShellContextMenuEnabled: (entryId: string, enabled: boolean) =>
+    invoke<ShellContextMenuEntry>("set_shell_context_menu_enabled", {
+      entryId,
+      enabled,
+    }),
+
+  scanSurgicalRepairs: () =>
+    invoke<SignedSurgicalRepairReport>("scan_surgical_repairs"),
+
+  applySurgicalRepairs: (selectedIds: string[], actionToken: string) =>
+    invoke<SurgicalRepairResult>("apply_surgical_repairs", {
+      selectedIds,
+      actionToken,
+    }),
+
+  listRegistryUndoSnapshots: () =>
+    invoke<RegistryUndoSnapshot[]>("list_registry_undo_snapshots"),
+
+  restoreRegistrySnapshot: (snapshotId: string) =>
+    invoke<number>("restore_registry_snapshot", { snapshotId }),
+
+  readSafeSystemTweaks: () =>
+    invoke<SafeSystemTweak[]>("read_safe_system_tweaks"),
+
+  applySafeSystemTweak: (tweakId: string, enabled: boolean) =>
+    invoke<SafeSystemTweak[]>("apply_safe_system_tweak", {
+      tweakId,
+      enabled,
+    }),
+
+  openWindowsDefaultApps: () => invoke<void>("open_windows_default_apps"),
 };
 
 export async function pickFolders(title?: string): Promise<string[]> {

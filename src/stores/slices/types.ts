@@ -3,9 +3,15 @@ import type {
   ActiveTab,
   AppBootstrapInfo,
   AppSettings,
+  AutoShutdownRequest,
+  AutoShutdownStatus,
   AutopilotPlan,
   AutopilotRule,
   AutopilotStepProgress,
+  BoostApplyRequest,
+  BoostMode,
+  BoostPlan,
+  BoostSessionRecord,
   BrowserCleanReport,
   BrowserCleanRequest,
   BrowserCleanResult,
@@ -44,14 +50,19 @@ import type {
   RecoveryAction,
   RecycleBinSummary,
   RecyclePurgeResult,
+  RegistryUndoSnapshot,
   RelocatedItem,
   RuleEvaluationReport,
   SafeCacheCandidate,
+  SafeSystemTweak,
   SafetySeverity,
   ScannedCandidate,
+  ShellContextMenuEntry,
   SolveStrategy,
   StartupInventory,
   StorageGrowthReport,
+  SurgicalRepairReport,
+  SurgicalRepairResult,
   TransferJob,
   TransferProgress,
   UnlockRequest,
@@ -412,11 +423,56 @@ export interface SystemToolsSlice {
   runBrowserSecurityAudit: () => Promise<void>;
 }
 
+export interface BoostRepairSlice {
+  boostMode: BoostMode;
+  boostPlan: BoostPlan | null;
+  boostLoading: boolean;
+  boostBusy: boolean;
+  activeBoostSession: BoostSessionRecord | null;
+
+  autoShutdownStatus: AutoShutdownStatus | null;
+  autoShutdownBusy: boolean;
+
+  shellContextMenus: ShellContextMenuEntry[];
+  shellContextLoading: boolean;
+  shellContextBusyId: string | null;
+
+  surgicalReport: SurgicalRepairReport | null;
+  surgicalToken: string | null;
+  surgicalScanning: boolean;
+  surgicalApplying: boolean;
+  surgicalLastResult: SurgicalRepairResult | null;
+  regSnapshots: RegistryUndoSnapshot[];
+  regRestoringId: string | null;
+
+  safeTweaks: SafeSystemTweak[];
+  safeTweaksLoading: boolean;
+  safeTweakBusyId: string | null;
+
+  loadBoostPreview: (mode?: BoostMode) => Promise<void>;
+  activateBoost: (req: BoostApplyRequest) => Promise<void>;
+  deactivateBoost: () => Promise<void>;
+  loadAutoShutdownStatus: () => Promise<void>;
+  armAutoShutdown: (req: AutoShutdownRequest) => Promise<void>;
+  disarmAutoShutdown: () => Promise<void>;
+
+  loadShellContextMenus: () => Promise<void>;
+  toggleShellContextMenu: (entryId: string, enabled: boolean) => Promise<void>;
+  runSurgicalRepairScan: () => Promise<void>;
+  applySelectedSurgicalRepairs: (
+    selectedIds: string[]
+  ) => Promise<SurgicalRepairResult | null>;
+  restoreRegBackupSnapshot: (snapshotId: string) => Promise<void>;
+  loadSafeSystemTweaks: () => Promise<void>;
+  toggleSafeSystemTweak: (tweakId: string, enabled: boolean) => Promise<void>;
+}
+
 export type AppStoreState = AutopilotSlice &
   XrayMediaSlice &
   VaultTransferSlice &
   GuardianSettingsSlice &
-  SystemToolsSlice;
+  SystemToolsSlice &
+  BoostRepairSlice;
 
 export type AppSliceCreator<T> = StateCreator<AppStoreState, [], [], T>;
 

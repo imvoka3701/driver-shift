@@ -710,6 +710,8 @@ export type CockpitSubTab =
   | "browsers"
   | "startup"
   | "unlocker"
+  | "boost"
+  | "system_repair"
   | "manual"
   | "presets"
   | "games"
@@ -1381,4 +1383,148 @@ export interface BrowserSecurityAudit {
   homepages: BrowserHomepageInfo[];
   highRiskExtensionCount: number;
   suspiciousHomepageCount: number;
+}
+
+// ============================================================================
+// DriveShift v5.0 Phase 5.2: Focus / Game Boost (EcoQoS), Auto Shutdown,
+// Context Menu Manager (LegacyDisable), Surgical Repair & Win 11 Tweaks
+// ============================================================================
+
+export type BoostMode = "GAME" | "WORK" | "ECONOMY";
+
+export interface BoostProcessCandidate {
+  pid: number;
+  name: string;
+  workingSetBytes: number;
+  originalPriority: number;
+  recommendedDefault: boolean;
+  categoryVi: string;
+  categoryEn: string;
+}
+
+export interface ThrottledProcessEntry {
+  pid: number;
+  name: string;
+  originalPriority: number;
+  ecoQosApplied: boolean;
+}
+
+export interface BoostSessionRecord {
+  id: string;
+  mode: BoostMode;
+  prevPowerGuid: string | null;
+  powerPlanChanged: boolean;
+  throttledProcesses: ThrottledProcessEntry[];
+  trimmedRamBytes: number;
+  startedAt: string;
+}
+
+export interface BoostPlan {
+  mode: BoostMode;
+  currentPowerSchemeGuid: string | null;
+  targetPowerSchemeLabelVi: string;
+  targetPowerSchemeLabelEn: string;
+  candidates: BoostProcessCandidate[];
+  totalCandidateRamBytes: number;
+  activeSession: BoostSessionRecord | null;
+}
+
+export interface BoostApplyRequest {
+  mode: BoostMode;
+  pids: number[];
+  trimRamOnce: boolean;
+}
+
+export interface BoostRestoreReport {
+  sessionId: string;
+  restoredProcessCount: number;
+  skippedExitedCount: number;
+  powerPlanRestored: boolean;
+}
+
+export type AutoShutdownAction = "SHUTDOWN" | "SLEEP" | "RESTART";
+
+export type AutoShutdownTrigger =
+  | { type: "COUNTDOWN"; delaySeconds: number }
+  | { type: "AFTER_TRANSFER_QUEUE" };
+
+export interface AutoShutdownRequest {
+  action: AutoShutdownAction;
+  trigger: AutoShutdownTrigger;
+}
+
+export interface AutoShutdownStatus {
+  active: boolean;
+  action: AutoShutdownAction | null;
+  trigger: AutoShutdownTrigger | null;
+  remainingSeconds: number | null;
+  inFinalWarning: boolean;
+  scheduledAt: string | null;
+}
+
+export type ContextMenuLocation = "FILES" | "FOLDERS" | "BACKGROUND";
+
+export interface ShellContextMenuEntry {
+  id: string;
+  keyName: string;
+  displayName: string;
+  command: string;
+  location: ContextMenuLocation;
+  registryPath: string;
+  editableAsInvoker: boolean;
+  enabled: boolean;
+}
+
+export type SurgicalRepairKind =
+  | "BROKEN_SHORTCUT"
+  | "GHOST_UNINSTALL"
+  | "DEAD_APP_PATH";
+
+export interface SurgicalRepairItem {
+  id: string;
+  kind: SurgicalRepairKind;
+  title: string;
+  targetPath: string;
+  brokenReference: string;
+  reasonVi: string;
+  reasonEn: string;
+}
+
+export interface SurgicalRepairReport {
+  scanId: string;
+  items: SurgicalRepairItem[];
+  skippedOfflineDriveCount: number;
+  durationMs: number;
+}
+
+export interface SignedSurgicalRepairReport {
+  report: SurgicalRepairReport;
+  actionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export interface RegistryUndoSnapshot {
+  id: string;
+  label: string;
+  regBackupPath: string;
+  affectedCount: number;
+  createdAt: string;
+  restoredAt: string | null;
+}
+
+export interface SurgicalRepairResult {
+  repairedShortcuts: number;
+  repairedRegistryKeys: number;
+  backupSnapshot: RegistryUndoSnapshot | null;
+  errors: string[];
+}
+
+export interface SafeSystemTweak {
+  id: string;
+  titleVi: string;
+  titleEn: string;
+  descriptionVi: string;
+  descriptionEn: string;
+  enabled: boolean;
+  requiresExplorerRestart: boolean;
 }

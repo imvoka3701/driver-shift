@@ -139,6 +139,25 @@ CREATE TABLE IF NOT EXISTS startup_audit_log (
     new_blob_hex      TEXT NOT NULL,
     changed_at        TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS boost_sessions (
+    id                  TEXT PRIMARY KEY NOT NULL,
+    mode                TEXT NOT NULL,
+    prev_power_guid     TEXT,
+    throttled_pids_json TEXT NOT NULL,
+    status              TEXT NOT NULL,
+    started_at          TEXT NOT NULL,
+    restored_at         TEXT
+);
+
+CREATE TABLE IF NOT EXISTS registry_undo_snapshots (
+    id              TEXT PRIMARY KEY NOT NULL,
+    label           TEXT NOT NULL,
+    reg_backup_path TEXT NOT NULL,
+    affected_count  INTEGER NOT NULL DEFAULT 0,
+    created_at      TEXT NOT NULL,
+    restored_at     TEXT
+);
 "#;
 
 #[derive(Clone)]
@@ -1142,7 +1161,158 @@ impl Database {
         conn.execute("DELETE FROM startup_audit_log", [])?;
         Ok(())
     }
+
+    // -------------------------------------------------------------------------
+    // Phase 5.2: EcoQoS Boost Sessions & Surgical Registry Undo Snapshots
+    // -------------------------------------------------------------------------
+
+    pub fn insert_boost_session(
+        &self,
+        id: &str,
+        mode: &str,
+        prev_power_guid: Option<&str>,
+        throttled_pids_json: &str,
+        started_at: &str,
+    ) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO boost_sessions
+                (id, mode, prev_power_guid, throttled_pids_json, status, started_at, restored_at)
+             VALUES (?1, ?2, ?3, ?4, 'ACTIVE', ?5, NULL)",
+            params![id, mode, prev_power_guid, throttled_pids_json, started_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_active_boost_sessions(&self) -> Result<Vec<ActiveBoostSessionRow>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, mode, prev_power_guid, throttled_pids_json, started_at
+             FROM boost_sessions
+             WHERE status = 'ACTIVE'
+             ORDER BY started_at DESC",
+        )?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn get_boost_session(&self, id: &str) -> Result<Option<BoostSessionDbRow>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, mode, prev_power_guid, throttled_pids_json, status, started_at
+             FROM boost_sessions
+             WHERE id = ?1",
+        )?;
+        let row = stmt
+            .query_row(params![id], |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                ))
+            })
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn mark_boost_session_restored(&self, id: &str, restored_at: &str) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE boost_sessions SET status = 'RESTORED', restored_at = ?1 WHERE id = ?2",
+            params![restored_at, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn insert_registry_undo_snapshot(
+        &self,
+        id: &str,
+        label: &str,
+        reg_backup_path: &str,
+        affected_count: usize,
+        created_at: &str,
+    ) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO registry_undo_snapshots
+                (id, label, reg_backup_path, affected_count, created_at, restored_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, NULL)",
+            params![id, label, reg_backup_path, affected_count as i64, created_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_registry_undo_snapshots(&self, limit: usize) -> Result<Vec<RegistrySnapshotDbRow>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, label, reg_backup_path, affected_count, created_at, restored_at
+             FROM registry_undo_snapshots
+             ORDER BY created_at DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt
+            .query_map(params![limit as i64], |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get::<_, i64>(3)?.max(0) as usize,
+                    row.get(4)?,
+                    row.get(5)?,
+                ))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn get_registry_undo_snapshot(&self, id: &str) -> Result<Option<RegistrySnapshotDbRow>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, label, reg_backup_path, affected_count, created_at, restored_at
+             FROM registry_undo_snapshots
+             WHERE id = ?1",
+        )?;
+        let row = stmt
+            .query_row(params![id], |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get::<_, i64>(3)?.max(0) as usize,
+                    row.get(4)?,
+                    row.get(5)?,
+                ))
+            })
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn mark_registry_undo_snapshot_restored(&self, id: &str, restored_at: &str) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE registry_undo_snapshots SET restored_at = ?1 WHERE id = ?2",
+            params![restored_at, id],
+        )?;
+        Ok(())
+    }
 }
+
+pub type ActiveBoostSessionRow = (String, String, Option<String>, String, String);
+pub type BoostSessionDbRow = (String, String, Option<String>, String, String, String);
+pub type RegistrySnapshotDbRow = (String, String, String, usize, String, Option<String>);
 
 fn parse_rfc3339(s: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(s)
