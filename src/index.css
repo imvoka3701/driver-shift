@@ -5,65 +5,72 @@
 @layer base {
   :root {
     color-scheme: light;
-    /* DriveShift Warm Editorial Light + Signature Vermilion Orange (matches Landing Page) */
-    --bg-canvas: #f3eee5;
-    --bg-chrome: rgba(243, 238, 229, 0.9);
-    --bg-sidebar: rgba(243, 238, 229, 0.84);
+    /* DriveShift Warm Editorial Light + Restrained Vermilion Accent */
+    --bg-canvas: #f2ede5;
+    --bg-chrome: rgba(242, 237, 229, 0.92);
+    --bg-sidebar: rgba(242, 237, 229, 0.86);
     --bg-card: #ffffff;
-    --bg-elevated: rgba(20, 22, 26, 0.055);
-    --fill-secondary: rgba(20, 22, 26, 0.14);
-    --fill-tertiary: rgba(20, 22, 26, 0.075);
+    --bg-elevated: rgba(20, 22, 26, 0.045);
+    --fill-secondary: rgba(20, 22, 26, 0.13);
+    --fill-tertiary: rgba(20, 22, 26, 0.062);
     --seg-active: #ffffff;
-    --border-subtle: rgba(20, 22, 26, 0.09);
-    --border-strong: rgba(20, 22, 26, 0.18);
+    --border-subtle: rgba(20, 22, 26, 0.08);
+    --border-strong: rgba(20, 22, 26, 0.16);
     --text-primary: #14161a;
-    --text-secondary: #4b525e;
-    --text-muted: #78808d;
-    --accent: #ea4e17;
-    --accent-hover: #d4420f;
-    --accent-soft: rgba(234, 78, 23, 0.12);
+    --text-secondary: #4e5562;
+    --text-muted: #7b8391;
+    --accent: #df4a16;
+    --accent-hover: #c93f10;
+    --accent-soft: rgba(223, 74, 22, 0.1);
+    --switch-on: #1e212a;
+    --switch-thumb-on: #ffffff;
     --ok: #0d9468;
-    --ok-soft: rgba(13, 148, 104, 0.12);
-    --warn: #d97706;
-    --warn-soft: rgba(217, 119, 6, 0.13);
+    --ok-soft: rgba(13, 148, 104, 0.11);
+    --warn: #c77206;
+    --warn-soft: rgba(217, 119, 6, 0.12);
     --danger: #dc2626;
-    --danger-soft: rgba(220, 38, 38, 0.12);
+    --danger-soft: rgba(220, 38, 38, 0.11);
     --indigo: #4f46e5;
     --pink: #e11d48;
     --teal: #0d9488;
-    --storage-used: #525866;
-    --card-shadow: 0 1px 3px rgba(20, 22, 26, 0.05), 0 0.5px 1px rgba(20, 22, 26, 0.03);
+    --storage-used: #3f4552;
+    --card-shadow:
+      0 1px 2px rgba(20, 22, 26, 0.045),
+      0 4px 14px rgba(20, 22, 26, 0.03),
+      0 0 0 0.5px rgba(20, 22, 26, 0.055);
   }
 
   .dark {
     color-scheme: dark;
-    /* DriveShift Deep Obsidian Dark + Signature Vermilion Orange (matches Landing Page) */
-    --bg-canvas: #0c0e13;
-    --bg-chrome: rgba(17, 19, 25, 0.9);
+    /* DriveShift Deep Obsidian Dark + Restrained Vermilion Accent */
+    --bg-canvas: #0b0d12;
+    --bg-chrome: rgba(15, 17, 23, 0.92);
     --bg-sidebar: #111319;
-    --bg-card: #181b22;
-    --bg-elevated: rgba(255, 255, 255, 0.07);
+    --bg-card: #161922;
+    --bg-elevated: rgba(255, 255, 255, 0.06);
     --fill-secondary: rgba(255, 255, 255, 0.16);
-    --fill-tertiary: rgba(255, 255, 255, 0.065);
+    --fill-tertiary: rgba(255, 255, 255, 0.06);
     --seg-active: #363c4a;
-    --border-subtle: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(255, 255, 255, 0.16);
+    --border-subtle: rgba(255, 255, 255, 0.075);
+    --border-strong: rgba(255, 255, 255, 0.15);
     --text-primary: #f4f5f7;
     --text-secondary: #9fa6b4;
-    --text-muted: #6e7685;
-    --accent: #ff5a1f;
+    --text-muted: #707888;
+    --accent: #f45b24;
     --accent-hover: #ff6e3a;
-    --accent-soft: rgba(255, 90, 31, 0.16);
+    --accent-soft: rgba(244, 91, 36, 0.14);
+    --switch-on: #e6e9f2;
+    --switch-thumb-on: #13161e;
     --ok: #10b981;
-    --ok-soft: rgba(16, 185, 129, 0.14);
+    --ok-soft: rgba(16, 185, 129, 0.13);
     --warn: #f59e0b;
-    --warn-soft: rgba(245, 158, 11, 0.15);
+    --warn-soft: rgba(245, 158, 11, 0.14);
     --danger: #ef4444;
-    --danger-soft: rgba(239, 68, 68, 0.15);
+    --danger-soft: rgba(239, 68, 68, 0.14);
     --indigo: #6366f1;
     --pink: #f43f5e;
     --teal: #14b8a6;
-    --storage-used: #4b5263;
+    --storage-used: #6b7385;
     --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   }
 
@@ -91,60 +98,91 @@
   }
 }
 
-/* Apple iOS Grouped Inset Surface — refined Liquid Glass depth */
+/* Primary Card Surface — Crisp Desktop Geometry (no stacked box borders) */
 .surface-card {
   background-color: var(--bg-card);
-  box-shadow: var(--card-shadow);
+  box-shadow:
+    0 1px 2px rgba(20, 22, 26, 0.05),
+    0 0 0 0.5px rgba(20, 22, 26, 0.06);
   border: none;
 }
 
 .dark .surface-card {
-  background: linear-gradient(180deg, rgba(28, 32, 41, 0.9) 0%, rgba(22, 25, 32, 0.95) 100%);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 0.5px rgba(255, 255, 255, 0.07);
+  background-color: var(--bg-card);
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.28),
+    0 0 0 0.5px rgba(255, 255, 255, 0.075);
 }
 
-/* DriveShift v5.0 Liquid Glass Hero Card — Concept warm bottom ambient glow */
+/* Flagship Hero Panel — Clean Architectural Elevation (zero neon border or AI glow) */
 .surface-hero-glass {
   position: relative;
-  background: linear-gradient(180deg, #ffffff 0%, #fcf9f4 100%);
-  box-shadow: 0 6px 24px rgba(20, 22, 26, 0.06), inset 0 -1.5px 0 rgba(234, 78, 23, 0.25);
+  background-color: var(--bg-card);
+  box-shadow:
+    0 4px 20px rgba(20, 22, 26, 0.055),
+    0 1px 2px rgba(20, 22, 26, 0.04),
+    0 0 0 0.5px rgba(20, 22, 26, 0.07);
   border: none;
   overflow: hidden;
 }
 
-.surface-hero-glass::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse 62% 38% at 50% 106%,
-    rgba(234, 78, 23, 0.12) 0%,
-    transparent 70%
-  );
-}
-
 .dark .surface-hero-glass {
-  background: linear-gradient(180deg, rgba(31, 35, 46, 0.92) 0%, rgba(19, 22, 29, 0.98) 100%);
+  background: linear-gradient(180deg, #1b1f2a 0%, #151821 100%);
   box-shadow:
-    0 14px 36px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    inset 0 -1.5px 0 rgba(255, 114, 52, 0.52),
-    0 0 0 0.5px rgba(255, 255, 255, 0.08);
+    0 10px 28px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 0 0 0.5px rgba(255, 255, 255, 0.085);
 }
 
-.dark .surface-hero-glass::after {
-  background: radial-gradient(
-    ellipse 68% 46% at 50% 108%,
-    rgba(255, 95, 31, 0.32) 0%,
-    rgba(234, 78, 23, 0.1) 48%,
-    transparent 74%
-  );
+/* Unboxed Recessed Secondary Area — pure tonal separation, zero outer border */
+.surface-recessed {
+  background-color: transparent;
+  box-shadow: none;
+  border: none;
+}
+
+.dark .surface-recessed {
+  background-color: transparent;
+  box-shadow: none;
+  border: none;
 }
 
 .surface-elevated {
   background-color: var(--bg-elevated);
   border: none;
+}
+
+/* Floating Liquid Glass Icon Rail (iPadOS 26 / visionOS detached side capsule) */
+.surface-glass-rail {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(255, 252, 248, 0.72) 100%
+  );
+  backdrop-filter: blur(28px) saturate(1.4);
+  -webkit-backdrop-filter: blur(28px) saturate(1.4);
+  border: none;
+  box-shadow:
+    0 10px 30px rgba(24, 22, 19, 0.06),
+    0 1px 3px rgba(24, 22, 19, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(24, 22, 19, 0.03);
+}
+
+.dark .surface-glass-rail {
+  background: linear-gradient(
+    180deg,
+    rgba(28, 32, 43, 0.86) 0%,
+    rgba(20, 23, 31, 0.8) 100%
+  );
+  backdrop-filter: blur(28px) saturate(1.35);
+  -webkit-backdrop-filter: blur(28px) saturate(1.35);
+  border: none;
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.45),
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.03);
 }
 
 .hairline-b {
@@ -177,31 +215,35 @@
   );
 }
 
-/* Primary DriveShift Vermilion Gradient Pill Button (Concept v5.0 Glow) */
+/* Primary DriveShift Vermilion Desktop Button — Solid, Crisp, Zero Neon Glow */
 .btn-vermilion,
 .btn-ios-primary {
-  background: linear-gradient(180deg, #ff6c2c 0%, #ea4e17 100%);
+  background: linear-gradient(180deg, #e8551f 0%, #d64512 100%);
   color: #ffffff;
   font-weight: 600;
-  border-radius: 9999px;
-  box-shadow: 0 6px 20px rgba(234, 78, 23, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.24);
-  transition: filter 150ms ease, transform 120ms ease, box-shadow 150ms ease, opacity 150ms ease;
+  border-radius: 9px;
+  box-shadow:
+    0 1px 2px rgba(20, 22, 26, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: filter 140ms ease, transform 110ms ease, box-shadow 140ms ease, opacity 140ms ease;
 }
 
 .btn-vermilion:hover:not(:disabled),
 .btn-ios-primary:hover:not(:disabled) {
   filter: brightness(1.06);
-  box-shadow: 0 8px 26px rgba(255, 90, 31, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  box-shadow:
+    0 3px 10px rgba(214, 69, 18, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .btn-vermilion:active:not(:disabled),
 .btn-ios-primary:active:not(:disabled) {
-  transform: scale(0.975);
+  transform: scale(0.985);
 }
 
 .btn-vermilion:disabled,
 .btn-ios-primary:disabled {
-  opacity: 0.42;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
@@ -209,8 +251,8 @@
   background-color: var(--fill-tertiary);
   color: var(--text-primary);
   font-weight: 600;
-  border-radius: 9999px;
-  transition: background-color 150ms ease, transform 120ms ease, opacity 150ms ease;
+  border-radius: 8px;
+  transition: background-color 140ms ease, transform 110ms ease, opacity 140ms ease;
 }
 
 .btn-ios-secondary:hover:not(:disabled) {
@@ -218,7 +260,7 @@
 }
 
 .btn-ios-secondary:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.985);
 }
 
 /* Shimmer for active progress bar */
@@ -257,18 +299,27 @@ input[type="range"].ds-slider::-webkit-slider-thumb {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
 }
 
-/* Ultra-subtle macOS overlay scrollbar */
+/* Refined macOS / Linear Floating Overlay Scrollbar */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 9px;
+  height: 9px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(142, 142, 147, 0.28);
+  background-color: rgba(82, 88, 102, 0.22);
   border-radius: 9999px;
+  border: 2.5px solid transparent;
+  background-clip: content-box;
+  transition: background-color 150ms ease;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(142, 142, 147, 0.5);
+  background-color: rgba(82, 88, 102, 0.46);
+}
+.dark ::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.32);
 }

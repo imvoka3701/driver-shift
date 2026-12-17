@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   AlertCircle,
@@ -44,6 +44,11 @@ export default function App() {
   const reducedMotion = useReducedMotion();
 
   const [isDragOver, setIsDragOver] = useState(false);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    mainScrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
+  }, [activeTab]);
 
   const totalReclaimedBytes = relocatedItems.reduce(
     (sum, item) => sum + item.sizeBytes,
@@ -156,143 +161,170 @@ export default function App() {
     };
   }, []);
 
-  const navItems: {
+  const primaryNavItems: {
     id: ActiveTab;
     label: string;
-    color: "orange" | "indigo" | "teal" | "gray";
     icon: typeof HardDrive;
     badge?: number;
   }[] = [
     {
       id: "autopilot",
       label: isEn ? "Storage" : "Bộ nhớ",
-      color: "orange",
       icon: HardDrive,
     },
     {
       id: "cockpit",
       label: isEn ? "Tools" : "Công cụ",
-      color: "indigo",
       icon: LayoutGrid,
       badge: draftCount,
     },
     {
       id: "vault",
       label: isEn ? "Moved" : "Đã chuyển",
-      color: "teal",
       icon: Archive,
       badge: volumeRelinks > 0 ? volumeRelinks : undefined,
     },
-    {
-      id: "guardian",
-      label: isEn ? "Settings" : "Cài đặt",
-      color: "gray",
-      icon: Settings,
-      badge: guardianAlerts,
-    },
   ];
+
+  const renderRailButton = (tab: {
+    id: ActiveTab;
+    label: string;
+    icon: typeof HardDrive;
+    badge?: number;
+  }) => {
+    const Icon = tab.icon;
+    const active = activeTab === tab.id;
+    return (
+      <button
+        key={tab.id}
+        type="button"
+        title={tab.label}
+        aria-label={tab.label}
+        onClick={() => setActiveTab(tab.id)}
+        className={cn(
+          "group relative flex w-full flex-col items-center justify-center gap-1 rounded-[9px] px-1 py-2.5 text-center transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50",
+          active
+            ? "text-[var(--text-primary)]"
+            : "text-[var(--text-secondary)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--text-primary)]"
+        )}
+      >
+        {active && (
+          <motion.span
+            layoutId="rail-active-pill"
+            transition={reducedMotion ? { duration: 0 } : SPRING_SNAPPY}
+            className="pointer-events-none absolute inset-0 z-0 rounded-[9px] bg-[var(--accent-soft)]"
+          >
+            <span className="absolute left-0 top-1/2 h-4 w-[2.5px] -translate-y-1/2 rounded-r-full bg-[var(--accent)]" />
+          </motion.span>
+        )}
+        <Icon
+          className={cn(
+            "relative z-10 h-[18px] w-[18px] shrink-0 transition-colors duration-150",
+            active
+              ? "text-[var(--accent)]"
+              : "text-[var(--text-muted)] group-hover:text-[var(--text-primary)]"
+          )}
+        />
+        <span
+          className={cn(
+            "relative z-10 w-full truncate text-[10.5px] leading-tight tracking-[-0.01em]",
+            active
+              ? "font-semibold text-[var(--text-primary)]"
+              : "font-medium text-[var(--text-secondary)]"
+          )}
+        >
+          {tab.label}
+        </span>
+
+        {typeof tab.badge === "number" && tab.badge > 0 && (
+          <span
+            className={cn(
+              "absolute right-1.5 top-1.5 z-20 flex h-[15px] min-w-[15px] items-center justify-center rounded-full px-1 text-[9.5px] font-bold tabular-nums leading-none",
+              active
+                ? "bg-[var(--accent)] text-white"
+                : "bg-[var(--danger)] text-white"
+            )}
+          >
+            {tab.badge}
+          </span>
+        )}
+      </button>
+    );
+  };
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Clean Frameless Spotlight TitleBar */}
       <TitleBar />
 
-      {/* Main Apple System Split Layout */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Calm Translucent Sidebar — 4 Everyday Destinations */}
-        <aside className="hairline-r flex w-[212px] shrink-0 flex-col bg-[var(--bg-sidebar)] px-3 py-4 backdrop-blur-xl">
+      {/* Main Workspace with Anchored Precision Icon Rail (76px, clean vertical divider) */}
+      <div className="ambient-canvas flex min-h-0 flex-1 overflow-hidden">
+        {/* Crisp Anchored Desktop Icon Rail — flush, unboxed, 1px hairline separator */}
+        <aside className="hairline-r flex w-[82px] shrink-0 flex-col items-center bg-[var(--bg-sidebar)] px-1.5 py-3">
           {interruptedCount > 0 && (
             <button
               type="button"
+              title={
+                isEn
+                  ? `${interruptedCount} interrupted session(s) need recovery`
+                  : `${interruptedCount} phiên gián đoạn cần khôi phục`
+              }
               onClick={() => setShowCrashModal(true)}
-              className="mb-3 flex items-center gap-2 rounded-xl bg-[var(--warn-soft)] px-3 py-2.5 text-[12.5px] font-semibold text-[var(--warn)] hover:opacity-90 transition"
+              className="relative mb-2 flex h-[38px] w-full items-center justify-center rounded-[9px] bg-[var(--warn-soft)] text-[var(--warn)] transition hover:opacity-90"
             >
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>
-                {interruptedCount}{" "}
-                {isEn ? "interrupted" : "phiên cần khôi phục"}
+              <AlertCircle className="h-[18px] w-[18px]" />
+              <span className="absolute right-1.5 top-1 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-[var(--warn)] px-1 text-[9.5px] font-bold text-white">
+                {interruptedCount}
               </span>
             </button>
           )}
 
-          <nav className="flex-1 space-y-1.5">
-            {navItems.map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={cn(
-                    "relative flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60",
-                    active
-                      ? "text-white"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--text-primary)]"
-                  )}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="sidebar-active-pill"
-                      transition={reducedMotion ? { duration: 0 } : SPRING_SNAPPY}
-                      className="pointer-events-none absolute inset-0 z-0 rounded-xl bg-gradient-to-b from-[#FF6C2C] to-[#EA4E17] shadow-[0_6px_20px_rgba(234,78,23,0.38),inset_0_1px_0_rgba(255,255,255,0.22)]"
-                    />
-                  )}
-                  <span className="relative z-10 flex min-w-0 items-center gap-3">
-                    <Icon
-                      className={cn(
-                        "h-[17px] w-[17px] shrink-0 transition-colors",
-                        active ? "text-white" : "text-[var(--text-muted)]"
-                      )}
-                    />
-                    <span className="truncate text-[14px] font-medium">
-                      {tab.label}
-                    </span>
-                  </span>
-
-                  {typeof tab.badge === "number" && tab.badge > 0 && (
-                    <span
-                      className={cn(
-                        "relative z-10 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums",
-                        active
-                          ? "bg-white/25 text-white"
-                          : "bg-[var(--danger)] text-white"
-                      )}
-                    >
-                      {tab.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+          {/* Top Primary Navigation */}
+          <nav
+            aria-label={isEn ? "Primary navigation" : "Điều hướng chính"}
+            className="flex w-full flex-col gap-1"
+          >
+            {primaryNavItems.map(renderRailButton)}
           </nav>
 
-          {/* Minimal Concept Footer Card */}
-          {totalReclaimedBytes > 0 && (
-            <button
-              type="button"
-              onClick={() => setActiveTab("vault")}
-              className="surface-card mt-4 w-full rounded-2xl p-3.5 text-left transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50"
-            >
-              <p className="text-[11.5px] font-medium text-[var(--text-muted)]">
-                {isEn ? "Total Saved" : "Đã giải phóng"}
-              </p>
-              <p className="mt-0.5 text-[20px] font-bold tracking-tight text-[var(--accent)]">
-                <AnimatedBytesText bytes={totalReclaimedBytes} prefix="" />
-              </p>
-              <p className="text-[11px] text-[var(--text-muted)]">
-                {relocatedItems.length}{" "}
-                {isEn ? "folders protected" : "thư mục an toàn"}
-              </p>
-            </button>
-          )}
+          {/* Bottom Utility Anchor: Unboxed Saved Stat + Settings */}
+          <div className="mt-auto flex w-full flex-col items-center gap-2.5 pt-3">
+            {totalReclaimedBytes > 0 && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("vault")}
+                title={
+                  isEn
+                    ? `${relocatedItems.length} protected folder(s) in Vault`
+                    : `${relocatedItems.length} thư mục an toàn trong Kho`
+                }
+                className="flex w-full flex-col items-center justify-center rounded-[8px] px-1 py-1.5 text-center transition hover:bg-[var(--fill-tertiary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50"
+              >
+                <span className="text-[11.5px] font-bold leading-tight tracking-tight text-[var(--text-primary)] tabular-nums">
+                  <AnimatedBytesText bytes={totalReclaimedBytes} prefix="" />
+                </span>
+                <span className="mt-0.5 text-[9.5px] font-medium leading-none text-[var(--text-muted)]">
+                  {isEn ? "Saved" : "Đã lưu"}
+                </span>
+              </button>
+            )}
+
+            <div className="h-[0.5px] w-8 bg-[var(--border-subtle)]" />
+
+            {renderRailButton({
+              id: "guardian",
+              label: isEn ? "Settings" : "Cài đặt",
+              icon: Settings,
+              badge: guardianAlerts,
+            })}
+          </div>
         </aside>
 
-        {/* Calm Single-Column Centered Viewport */}
-        <main className="ambient-canvas relative flex-1 overflow-y-auto">
+        {/* Calm Single-Column Centered Viewport (Golden-Ratio CleanMyMac Frame: 960–1240px) */}
+        <main ref={mainScrollRef} className="relative flex-1 overflow-y-auto">
           <div
             className={cn(
-              "mx-auto max-w-[780px] px-7 py-7",
+              "mx-auto max-w-[920px] px-7 py-6",
               drawerVisible && "pb-48"
             )}
           >

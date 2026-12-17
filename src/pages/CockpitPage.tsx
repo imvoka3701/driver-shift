@@ -8,6 +8,7 @@ import {
   HardDrive,
   Images,
   LockOpen,
+  Package,
   Power,
   Radar,
   ScanSearch,
@@ -38,6 +39,7 @@ import { ScannerPage } from "./ScannerPage";
 import { SpaceDiagnosisPage } from "./SpaceDiagnosisPage";
 import { StartupPage } from "./StartupPage";
 import { SystemRepairPage } from "./SystemRepairPage";
+import { UninstallerPage } from "./UninstallerPage";
 import { UnlockerPage } from "./UnlockerPage";
 import { XrayPage } from "./XrayPage";
 
@@ -288,6 +290,25 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
             <IosListRow
               icon={
                 <IosGlassIcon>
+                  <Package className="h-4 w-4" />
+                </IosGlassIcon>
+              }
+              title={
+                isEn
+                  ? "Clean App Uninstaller, Monitor & Updates"
+                  : "Gỡ sạch App, Cài đặt giám sát & Cập nhật winget"
+              }
+              subtitle={
+                isEn
+                  ? "Uninstall Classic/Store apps with leftover preview, Install Monitor & winget updates"
+                  : "Gỡ ứng dụng kèm dọn tàn dư vào Thùng rác, giám sát cài đặt & cập nhật chính hãng"
+              }
+              chevron
+              onClick={() => openTool("uninstaller")}
+            />
+            <IosListRow
+              icon={
+                <IosGlassIcon>
                   <Wrench className="h-4 w-4" />
                 </IosGlassIcon>
               }
@@ -379,6 +400,7 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
           >
             {subTab === "boost" && <BoostPage />}
             {subTab === "system_repair" && <SystemRepairPage />}
+            {subTab === "uninstaller" && <UninstallerPage />}
             {subTab === "space_diagnosis" && <SpaceDiagnosisPage />}
             {subTab === "browsers" && <BrowserCleanerPage />}
             {subTab === "startup" && <StartupPage />}

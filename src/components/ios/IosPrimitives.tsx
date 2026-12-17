@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn, formatBytes } from "../../lib/format";
 import { SPRING_FLUID, SPRING_SNAPPY } from "../../lib/motionPresets";
 
-/** Authentic Apple iOS Spring Pill Toggle Switch */
+/** Refined Desktop Tactile Toggle Switch (Color-Restrained Graphite/Pearl) */
 export function IosSwitch({
   checked,
   onChange,
@@ -28,40 +28,46 @@ export function IosSwitch({
         if (!disabled) onChange(!checked);
       }}
       className={cn(
-        "relative inline-flex h-[28px] w-[48px] shrink-0 cursor-pointer items-center rounded-full p-[2px] transition-colors duration-200 focus:outline-none disabled:cursor-not-allowed disabled:opacity-45",
-        checked ? "bg-[var(--accent)]" : "bg-[var(--fill-secondary)]"
+        "group/sw relative inline-flex h-[24px] w-[42px] shrink-0 cursor-pointer items-center rounded-full p-[2px] transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg-card)] active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-40",
+        checked
+          ? "bg-[var(--switch-on)] hover:brightness-110 dark:hover:brightness-95"
+          : "bg-[var(--fill-secondary)] hover:bg-[var(--border-strong)]"
       )}
     >
       <span
         className={cn(
-          "pointer-events-none block h-[24px] w-[24px] rounded-full bg-white shadow-[0_2px_4px_rgba(0,0,0,0.2)] transition-transform duration-200",
-          checked ? "translate-x-[20px]" : "translate-x-0"
+          "pointer-events-none block h-[20px] w-[20px] rounded-full shadow-[0_1px_3px_rgba(0,0,0,0.24)] transition-transform duration-200 ease-out group-active/sw:scale-95",
+          checked
+            ? "translate-x-[18px] bg-[var(--switch-thumb-on)]"
+            : "translate-x-0 bg-white"
         )}
       />
     </button>
   );
 }
 
-/** Apple iOS Inset Grouped List Section */
+/** Apple iOS Inset Grouped List Section (supports Level-2 primary & Level-3 recessed depth) */
 export function IosSection({
   title,
   footer,
   action,
+  variant = "card",
   children,
   className,
 }: {
   title?: string;
   footer?: string;
   action?: ReactNode;
+  variant?: "card" | "recessed";
   children: ReactNode;
   className?: string;
 }) {
   return (
     <section className={cn("space-y-2", className)}>
       {(title || action) && (
-        <div className="flex items-center justify-between px-4">
+        <div className="flex items-center justify-between gap-2 px-1">
           {title ? (
-            <h3 className="text-[12.5px] font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--text-muted)]">
               {title}
             </h3>
           ) : (
@@ -70,11 +76,17 @@ export function IosSection({
           {action}
         </div>
       )}
-      <div className="surface-card overflow-hidden rounded-2xl divide-y divide-[var(--border-subtle)]">
+      <div
+        className={cn(
+          variant === "recessed"
+            ? "divide-y divide-[var(--border-subtle)]"
+            : "surface-card overflow-hidden rounded-[12px] divide-y divide-[var(--border-subtle)]"
+        )}
+      >
         {children}
       </div>
       {footer && (
-        <p className="px-4 text-[12px] leading-relaxed text-[var(--text-muted)]">
+        <p className="px-1 text-[11.5px] leading-relaxed text-[var(--text-muted)]">
           {footer}
         </p>
       )}
@@ -134,25 +146,31 @@ export function IosAppIcon({
   );
 }
 
-/** Apple iOS Touch-Friendly List Row */
+/** Apple iOS Touch-Friendly List Row with Clear Typographic Hierarchy */
 export function IosListRow({
   icon,
   title,
+  badge,
   subtitle,
   value,
   chevron,
   trailing,
   onClick,
   disabled,
+  dimmed,
+  singleLineSubtitle,
 }: {
   icon?: ReactNode;
   title: ReactNode;
+  badge?: ReactNode;
   subtitle?: ReactNode;
   value?: ReactNode;
   chevron?: boolean;
   trailing?: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
+  dimmed?: boolean;
+  singleLineSubtitle?: boolean;
 }) {
   const interactive = Boolean(onClick) && !disabled;
   const useButtonTag = interactive && !trailing;
@@ -166,29 +184,43 @@ export function IosListRow({
           ? { onClick }
           : {})}
       className={cn(
-        "flex w-full items-center justify-between gap-3.5 px-4 py-3.5 text-left transition-colors",
+        "flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left transition-all duration-150 focus:outline-none focus-visible:bg-[var(--bg-elevated)]",
         interactive &&
-          "cursor-pointer hover:bg-[var(--bg-elevated)] active:bg-[var(--fill-secondary)]",
-        disabled && "opacity-50"
+          "cursor-pointer hover:bg-[var(--bg-elevated)] active:bg-[var(--fill-tertiary)]",
+        disabled && "cursor-not-allowed opacity-45",
+        !disabled && dimmed && "opacity-55 hover:opacity-80"
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-3.5">
         {icon}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[14.5px] font-medium leading-snug text-[var(--text-primary)]">
-            {title}
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="truncate text-[14px] font-semibold leading-snug tracking-[-0.01em] text-[var(--text-primary)]">
+              {title}
+            </span>
+            {badge}
           </div>
           {subtitle && (
-            <div className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-[var(--text-secondary)]">
+            <div
+              className={cn(
+                "mt-0.5 text-[12.5px] leading-snug text-[var(--text-secondary)]",
+                singleLineSubtitle ? "truncate" : "line-clamp-2"
+              )}
+            >
               {subtitle}
             </div>
           )}
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2.5">
+      <div className="flex shrink-0 items-center gap-3">
         {value && (
-          <span className="text-[13.5px] font-medium tabular-nums text-[var(--text-secondary)]">
+          <span
+            className={cn(
+              "text-[13.5px] font-semibold tabular-nums tracking-[-0.01em]",
+              dimmed ? "text-[var(--text-muted)]" : "text-[var(--text-primary)]"
+            )}
+          >
             {value}
           </span>
         )}
@@ -220,8 +252,8 @@ export function IosSegmentedControl<T extends string>({
     <div
       className={cn(
         isFullWidth
-          ? "flex w-full items-center rounded-xl bg-[var(--fill-tertiary)] p-1"
-          : "inline-flex shrink-0 items-center rounded-xl bg-[var(--fill-tertiary)] p-1",
+          ? "flex w-full items-center rounded-[9px] bg-[var(--fill-tertiary)] p-[3px]"
+          : "inline-flex shrink-0 items-center rounded-[9px] bg-[var(--fill-tertiary)] p-[3px]",
         className
       )}
     >
@@ -233,7 +265,7 @@ export function IosSegmentedControl<T extends string>({
             type="button"
             onClick={() => onChange(opt.id)}
             className={cn(
-              "relative whitespace-nowrap shrink-0 rounded-[9px] px-3 py-1.5 text-[12.5px] font-semibold leading-none transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50",
+              "relative whitespace-nowrap shrink-0 rounded-[7px] px-3 py-1.5 text-[12.5px] font-semibold leading-none transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50",
               isFullWidth && "flex-1",
               active
                 ? "text-[var(--text-primary)]"
@@ -244,7 +276,7 @@ export function IosSegmentedControl<T extends string>({
               <motion.span
                 layoutId={pillId}
                 transition={reduced ? { duration: 0 } : SPRING_SNAPPY}
-                className="pointer-events-none absolute inset-0 z-0 rounded-[9px] bg-[var(--seg-active)] shadow-[0_1px_4px_rgba(0,0,0,0.22)] dark:shadow-[0_2px_6px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.1)]"
+                className="pointer-events-none absolute inset-0 z-0 rounded-[7px] bg-[var(--seg-active)] shadow-[0_1px_2px_rgba(0,0,0,0.12)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.08)]"
               />
             )}
             <span className="relative z-10">{opt.label}</span>
@@ -302,64 +334,46 @@ export function IosStorageBar({
   const freeBytes = Math.max(0, safeTotal - usedBytes);
   const reclaimClamped = Math.min(usedBytes, Math.max(0, reclaimableBytes));
   const keepUsed = Math.max(0, usedBytes - reclaimClamped);
+  const projectedFree = freeBytes + reclaimClamped;
 
   const keepPct = (keepUsed / safeTotal) * 100;
-  const appsPct = keepPct * 0.62;
-  const sysPct = keepPct * 0.38;
   const reclaimPct = (reclaimClamped / safeTotal) * 100;
+  const usedPctDisplay = Math.round((usedBytes / safeTotal) * 100);
   const usedRatio = usedBytes / safeTotal;
   const isCritical = freeBytes < 15 * 1024 ** 3 || usedRatio > 0.88;
   const reduced = useReducedMotion();
 
   return (
-    <div className="surface-card rounded-2xl px-5 py-4 space-y-3">
+    <div className="hairline-b pb-4 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-          <span className="text-[15px] font-semibold text-[var(--text-primary)]">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <span className="text-[14.5px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
             {driveLabel}
           </span>
           {headerSlot}
-          {!headerSlot && (
-            <span
-              className={cn(
-                "text-[12.5px] font-medium tabular-nums",
-                isCritical ? "text-[var(--warn)]" : "text-[var(--text-secondary)]"
-              )}
-            >
-              {formatBytes(freeBytes)} {isEn ? "available" : "còn trống"}
-            </span>
-          )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3.5">
           {rightSlot}
-          <span className="text-[12.5px] tabular-nums text-[var(--text-muted)]">
-            {formatBytes(usedBytes)} / {formatBytes(safeTotal)}
+          <span className="text-[12px] font-medium tabular-nums text-[var(--text-secondary)]">
+            {formatBytes(usedBytes)}{" "}
+            <span className="text-[var(--text-muted)]">
+              / {formatBytes(safeTotal)} ({usedPctDisplay}%)
+            </span>
           </span>
         </div>
       </div>
 
-      {/* Sleek Concept Multi-Segment Liquid Storage Bar */}
-      <div className="flex h-[11px] w-full overflow-hidden rounded-full bg-[var(--fill-tertiary)] gap-[2px] p-[1px]">
+      {/* High-Contrast Proportional Storage Bar */}
+      <div className="flex h-[8px] w-full overflow-hidden rounded-full bg-[var(--fill-secondary)]/75 gap-[2px]">
         <motion.div
           className="h-full rounded-l-full"
           initial={false}
-          animate={{ width: `${Math.min(100, appsPct)}%` }}
+          animate={{ width: `${Math.min(100, keepPct)}%` }}
           transition={reduced ? { duration: 0 } : SPRING_FLUID}
           style={{
             backgroundColor: "var(--storage-used)",
           }}
         />
-        {sysPct > 0.5 && (
-          <motion.div
-            className="h-full"
-            initial={false}
-            animate={{ width: `${Math.min(100 - appsPct, sysPct)}%` }}
-            transition={reduced ? { duration: 0 } : SPRING_FLUID}
-            style={{
-              backgroundColor: "var(--fill-secondary)",
-            }}
-          />
-        )}
         {reclaimPct > 0.4 && (
           <motion.div
             className="relative h-full overflow-hidden rounded-r-full"
@@ -367,49 +381,53 @@ export function IosStorageBar({
             animate={{ width: `${Math.min(100 - keepPct, reclaimPct)}%` }}
             transition={reduced ? { duration: 0 } : SPRING_FLUID}
             style={{
-              background: "linear-gradient(90deg, #ff6c2c 0%, #ea4e17 100%)",
-              boxShadow: "0 0 12px rgba(255, 90, 31, 0.45)",
+              background: "linear-gradient(90deg, #f0602b 0%, #df4a16 100%)",
             }}
           >
             {!reduced && (
               <span
                 aria-hidden
-                className="animate-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/35 to-transparent"
+                className="animate-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/30 to-transparent"
               />
             )}
           </motion.div>
         )}
       </div>
 
-      {/* Minimal Concept Legend Dots */}
+      {/* Clear Quantitative Legend answering "How much free now & after?" */}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11.5px] text-[var(--text-secondary)]">
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5 tabular-nums">
           <span
             className="h-2 w-2 rounded-full"
             style={{ backgroundColor: "var(--storage-used)" }}
           />
-          <span>{isEn ? "Apps" : "Ứng dụng"}</span>
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className="h-2 w-2 rounded-full"
-            style={{ backgroundColor: "var(--fill-secondary)" }}
-          />
-          <span>{isEn ? "System" : "Hệ thống"}</span>
+          <span>
+            {isEn ? "In use" : "Đang dùng"} · {formatBytes(keepUsed)}
+          </span>
         </span>
         {reclaimClamped > 0 && (
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[var(--accent)] shadow-[0_0_6px_rgba(255,90,31,0.6)]" />
+          <span className="inline-flex items-center gap-1.5 tabular-nums">
+            <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
             <span className="font-medium text-[var(--accent)]">
-              {isEn ? "Reclaimable" : "Có thể giải phóng"} (+
-              {formatBytes(reclaimClamped)})
+              {isEn ? "Est. reclaim" : "Ước tính dọn"} · ~
+              {formatBytes(reclaimClamped)}
             </span>
           </span>
         )}
-        <span className="ml-auto hidden sm:inline-flex items-center gap-1.5 text-[var(--text-muted)] tabular-nums">
+        <span
+          className={cn(
+            "ml-auto inline-flex items-center gap-1 font-medium tabular-nums",
+            isCritical ? "text-[var(--warn)]" : "text-[var(--text-secondary)]"
+          )}
+        >
           <span>
-            {formatBytes(freeBytes)} {isEn ? "free" : "trống"}
+            {isEn ? "Free:" : "Còn trống:"} {formatBytes(freeBytes)}
           </span>
+          {reclaimClamped > 0 && (
+            <span className="text-[var(--ok)]">
+              → {formatBytes(projectedFree)}
+            </span>
+          )}
         </span>
       </div>
     </div>

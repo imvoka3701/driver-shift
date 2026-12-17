@@ -158,6 +158,16 @@ CREATE TABLE IF NOT EXISTS registry_undo_snapshots (
     created_at      TEXT NOT NULL,
     restored_at     TEXT
 );
+
+CREATE TABLE IF NOT EXISTS install_manifests (
+    id                      TEXT PRIMARY KEY NOT NULL,
+    app_name                TEXT NOT NULL,
+    installer_path          TEXT NOT NULL,
+    created_dirs_json       TEXT NOT NULL,
+    created_shortcuts_json  TEXT NOT NULL,
+    created_reg_keys_json   TEXT NOT NULL,
+    installed_at            TEXT NOT NULL
+);
 "#;
 
 #[derive(Clone)]
@@ -1308,11 +1318,75 @@ impl Database {
         )?;
         Ok(())
     }
+
+    // -------------------------------------------------------------------------
+    // Phase 5.3: Install Monitor Manifests (Pre/Post Snapshot Diff)
+    // -------------------------------------------------------------------------
+
+    pub fn insert_install_manifest(&self, rec: &NewInstallManifest<'_>) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO install_manifests
+                (id, app_name, installer_path, created_dirs_json, created_shortcuts_json, created_reg_keys_json, installed_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                rec.id,
+                rec.app_name,
+                rec.installer_path,
+                rec.created_dirs_json,
+                rec.created_shortcuts_json,
+                rec.created_reg_keys_json,
+                rec.installed_at
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_install_manifests(&self) -> Result<Vec<InstallManifestDbRow>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, app_name, installer_path, created_dirs_json,
+                    created_shortcuts_json, created_reg_keys_json, installed_at
+             FROM install_manifests
+             ORDER BY installed_at DESC",
+        )?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                    row.get(6)?,
+                ))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn delete_install_manifest(&self, id: &str) -> Result<()> {
+        let conn = self.lock();
+        conn.execute("DELETE FROM install_manifests WHERE id = ?1", params![id])?;
+        Ok(())
+    }
 }
 
 pub type ActiveBoostSessionRow = (String, String, Option<String>, String, String);
 pub type BoostSessionDbRow = (String, String, Option<String>, String, String, String);
 pub type RegistrySnapshotDbRow = (String, String, String, usize, String, Option<String>);
+pub type InstallManifestDbRow = (String, String, String, String, String, String, String);
+
+pub struct NewInstallManifest<'a> {
+    pub id: &'a str,
+    pub app_name: &'a str,
+    pub installer_path: &'a str,
+    pub created_dirs_json: &'a str,
+    pub created_shortcuts_json: &'a str,
+    pub created_reg_keys_json: &'a str,
+    pub installed_at: &'a str,
+}
 
 fn parse_rfc3339(s: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(s)

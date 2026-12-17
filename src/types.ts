@@ -465,6 +465,21 @@ export type PlanStepKind =
       type: "COMPRESS_FOLDER_LZX";
       folderPath: string;
       algorithm: CompressionAlgorithm;
+    }
+  | {
+      type: "CLEAN_BROWSER_CACHE";
+      browserName: string;
+      itemPaths: string[];
+      useRecycleBin: boolean;
+    }
+  | {
+      type: "PURGE_DEV_ARTIFACT";
+      artifactPath: string;
+      markerFile: string;
+    }
+  | {
+      type: "EMPTY_RECYCLE_BIN";
+      driveRoot: string;
     };
 
 export interface AutopilotPlanStep {
@@ -712,6 +727,7 @@ export type CockpitSubTab =
   | "unlocker"
   | "boost"
   | "system_repair"
+  | "uninstaller"
   | "manual"
   | "presets"
   | "games"
@@ -1527,4 +1543,118 @@ export interface SafeSystemTweak {
   descriptionEn: string;
   enabled: boolean;
   requiresExplorerRestart: boolean;
+}
+
+// ============================================================================
+// DriveShift v5.0 Phase 5.3: Clean App Uninstaller, Install Monitor
+// (`Pre/Post Snapshot Diff`) & Microsoft `winget` Updater
+// ============================================================================
+
+export type InstalledAppSource =
+  | "CLASSIC_USER"
+  | "CLASSIC_MACHINE"
+  | "STORE_UWP";
+
+export interface InstalledAppInfo {
+  id: string;
+  name: string;
+  publisher: string;
+  version: string;
+  installDate: string;
+  estimatedBytes: number;
+  source: InstalledAppSource;
+  installLocation: string | null;
+  uninstallCommand: string | null;
+  packageFullName: string | null;
+  isProtectedSystem: boolean;
+  protectionReason: string | null;
+  monitoredManifestId: string | null;
+}
+
+export interface InstalledAppsReport {
+  apps: InstalledAppInfo[];
+  classicCount: number;
+  storeCount: number;
+  monitoredCount: number;
+  durationMs: number;
+}
+
+export interface UninstallLeftoverItem {
+  path: string;
+  label: string;
+  sizeBytes: number;
+  fileCount: number;
+  fromInstallMonitor: boolean;
+}
+
+export interface UninstallFollowupReport {
+  appId: string;
+  appName: string;
+  uninstallerLaunched: boolean;
+  exitCode: number | null;
+  leftovers: UninstallLeftoverItem[];
+  totalLeftoverBytes: number;
+  messageVi: string;
+  messageEn: string;
+}
+
+export interface SignedUninstallFollowupReport {
+  report: UninstallFollowupReport;
+  actionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export interface UninstallLeftoverCleanResult {
+  recycledCount: number;
+  freedBytes: number;
+  blockedCount: number;
+  failures: string[];
+}
+
+export interface InstallManifestRecord {
+  id: string;
+  appName: string;
+  installerPath: string;
+  createdDirs: string[];
+  createdShortcuts: string[];
+  createdRegKeys: string[];
+  installedAt: string;
+}
+
+export interface WingetPackageUpdate {
+  name: string;
+  id: string;
+  currentVersion: string;
+  availableVersion: string;
+  source: string;
+}
+
+export interface SoftwareUpdateReport {
+  wingetAvailable: boolean;
+  wingetPath: string | null;
+  packages: WingetPackageUpdate[];
+  noteVi: string;
+  noteEn: string;
+  durationMs: number;
+}
+
+export interface SignedSoftwareUpdateReport {
+  report: SoftwareUpdateReport;
+  actionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export interface WingetUpgradeOutcome {
+  packageId: string;
+  succeeded: boolean;
+  exitCode: number | null;
+  message: string;
+}
+
+export interface SoftwareUpdateExecution {
+  upgradedCount: number;
+  failedCount: number;
+  cancelled: boolean;
+  outcomes: WingetUpgradeOutcome[];
+  durationMs: number;
 }

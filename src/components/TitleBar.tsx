@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Maximize2, Minimize2, Minus, Search, X } from "lucide-react";
+import { Minus, Search, X } from "lucide-react";
 import { useLanguage } from "../lib/i18n";
 import { isTauriRuntime } from "../lib/previewFallback";
 import { useAppStore } from "../stores/useAppStore";
@@ -12,34 +11,8 @@ export function TitleBar() {
   const isEn = lang === "en";
   const inTauri = isTauriRuntime();
 
-  const [maximized, setMaximized] = useState(false);
-
-  useEffect(() => {
-    if (!inTauri) return;
-    const win = getCurrentWindow();
-    let mounted = true;
-    void win.isMaximized().then((m) => {
-      if (mounted) setMaximized(m);
-    });
-    const unlistenPromise = win.onResized(async () => {
-      const m = await win.isMaximized();
-      if (mounted) setMaximized(m);
-    });
-    return () => {
-      mounted = false;
-      void unlistenPromise.then((fn) => fn());
-    };
-  }, [inTauri]);
-
   const handleMinimize = () => {
     if (inTauri) void getCurrentWindow().minimize();
-  };
-
-  const handleToggleMaximize = async () => {
-    if (!inTauri) return;
-    const win = getCurrentWindow();
-    await win.toggleMaximize();
-    setMaximized(await win.isMaximized());
   };
 
   const handleClose = () => {
@@ -49,75 +22,67 @@ export function TitleBar() {
   return (
     <header
       data-tauri-drag-region
-      className="hairline-b flex h-[48px] shrink-0 items-center justify-between bg-[var(--bg-chrome)] pl-4 backdrop-blur-xl select-none"
+      onDoubleClick={(e) => e.preventDefault()}
+      className="hairline-b flex h-[46px] shrink-0 items-center justify-between bg-[var(--bg-chrome)] pl-4 backdrop-blur-xl select-none"
     >
       {/* Left: Calm Brand Mark */}
       <div
         data-tauri-drag-region
-        className="flex w-[196px] shrink-0 items-center gap-2.5"
+        className="flex w-[160px] shrink-0 items-center gap-2.5"
       >
-        <BrandMark size={22} />
+        <BrandMark size={21} />
         <span
           data-tauri-drag-region
-          className="text-[14.5px] font-semibold tracking-tight text-[var(--text-primary)]"
+          className="text-[14px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]"
         >
           DriveShift
         </span>
         <span
           data-tauri-drag-region
-          className="text-[11.5px] font-medium text-[var(--text-muted)]"
+          className="text-[11px] font-medium text-[var(--text-muted)]"
         >
           v5.0
         </span>
       </div>
 
-      {/* Center: Clean Spotlight-style Search Pill */}
-      <div className="flex flex-1 justify-center px-4">
+      {/* Center: Crisp Unbordered Desktop Search Trigger (rounded-lg, no ring) */}
+      <div
+        data-tauri-drag-region
+        className="flex flex-1 justify-center pl-4 pr-4"
+      >
         <button
           type="button"
           onClick={() => setCommandPaletteOpen(true)}
-          className="group flex h-[32px] w-full max-w-[380px] items-center justify-between gap-2 rounded-full bg-[var(--fill-tertiary)] px-3.5 text-left transition hover:bg-[var(--fill-secondary)]"
+          className="group flex h-[30px] w-full max-w-[360px] items-center justify-between gap-2 rounded-[8px] bg-[var(--fill-tertiary)] px-3 text-left transition hover:bg-[var(--fill-secondary)]/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50"
         >
-          <span className="flex min-w-0 items-center gap-2 text-[12.5px] text-[var(--text-muted)] group-hover:text-[var(--text-secondary)]">
-            <Search className="h-3.5 w-3.5 shrink-0" />
+          <span className="flex min-w-0 items-center gap-2 text-[12px] text-[var(--text-muted)] group-hover:text-[var(--text-secondary)]">
+            <Search className="h-3.5 w-3.5 shrink-0 opacity-75" />
             <span className="truncate">
               {isEn ? "Search or type a task..." : "Tìm kiếm hoặc nhập yêu cầu..."}
             </span>
           </span>
-          <kbd className="shrink-0 rounded-md bg-[var(--bg-card)]/75 px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+          <span className="shrink-0 font-mono text-[10.5px] font-medium text-[var(--text-muted)]">
             Ctrl K
-          </kbd>
+          </span>
         </button>
       </div>
 
-      {/* Right: Clean Native Window Controls only (zero extra toolbar buttons) */}
-      <div className="flex h-full w-[196px] shrink-0 items-center justify-end">
+      {/* Right: Clean Native Utility Window Controls (Golden-Ratio Frame: Minimize + Close only) */}
+      <div className="flex h-full w-[160px] shrink-0 items-center justify-end">
         {inTauri && (
           <div className="flex h-full items-center">
             <button
               type="button"
               onClick={handleMinimize}
-              className="flex h-full w-[44px] items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--text-primary)] transition"
+              className="flex h-full w-[44px] items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--text-primary)] focus:outline-none focus-visible:bg-[var(--fill-tertiary)] transition"
               aria-label="Minimize"
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
-              onClick={handleToggleMaximize}
-              className="flex h-full w-[44px] items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--text-primary)] transition"
-              aria-label={maximized ? "Restore" : "Maximize"}
-            >
-              {maximized ? (
-                <Minimize2 className="h-3.5 w-3.5" />
-              ) : (
-                <Maximize2 className="h-3.5 w-3.5" />
-              )}
-            </button>
-            <button
-              type="button"
               onClick={handleClose}
-              className="flex h-full w-[46px] items-center justify-center text-[var(--text-secondary)] hover:bg-[#ff3b30] hover:text-white transition"
+              className="flex h-full w-[46px] items-center justify-center text-[var(--text-secondary)] hover:bg-[#ff3b30] hover:text-white focus:outline-none focus-visible:bg-[#ff3b30] focus-visible:text-white transition"
               aria-label="Close"
             >
               <X className="h-4 w-4" />

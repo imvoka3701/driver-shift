@@ -342,6 +342,16 @@ pub fn run() {
             commands::read_safe_system_tweaks,
             commands::apply_safe_system_tweak,
             commands::open_windows_default_apps,
+            // DriveShift v5.0 Phase 5.3: Clean App Uninstaller, Install Monitor & winget Updater
+            commands::list_installed_apps,
+            commands::run_monitored_uninstall,
+            commands::recycle_uninstall_leftovers,
+            commands::launch_monitored_installer,
+            commands::list_install_manifests,
+            commands::delete_install_manifest,
+            commands::check_winget_updates,
+            commands::cancel_winget_operation,
+            commands::run_winget_upgrades,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|err| {

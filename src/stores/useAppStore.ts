@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { createAppsUpdateSlice } from "./slices/appsUpdateSlice";
 import { createAutopilotSlice } from "./slices/autopilotSlice";
 import { createBoostRepairSlice } from "./slices/boostRepairSlice";
 import { createGuardianSettingsSlice } from "./slices/guardianSettingsSlice";
@@ -16,4 +17,5 @@ export const useAppStore = create<AppStoreState>((...a) => ({
   ...createVaultTransferSlice(...a),
   ...createSystemToolsSlice(...a),
   ...createBoostRepairSlice(...a),
+  ...createAppsUpdateSlice(...a),
 }));

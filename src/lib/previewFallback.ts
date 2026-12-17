@@ -18,6 +18,9 @@ import type {
   DevArtifactScanReport,
   DriveInfo,
   GameDiscoveryReport,
+  InstallManifestRecord,
+  InstalledAppInfo,
+  InstalledAppsReport,
   LeftoverScanReport,
   LockInspectionReport,
   MultiDriveDiagnosisReport,
@@ -38,13 +41,18 @@ import type {
   SignedLockInspectionReport,
   SignedPhotoScanReport,
   SignedRecycleBinSummary,
+  SignedSoftwareUpdateReport,
   SignedSurgicalRepairReport,
+  SignedUninstallFollowupReport,
   SignedXrayReport,
+  SoftwareUpdateExecution,
+  SoftwareUpdateReport,
   SolveGoalRequest,
   StartupEntry,
   StartupInventory,
   SurgicalRepairReport,
   SurgicalRepairResult,
+  UninstallLeftoverCleanResult,
   UnlockRequest,
   UnlockResult,
   WindowsStartupDetails,
@@ -386,113 +394,188 @@ export async function invokePreviewFallback<T>(
     case "solve_storage_goal": {
       const req = (args?.request ?? {}) as SolveGoalRequest;
       const strategy = req.strategy || "BALANCED";
-      const lightSteps = [
-        {
-          id: "cache-nvidia",
-          kind: {
-            type: "CLEAN_SAFE_CACHE" as const,
-            cacheId: "nvidia-shader",
-            useRecycleBin: true,
-          },
-          titleVi: "Dọn bộ đệm đồ họa GPU & DirectX",
-          titleEn: "Clean GPU & DirectX Shader Cache",
-          reasonVi: "Đưa vào Thùng rác, Windows tự tạo lại khi cần.",
-          reasonEn: "Sent to Recycle Bin; rebuilt automatically when needed.",
-          path: "C:\\Users\\Demo\\AppData\\Local\\NVIDIA\\DXCache",
-          reclaimableBytes: 3.8 * GB,
-          safetyScore: 98,
-          reversible: true,
-          requiresAppClose: false,
-          selected: true,
-          estimatedSeconds: 2,
-        },
-        {
-          id: "left-1",
-          kind: {
-            type: "CLEAN_LEFTOVER_FOLDER" as const,
-            folderPath: "C:\\Users\\Demo\\AppData\\Local\\OldVideoEditorPro",
-            useRecycleBin: true,
-          },
-          titleVi: "Dọn tàn dư ứng dụng đã gỡ (OldVideoEditorPro)",
-          titleEn: "Clean uninstalled app leftover (OldVideoEditorPro)",
-          reasonVi: "Không còn cài đặt trên máy · 68 ngày không sử dụng.",
-          reasonEn: "No longer installed · untouched for 68 days.",
-          path: "C:\\Users\\Demo\\AppData\\Local\\OldVideoEditorPro",
-          reclaimableBytes: 980 * MB,
-          safetyScore: 86,
-          reversible: true,
-          requiresAppClose: false,
-          selected: true,
-          estimatedSeconds: 2,
-        },
-      ];
+      const srcDrive = (req.sourceDrive || "C:").toUpperCase();
+      const isDriveD = srcDrive.startsWith("D");
 
-      const balancedExtra = [
-        {
-          id: "relocate-ollama",
-          kind: {
-            type: "RELOCATE_FOLDER" as const,
-            sourcePath: "C:\\Users\\Demo\\.ollama\\models",
-            targetPath: "D:\\DriveShift_Vault\\models",
-            mode: "JUNCTION" as const,
-            knownFolderGuid: null,
-          },
-          titleVi: "Chuyển Ollama AI Models sang ổ D:",
-          titleEn: "Move Ollama AI Models to D:",
-          reasonVi: "Giữ nguyên đường dẫn cũ, ứng dụng chạy bình thường.",
-          reasonEn: "Keeps original path seamlessly via NTFS link.",
-          path: "C:\\Users\\Demo\\.ollama\\models",
-          reclaimableBytes: 22.4 * GB,
-          safetyScore: 88,
-          reversible: true,
-          requiresAppClose: false,
-          selected: true,
-          estimatedSeconds: 35,
-        },
-      ];
+      const lightSteps = isDriveD
+        ? []
+        : [
+            {
+              id: "cache-nvidia",
+              kind: {
+                type: "CLEAN_SAFE_CACHE" as const,
+                cacheId: "nvidia-shader",
+                useRecycleBin: true,
+              },
+              titleVi: "Dọn bộ đệm đồ họa GPU & DirectX",
+              titleEn: "Clean GPU & DirectX Shader Cache",
+              reasonVi: "Đưa vào Thùng rác, Windows tự tạo lại khi cần.",
+              reasonEn:
+                "Sent to Recycle Bin; rebuilt automatically when needed.",
+              path: "C:\\Users\\Demo\\AppData\\Local\\NVIDIA\\DXCache",
+              reclaimableBytes: 3.8 * GB,
+              safetyScore: 98,
+              reversible: true,
+              requiresAppClose: false,
+              selected: true,
+              estimatedSeconds: 2,
+            },
+            {
+              id: "left-1",
+              kind: {
+                type: "CLEAN_LEFTOVER_FOLDER" as const,
+                folderPath: "C:\\Users\\Demo\\AppData\\Local\\OldVideoEditorPro",
+                useRecycleBin: true,
+              },
+              titleVi: "Dọn tàn dư ứng dụng đã gỡ (OldVideoEditorPro)",
+              titleEn: "Clean uninstalled app leftover (OldVideoEditorPro)",
+              reasonVi: "Không còn cài đặt trên máy · 68 ngày không sử dụng.",
+              reasonEn: "No longer installed · untouched for 68 days.",
+              path: "C:\\Users\\Demo\\AppData\\Local\\OldVideoEditorPro",
+              reclaimableBytes: 980 * MB,
+              safetyScore: 86,
+              reversible: true,
+              requiresAppClose: false,
+              selected: true,
+              estimatedSeconds: 2,
+            },
+          ];
 
-      const maxExtra = [
-        {
-          id: "relocate-android-sdk",
-          kind: {
-            type: "RELOCATE_FOLDER" as const,
-            sourcePath: "C:\\Users\\Demo\\AppData\\Local\\Android\\Sdk",
-            targetPath: "D:\\DriveShift_Vault\\AndroidSdk",
-            mode: "JUNCTION" as const,
-            knownFolderGuid: null,
-          },
-          titleVi: "Chuyển Android SDK sang ổ D:",
-          titleEn: "Move Android SDK to D:",
-          reasonVi: "Giải phóng lớn — giữ nguyên liên kết công cụ lập trình.",
-          reasonEn: "Major space savings while keeping dev paths intact.",
-          path: "C:\\Users\\Demo\\AppData\\Local\\Android\\Sdk",
-          reclaimableBytes: 14.8 * GB,
-          safetyScore: 82,
-          reversible: true,
-          requiresAppClose: false,
-          selected: true,
-          estimatedSeconds: 28,
-        },
-        {
-          id: "compress-adobe-cache",
-          kind: {
-            type: "COMPRESS_FOLDER_LZX" as const,
-            folderPath: "C:\\Users\\Demo\\AppData\\Roaming\\Adobe\\Common",
-            algorithm: "XPRESS16K" as const,
-          },
-          titleVi: "Nén gọn tại chỗ Adobe Media & Assets",
-          titleEn: "Compress Adobe Media & Assets In-Place",
-          reasonVi: "Nén minh bạch NTFS — giữ nguyên trên ổ C:, hoàn tác 1 chạm.",
-          reasonEn: "Transparent NTFS compression — stays on C:, 1-tap reversible.",
-          path: "C:\\Users\\Demo\\AppData\\Roaming\\Adobe\\Common",
-          reclaimableBytes: 11.2 * GB,
-          safetyScore: 79,
-          reversible: true,
-          requiresAppClose: false,
-          selected: true,
-          estimatedSeconds: 18,
-        },
-      ];
+      const balancedExtra = isDriveD
+        ? [
+            {
+              id: "dev-rust-debug",
+              kind: {
+                type: "PURGE_DEV_ARTIFACT" as const,
+                artifactPath: "D:\\Projects\\DemoApp\\target\\debug",
+                markerFile: "Cargo.toml",
+              },
+              titleVi: "Rác biên dịch Rust target\\debug (DemoApp)",
+              titleEn: "Dev build cache Rust target\\debug (DemoApp)",
+              reasonVi:
+                "Tệp biên dịch trung gian · Đã xác minh Cargo.toml (dựng lại dễ dàng).",
+              reasonEn:
+                "Intermediate build artifacts · Verified Cargo.toml (reconstructible anytime).",
+              path: "D:\\Projects\\DemoApp\\target\\debug",
+              reclaimableBytes: 8.6 * GB,
+              safetyScore: 84,
+              reversible: false,
+              requiresAppClose: false,
+              selected: true,
+              estimatedSeconds: 4,
+            },
+          ]
+        : [
+            {
+              id: "relocate-ollama",
+              kind: {
+                type: "RELOCATE_FOLDER" as const,
+                sourcePath: "C:\\Users\\Demo\\.ollama\\models",
+                targetPath: "D:\\DriveShift_Vault\\models",
+                mode: "JUNCTION" as const,
+                knownFolderGuid: null,
+              },
+              titleVi: "Chuyển Ollama AI Models sang ổ D:",
+              titleEn: "Move Ollama AI Models to D:",
+              reasonVi: "Giữ nguyên đường dẫn cũ, ứng dụng chạy bình thường.",
+              reasonEn: "Keeps original path seamlessly via NTFS link.",
+              path: "C:\\Users\\Demo\\.ollama\\models",
+              reclaimableBytes: 22.4 * GB,
+              safetyScore: 88,
+              reversible: true,
+              requiresAppClose: false,
+              selected: true,
+              estimatedSeconds: 35,
+            },
+          ];
+
+      const maxExtra = isDriveD
+        ? [
+            {
+              id: "recycle-bin-d",
+              kind: {
+                type: "EMPTY_RECYCLE_BIN" as const,
+                driveRoot: "D:\\",
+              },
+              titleVi: "Dọn sạch Thùng rác ổ D: (42 mục)",
+              titleEn: "Empty Drive D: Recycle Bin (42 item(s))",
+              reasonVi: "Xóa vĩnh viễn 42 tệp đã bỏ sẵn trong Thùng rác ổ D:.",
+              reasonEn: "Permanently clears 42 existing item(s) in Drive D: Recycle Bin.",
+              path: "D:\\$RECYCLE.BIN",
+              reclaimableBytes: 4.2 * GB,
+              safetyScore: 74,
+              reversible: false,
+              requiresAppClose: false,
+              selected: true,
+              estimatedSeconds: 1,
+            },
+            {
+              id: "wof-dir-devtools",
+              kind: {
+                type: "COMPRESS_FOLDER_LZX" as const,
+                folderPath: "D:\\DevTools",
+                algorithm: "XPRESS8K" as const,
+              },
+              titleVi: "Nén trong suốt tại chỗ (DevTools)",
+              titleEn: "In-place NTFS compress (DevTools)",
+              reasonVi:
+                "Nén NTFS WOF XPRESS8K tại chỗ — không đổi đường dẫn, giải nén 1 chạm.",
+              reasonEn:
+                "Transparent NTFS WOF XPRESS8K compression — zero path changes, 1-click reversible.",
+              path: "D:\\DevTools",
+              reclaimableBytes: 6.4 * GB,
+              safetyScore: 76,
+              reversible: true,
+              requiresAppClose: false,
+              selected: true,
+              estimatedSeconds: 14,
+            },
+          ]
+        : [
+            {
+              id: "relocate-android-sdk",
+              kind: {
+                type: "RELOCATE_FOLDER" as const,
+                sourcePath: "C:\\Users\\Demo\\AppData\\Local\\Android\\Sdk",
+                targetPath: "D:\\DriveShift_Vault\\AndroidSdk",
+                mode: "JUNCTION" as const,
+                knownFolderGuid: null,
+              },
+              titleVi: "Chuyển Android SDK sang ổ D:",
+              titleEn: "Move Android SDK to D:",
+              reasonVi:
+                "Giải phóng lớn — giữ nguyên liên kết công cụ lập trình.",
+              reasonEn: "Major space savings while keeping dev paths intact.",
+              path: "C:\\Users\\Demo\\AppData\\Local\\Android\\Sdk",
+              reclaimableBytes: 14.8 * GB,
+              safetyScore: 82,
+              reversible: true,
+              requiresAppClose: false,
+              selected: true,
+              estimatedSeconds: 28,
+            },
+            {
+              id: "compress-adobe-cache",
+              kind: {
+                type: "COMPRESS_FOLDER_LZX" as const,
+                folderPath: "C:\\Users\\Demo\\AppData\\Roaming\\Adobe\\Common",
+                algorithm: "XPRESS16K" as const,
+              },
+              titleVi: "Nén gọn tại chỗ Adobe Media & Assets",
+              titleEn: "Compress Adobe Media & Assets In-Place",
+              reasonVi:
+                "Nén minh bạch NTFS — giữ nguyên trên ổ C:, hoàn tác 1 chạm.",
+              reasonEn:
+                "Transparent NTFS compression — stays on C:, 1-tap reversible.",
+              path: "C:\\Users\\Demo\\AppData\\Roaming\\Adobe\\Common",
+              reclaimableBytes: 11.2 * GB,
+              safetyScore: 79,
+              reversible: true,
+              requiresAppClose: false,
+              selected: true,
+              estimatedSeconds: 18,
+            },
+          ];
 
       const steps =
         strategy === "CONSERVATIVE"
@@ -502,15 +585,16 @@ export async function invokePreviewFallback<T>(
             : [...lightSteps, ...balancedExtra];
 
       const total = steps.reduce((a, s) => a + s.reclaimableBytes, 0);
+      const baseFree = isDriveD ? 642 * GB : 38 * GB;
       return {
         plan: {
-          id: `preview-plan-${strategy.toLowerCase()}`,
-          sourceDrive: req.sourceDrive || "C:",
-          targetVaultRoot: req.targetVaultRoot || "D:\\DriveShift_Vault",
-          singleDriveMode: false,
+          id: `preview-plan-${srcDrive.slice(0, 1).toLowerCase()}-${strategy.toLowerCase()}`,
+          sourceDrive: srcDrive,
+          targetVaultRoot: isDriveD ? "" : req.targetVaultRoot || "D:\\DriveShift_Vault",
+          singleDriveMode: isDriveD,
           targetFreeBytes: req.targetFreeBytes || 25 * GB,
-          currentFreeBytes: 38 * GB,
-          projectedFreeBytes: 38 * GB + total,
+          currentFreeBytes: baseFree,
+          projectedFreeBytes: baseFree + total,
           totalSelectedBytes: total,
           totalAvailableBytes: total,
           goalMet: true,
@@ -522,6 +606,47 @@ export async function invokePreviewFallback<T>(
         tokenExpiresInSecs: 600,
       } satisfies SignedAutopilotPlan as T;
     }
+    case "execute_autopilot_plan": {
+      const plan = (args?.plan ?? {}) as {
+        steps?: { id: string; titleEn?: string; reclaimableBytes?: number; kind?: { type?: string } }[];
+      };
+      const selected = new Set((args?.selectedStepIds as string[]) ?? []);
+      const steps = (plan.steps ?? []).filter((s) =>
+        selected.size > 0 ? selected.has(s.id) : true
+      );
+      const totalReclaimedBytes = steps.reduce(
+        (acc, s) => acc + (s.reclaimableBytes ?? 0),
+        0
+      );
+      const relocatedIds = steps
+        .filter((s) => s.kind?.type === "RELOCATE_FOLDER")
+        .map((s) => `rel-${s.id}`);
+      return {
+        sessionId: `preview-session-${Date.now()}`,
+        succeededCount: steps.length,
+        failedCount: 0,
+        cancelled: false,
+        totalReclaimedBytes,
+        relocatedIds,
+        outcomes: steps.map((s) => ({
+          stepId: s.id,
+          title: s.titleEn ?? s.id,
+          succeeded: true,
+          reclaimedBytes: s.reclaimableBytes ?? 0,
+          relocatedItemId:
+            s.kind?.type === "RELOCATE_FOLDER" ? `rel-${s.id}` : null,
+          error: null,
+        })),
+      } as T;
+    }
+    case "rollback_plan_session":
+      return {
+        sessionId: String(args?.sessionId ?? "preview-session"),
+        restoredCount: 1,
+        failedCount: 0,
+        skippedNonRelocationCount: 0,
+        errors: [],
+      } as T;
     case "discover_installed_games":
       return {
         report: PREVIEW_GAMES,
@@ -911,6 +1036,132 @@ export async function invokePreviewFallback<T>(
     }
     case "open_windows_default_apps":
       return undefined as T;
+    // Phase 5.3 preview adapters (never executed inside Tauri desktop runtime)
+    case "list_installed_apps":
+      return {
+        apps: previewInstalledApps.map((a) => ({ ...a })),
+        classicCount: previewInstalledApps.filter(
+          (a) => a.source !== "STORE_UWP"
+        ).length,
+        storeCount: previewInstalledApps.filter((a) => a.source === "STORE_UWP")
+          .length,
+        monitoredCount: previewInstalledApps.filter(
+          (a) => a.monitoredManifestId !== null
+        ).length,
+        durationMs: 145,
+      } satisfies InstalledAppsReport as T;
+    case "run_monitored_uninstall": {
+      const app = args?.app as InstalledAppInfo | undefined;
+      if (!app) throw new Error("Thiếu thông tin ứng dụng.");
+      if (app.isProtectedSystem) {
+        throw new Error(
+          `Không được phép gỡ thành phần hệ thống được bảo vệ: ${app.name}`
+        );
+      }
+      previewInstalledApps = previewInstalledApps.filter((a) => a.id !== app.id);
+      const leftovers = [
+        {
+          path: `C:\\Users\\Demo\\AppData\\Local\\${app.name.replace(/\s+/g, "")}`,
+          label: app.monitoredManifestId
+            ? "Install Monitor (Thư mục)"
+            : "AppData\\Local",
+          sizeBytes: 184 * MB,
+          fileCount: 312,
+          fromInstallMonitor: Boolean(app.monitoredManifestId),
+        },
+        {
+          path: `C:\\Users\\Demo\\AppData\\Roaming\\${app.name.replace(/\s+/g, "")}`,
+          label: "AppData\\Roaming",
+          sizeBytes: 42 * MB,
+          fileCount: 48,
+          fromInstallMonitor: false,
+        },
+      ];
+      return {
+        report: {
+          appId: app.id,
+          appName: app.name,
+          uninstallerLaunched: true,
+          exitCode: 0,
+          leftovers,
+          totalLeftoverBytes: 226 * MB,
+          messageVi: `Trình gỡ ${app.name} đã kết thúc — phát hiện tàn dư sẵn sàng đưa vào Thùng rác.`,
+          messageEn: `${app.name} uninstaller finished — leftover items ready for Recycle Bin review.`,
+        },
+        actionToken: "preview.uninstall.leftover",
+        tokenExpiresInSecs: 600,
+      } satisfies SignedUninstallFollowupReport as T;
+    }
+    case "recycle_uninstall_leftovers": {
+      const paths = (args?.paths as string[] | undefined) ?? [];
+      return {
+        recycledCount: paths.length,
+        freedBytes: paths.length * 113 * MB,
+        blockedCount: 0,
+        failures: [],
+      } satisfies UninstallLeftoverCleanResult as T;
+    }
+    case "launch_monitored_installer": {
+      const installerPath = String(args?.installerPath ?? "Setup.exe");
+      const appName =
+        String(args?.appNameHint ?? "").trim() || "Monitored Demo App";
+      const rec: InstallManifestRecord = {
+        id: `mon-${Date.now()}`,
+        appName,
+        installerPath,
+        createdDirs: [
+          `C:\\Users\\Demo\\AppData\\Local\\${appName.replace(/\s+/g, "")}`,
+        ],
+        createdShortcuts: [`C:\\Users\\Demo\\Desktop\\${appName}.lnk`],
+        createdRegKeys: [
+          `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${appName.replace(/\s+/g, "")}`,
+        ],
+        installedAt: new Date().toISOString(),
+      };
+      previewInstallManifests = [rec, ...previewInstallManifests];
+      return { ...rec } as T;
+    }
+    case "list_install_manifests":
+      return previewInstallManifests.map((m) => ({ ...m })) as T;
+    case "delete_install_manifest": {
+      const id = String(args?.manifestId ?? "");
+      previewInstallManifests = previewInstallManifests.filter(
+        (m) => m.id !== id
+      );
+      return undefined as T;
+    }
+    case "check_winget_updates":
+      return {
+        report: {
+          ...previewWingetReport,
+          packages: previewWingetReport.packages.map((p) => ({ ...p })),
+        },
+        actionToken: "preview.winget",
+        tokenExpiresInSecs: 600,
+      } satisfies SignedSoftwareUpdateReport as T;
+    case "cancel_winget_operation":
+      return true as T;
+    case "run_winget_upgrades": {
+      const ids = (args?.packageIds as string[] | undefined) ?? [];
+      previewWingetReport = {
+        ...previewWingetReport,
+        packages: previewWingetReport.packages.filter(
+          (p) => !ids.includes(p.id)
+        ),
+      };
+      return {
+        upgradedCount: ids.length,
+        failedCount: 0,
+        cancelled: false,
+        outcomes: ids.map((packageId) => ({
+          packageId,
+          succeeded: true,
+          exitCode: 0,
+          message: `Đã cập nhật thành công ${packageId}`,
+        })),
+        durationMs: 420,
+      } satisfies SoftwareUpdateExecution as T;
+    }
     default:
       return null as T;
   }
@@ -1636,3 +1887,114 @@ let previewSystemTweaks: SafeSystemTweak[] = [
     requiresExplorerRestart: false,
   },
 ];
+
+let previewInstalledApps: InstalledAppInfo[] = [
+  {
+    id: "HKCU::Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SampleAudio",
+    name: "Sample Studio Audio Editor",
+    publisher: "Sample Labs",
+    version: "3.4.1",
+    installDate: "20261014",
+    estimatedBytes: 412 * MB,
+    source: "CLASSIC_USER",
+    installLocation: "C:\\Users\\Demo\\AppData\\Local\\SampleAudio",
+    uninstallCommand: "\"C:\\Users\\Demo\\AppData\\Local\\SampleAudio\\unins000.exe\"",
+    packageFullName: null,
+    isProtectedSystem: false,
+    protectionReason: null,
+    monitoredManifestId: "mon-preview-1",
+  },
+  {
+    id: "HKLM::SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\VLC",
+    name: "VLC media player",
+    publisher: "VideoLAN",
+    version: "3.0.21",
+    installDate: "20260822",
+    estimatedBytes: 185 * MB,
+    source: "CLASSIC_MACHINE",
+    installLocation: "C:\\Program Files\\VideoLAN\\VLC",
+    uninstallCommand: "\"C:\\Program Files\\VideoLAN\\VLC\\uninstall.exe\"",
+    packageFullName: null,
+    isProtectedSystem: false,
+    protectionReason: null,
+    monitoredManifestId: null,
+  },
+  {
+    id: "APPX::SpotifyAB.SpotifyMusic_1.242",
+    name: "Spotify Music",
+    publisher: "Spotify AB",
+    version: "1.242.290.0",
+    installDate: "",
+    estimatedBytes: 240 * MB,
+    source: "STORE_UWP",
+    installLocation: null,
+    uninstallCommand: null,
+    packageFullName: "SpotifyAB.SpotifyMusic_1.242.290.0_x64__zpdnekdrzrea0",
+    isProtectedSystem: false,
+    protectionReason: null,
+    monitoredManifestId: null,
+  },
+  {
+    id: "APPX::Microsoft.WindowsStore_22401",
+    name: "Microsoft.WindowsStore",
+    publisher: "Microsoft Corporation",
+    version: "22401.1401.0.0",
+    installDate: "",
+    estimatedBytes: 0,
+    source: "STORE_UWP",
+    installLocation: null,
+    uninstallCommand: null,
+    packageFullName: "Microsoft.WindowsStore_22401.1401.0.0_x64__8wekyb3d8bbwe",
+    isProtectedSystem: true,
+    protectionReason: "Ứng dụng hệ thống Windows Store được bảo vệ cứng.",
+    monitoredManifestId: null,
+  },
+];
+
+let previewInstallManifests: InstallManifestRecord[] = [
+  {
+    id: "mon-preview-1",
+    appName: "Sample Studio Audio Editor",
+    installerPath: "C:\\Users\\Demo\\Downloads\\SampleAudioSetup.exe",
+    createdDirs: [
+      "C:\\Users\\Demo\\AppData\\Local\\SampleAudio",
+      "C:\\Users\\Demo\\AppData\\Roaming\\SampleAudioPresets",
+    ],
+    createdShortcuts: ["C:\\Users\\Demo\\Desktop\\Sample Studio.lnk"],
+    createdRegKeys: [
+      "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SampleAudio",
+    ],
+    installedAt: new Date(Date.now() - 86_400_000 * 5).toISOString(),
+  },
+];
+
+let previewWingetReport: SoftwareUpdateReport = {
+  wingetAvailable: true,
+  wingetPath: "C:\\Users\\Demo\\AppData\\Local\\Microsoft\\WindowsApps\\winget.exe",
+  noteVi: "Tìm thấy 3 ứng dụng có bản cập nhật chính hãng qua Microsoft winget.",
+  noteEn: "Found 3 app update(s) available via official Microsoft winget.",
+  durationMs: 620,
+  packages: [
+    {
+      name: "Vivaldi",
+      id: "Vivaldi.Vivaldi",
+      currentVersion: "7.0.3495.20",
+      availableVersion: "7.1.3570.42",
+      source: "winget",
+    },
+    {
+      name: "Visual Studio Code",
+      id: "Microsoft.VisualStudioCode",
+      currentVersion: "1.95.0",
+      availableVersion: "1.96.2",
+      source: "winget",
+    },
+    {
+      name: "7-Zip",
+      id: "7zip.7zip",
+      currentVersion: "24.08",
+      availableVersion: "24.09",
+      source: "winget",
+    },
+  ],
+};

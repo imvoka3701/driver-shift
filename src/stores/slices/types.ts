@@ -32,6 +32,9 @@ import type {
   GameDiscoveryReport,
   GameRelocateRequest,
   GameRelocateResult,
+  InstallManifestRecord,
+  InstalledAppInfo,
+  InstalledAppsReport,
   InterruptedJobInfo,
   JobStatus,
   LeftoverCleanupResult,
@@ -58,6 +61,8 @@ import type {
   SafetySeverity,
   ScannedCandidate,
   ShellContextMenuEntry,
+  SoftwareUpdateExecution,
+  SoftwareUpdateReport,
   SolveStrategy,
   StartupInventory,
   StorageGrowthReport,
@@ -65,6 +70,8 @@ import type {
   SurgicalRepairResult,
   TransferJob,
   TransferProgress,
+  UninstallFollowupReport,
+  UninstallLeftoverCleanResult,
   UnlockRequest,
   UnlockResult,
   VaultSubTab,
@@ -89,8 +96,10 @@ export interface ToastMessage {
 
 export interface AutopilotSlice {
   autopilotGoalGb: number;
+  autopilotSourceDrive: string;
   autopilotStrategy: SolveStrategy;
   autopilotIncludeDedup: boolean;
+  autopilotPermanentDeleteJunk: boolean;
   autopilotPlan: AutopilotPlan | null;
   autopilotToken: string | null;
   autopilotSelectedStepIds: string[];
@@ -103,16 +112,22 @@ export interface AutopilotSlice {
   planSessions: PlanSessionRecord[];
 
   setAutopilotGoalGb: (gb: number) => void;
+  setAutopilotSourceDrive: (drive: string) => void;
   setAutopilotStrategy: (strategy: SolveStrategy) => void;
   setAutopilotIncludeDedup: (include: boolean) => void;
+  setAutopilotPermanentDeleteJunk: (permanent: boolean) => void;
   togglePlanStepSelection: (stepId: string) => void;
   solveAutopilotPlan: (overrides?: {
     targetGb?: number;
     sourceDrive?: string;
     strategy?: SolveStrategy;
     excludeTerms?: string[];
+    preserveLastReport?: boolean;
   }) => Promise<void>;
-  executeCurrentAutopilotPlan: () => Promise<void>;
+  executeCurrentAutopilotPlan: (options?: {
+    stepIdsOverride?: string[];
+    permanentDeleteJunk?: boolean;
+  }) => Promise<void>;
   pauseAutopilotPlan: () => Promise<void>;
   resumeAutopilotPlan: () => Promise<void>;
   cancelAutopilotPlan: () => Promise<void>;
@@ -467,12 +482,52 @@ export interface BoostRepairSlice {
   toggleSafeSystemTweak: (tweakId: string, enabled: boolean) => Promise<void>;
 }
 
+export interface AppsUpdateSlice {
+  installedAppsReport: InstalledAppsReport | null;
+  installedAppsLoading: boolean;
+  uninstallingAppId: string | null;
+  uninstallFollowup: UninstallFollowupReport | null;
+  uninstallLeftoverToken: string | null;
+  uninstallCleaningLeftovers: boolean;
+
+  installManifests: InstallManifestRecord[];
+  installManifestsLoading: boolean;
+  installMonitorRunning: boolean;
+
+  wingetReport: SoftwareUpdateReport | null;
+  wingetToken: string | null;
+  wingetChecking: boolean;
+  wingetUpgrading: boolean;
+  wingetLastExecution: SoftwareUpdateExecution | null;
+
+  loadInstalledApps: () => Promise<void>;
+  uninstallAppAndScanLeftovers: (app: InstalledAppInfo) => Promise<void>;
+  clearUninstallFollowup: () => void;
+  recycleFollowupLeftovers: (
+    paths: string[]
+  ) => Promise<UninstallLeftoverCleanResult | null>;
+
+  loadInstallManifests: () => Promise<void>;
+  runMonitoredInstaller: (
+    installerPath: string,
+    appNameHint?: string
+  ) => Promise<void>;
+  removeInstallManifest: (manifestId: string) => Promise<void>;
+
+  checkAppUpdates: () => Promise<void>;
+  cancelWingetOp: () => Promise<void>;
+  upgradeSelectedApps: (
+    packageIds: string[]
+  ) => Promise<SoftwareUpdateExecution | null>;
+}
+
 export type AppStoreState = AutopilotSlice &
   XrayMediaSlice &
   VaultTransferSlice &
   GuardianSettingsSlice &
   SystemToolsSlice &
-  BoostRepairSlice;
+  BoostRepairSlice &
+  AppsUpdateSlice;
 
 export type AppSliceCreator<T> = StateCreator<AppStoreState, [], [], T>;
 

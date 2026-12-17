@@ -91,7 +91,9 @@ fn test_job_object_watchdog_catches_crashing_child_after_parent_exits_zero() {
 
     let cmd_exe = Path::new(r"C:\Windows\System32\cmd.exe");
     let parent_str = parent_bat.to_string_lossy().into_owned();
-    let report = launch_and_watch_command(cmd_exe, &["/c", &parent_str], 6).expect("watchdog run");
+    // Watch window 15s (returns early the millisecond the child crashes — ~1.5s normally,
+    // while giving headroom when sibling tests run heavy parallel disk scans concurrently).
+    let report = launch_and_watch_command(cmd_exe, &["/c", &parent_str], 15).expect("watchdog run");
 
     assert_eq!(
         report.status,

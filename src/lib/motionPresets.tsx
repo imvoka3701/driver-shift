@@ -139,6 +139,8 @@ export function LivingCareOrb({
   size = 132,
   burstKey = 0,
   speedFactor = 1,
+  usedRatio,
+  reclaimRatio,
   onClick,
   ariaLabel,
   className,
@@ -148,6 +150,10 @@ export function LivingCareOrb({
   burstKey?: number;
   /** Optional dynamic multiplier (1.0 .. 2.2) driven by live scan/transfer speed */
   speedFactor?: number;
+  /** Optional live drive used fraction (0..1) mapped onto precision outer storage ring */
+  usedRatio?: number;
+  /** Optional live reclaimable fraction (0..1) highlighted in Vermilion along the ring */
+  reclaimRatio?: number;
   onClick?: () => void;
   ariaLabel?: string;
   className?: string;
@@ -158,8 +164,16 @@ export function LivingCareOrb({
   const isActive = isScanning || isRunning;
   const isDone = state === "done";
 
-  const corePx = Math.round(size * 0.56);
+  const corePx = Math.round(size * 0.54);
   const burstRadius = Math.round(size * 0.56);
+  const hasGauge = typeof usedRatio === "number";
+  const gaugeRadius = size * 0.455;
+  const gaugeCirc = 2 * Math.PI * gaugeRadius;
+  const clampedUsed = Math.max(0, Math.min(1, usedRatio ?? 0));
+  const clampedReclaim = Math.max(0, Math.min(clampedUsed, reclaimRatio ?? 0));
+  const keepRatio = Math.max(0, clampedUsed - clampedReclaim);
+  const keepArc = gaugeCirc * keepRatio;
+  const reclaimArc = gaugeCirc * clampedReclaim;
 
   // Continuous physics state (refs -> 0 React re-renders per frame!)
   const phasesRef = useRef<number[]>(ORBIT_STARS.map((s) => s.phase0));
@@ -278,31 +292,82 @@ export function LivingCareOrb({
       )}
       style={{ width: size, height: size }}
     >
-      {/* 1. Ambient Volumetric Warm Backplate Halo */}
+      {/* 1. Ambient Volumetric Warm Backplate Halo (Restrained Softness) */}
       <motion.div
         aria-hidden
-        className="pointer-events-none absolute inset-[-22%] z-0 rounded-full"
+        className="pointer-events-none absolute inset-[-14%] z-0 rounded-full"
         style={{
           background:
-            "radial-gradient(circle, rgba(255,108,42,0.44) 0%, rgba(234,78,23,0.18) 42%, rgba(234,78,23,0.03) 66%, transparent 78%)",
+            "radial-gradient(circle, rgba(238,104,46,0.28) 0%, rgba(223,74,22,0.1) 44%, transparent 72%)",
         }}
         animate={
           isDone
-            ? { scale: [1, 1.34, 1.06], opacity: [0.65, 1, 0.72] }
+            ? { scale: [1, 1.24, 1.04], opacity: [0.6, 0.95, 0.65] }
             : isActive
-              ? { scale: [0.96, 1.24, 0.96], opacity: [0.62, 0.98, 0.62] }
-              : { scale: [0.94, 1.08, 0.94], opacity: [0.48, 0.72, 0.48] }
+              ? { scale: [0.96, 1.18, 0.96], opacity: [0.55, 0.9, 0.55] }
+              : { scale: [0.95, 1.05, 0.95], opacity: [0.42, 0.62, 0.42] }
         }
         transition={
           isDone
             ? { duration: 0.85, ease: "easeOut" }
             : {
-                duration: isActive ? 1.3 : 4.0,
+                duration: isActive ? 1.3 : 4.2,
                 repeat: Infinity,
                 ease: "easeInOut",
               }
         }
       />
+
+      {/* 1.5. Functional Live Storage Gauge Ring connecting Orb directly to real drive usage */}
+      {hasGauge && (
+        <svg
+          aria-hidden
+          width={size}
+          height={size}
+          viewBox={`0 0 ${size} ${size}`}
+          className="pointer-events-none absolute inset-0 z-[4] -rotate-90"
+        >
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={gaugeRadius}
+            fill="none"
+            stroke="var(--border-subtle)"
+            strokeWidth={3.5}
+          />
+          {keepArc > 0.5 && (
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={gaugeRadius}
+              fill="none"
+              stroke="var(--storage-used)"
+              strokeOpacity={0.42}
+              strokeWidth={3.5}
+              strokeLinecap="round"
+              strokeDasharray={`${keepArc.toFixed(1)} ${gaugeCirc.toFixed(1)}`}
+              style={{ transition: "stroke-dasharray 500ms ease" }}
+            />
+          )}
+          {reclaimArc > 0.5 && (
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={gaugeRadius}
+              fill="none"
+              stroke="var(--accent)"
+              strokeWidth={4}
+              strokeLinecap="round"
+              strokeDasharray={`${reclaimArc.toFixed(1)} ${gaugeCirc.toFixed(1)}`}
+              strokeDashoffset={(-keepArc).toFixed(1)}
+              style={{
+                transition:
+                  "stroke-dasharray 500ms ease, stroke-dashoffset 500ms ease",
+              }}
+            />
+          )}
+        </svg>
+      )}
 
       {/* 2. SCANNING / RUNNING: Staggered Concentric Vermilion Sonar Pulse Waves */}
       <AnimatePresence>

@@ -528,11 +528,20 @@ fn hive_value_exists(hive: HKEY, subkey: &str, value_name: &str) -> bool {
 
 /// Reads a `REG_DWORD` value from `HKCU\<subkey>\<value_name>`.
 pub fn read_hkcu_dword(subkey: &str, value_name: &str) -> Option<u32> {
+    read_hive_dword(HKEY_CURRENT_USER, subkey, value_name)
+}
+
+/// Reads a `REG_DWORD` value from `HKLM\<subkey>\<value_name>` (read-only `asInvoker`).
+pub fn read_hklm_dword(subkey: &str, value_name: &str) -> Option<u32> {
+    read_hive_dword(HKEY_LOCAL_MACHINE, subkey, value_name)
+}
+
+fn read_hive_dword(hive: HKEY, subkey: &str, value_name: &str) -> Option<u32> {
     let wide_subkey = to_wide_null(subkey);
     let mut hkey = HKEY::default();
     let status = unsafe {
         RegOpenKeyExW(
-            HKEY_CURRENT_USER,
+            hive,
             PCWSTR::from_raw(wide_subkey.as_ptr()),
             0,
             KEY_READ,

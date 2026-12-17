@@ -41,6 +41,9 @@ import type {
   DuplicateScanReport,
   GameRelocateRequest,
   GameRelocateResult,
+  InstallManifestRecord,
+  InstalledAppInfo,
+  InstalledAppsReport,
   InterruptedJobInfo,
   JobRequest,
   JobStatus,
@@ -76,8 +79,11 @@ import type {
   SignedLockInspectionReport,
   SignedPhotoScanReport,
   SignedRecycleBinSummary,
+  SignedSoftwareUpdateReport,
   SignedSurgicalRepairReport,
+  SignedUninstallFollowupReport,
   SignedXrayReport,
+  SoftwareUpdateExecution,
   SolveGoalRequest,
   StartupEntry,
   StartupInventory,
@@ -86,6 +92,7 @@ import type {
   SurgicalRepairResult,
   TransferJob,
   TransferProgress,
+  UninstallLeftoverCleanResult,
   UnlockRequest,
   UnlockResult,
   VolumeRelinkCandidate,
@@ -228,12 +235,14 @@ export const api = {
   executeAutopilotPlan: (
     plan: AutopilotPlan,
     selectedStepIds: string[],
-    executionToken: string
+    executionToken: string,
+    permanentDeleteJunk?: boolean
   ) =>
     invoke<PlanExecutionReport>("execute_autopilot_plan", {
       plan,
       selectedStepIds,
       executionToken,
+      permanentDeleteJunk: Boolean(permanentDeleteJunk),
     }),
 
   pauseAutopilotPlan: () => invoke<boolean>("pause_autopilot_plan"),
@@ -475,6 +484,41 @@ export const api = {
     }),
 
   openWindowsDefaultApps: () => invoke<void>("open_windows_default_apps"),
+
+  // DriveShift v5.0 Phase 5.3: Clean App Uninstaller, Install Monitor & winget Updater
+  listInstalledApps: () => invoke<InstalledAppsReport>("list_installed_apps"),
+
+  runMonitoredUninstall: (app: InstalledAppInfo) =>
+    invoke<SignedUninstallFollowupReport>("run_monitored_uninstall", { app }),
+
+  recycleUninstallLeftovers: (paths: string[], actionToken: string) =>
+    invoke<UninstallLeftoverCleanResult>("recycle_uninstall_leftovers", {
+      paths,
+      actionToken,
+    }),
+
+  launchMonitoredInstaller: (installerPath: string, appNameHint?: string) =>
+    invoke<InstallManifestRecord>("launch_monitored_installer", {
+      installerPath,
+      appNameHint: appNameHint ?? null,
+    }),
+
+  listInstallManifests: () =>
+    invoke<InstallManifestRecord[]>("list_install_manifests"),
+
+  deleteInstallManifest: (manifestId: string) =>
+    invoke<void>("delete_install_manifest", { manifestId }),
+
+  checkWingetUpdates: () =>
+    invoke<SignedSoftwareUpdateReport>("check_winget_updates"),
+
+  cancelWingetOperation: () => invoke<boolean>("cancel_winget_operation"),
+
+  runWingetUpgrades: (packageIds: string[], actionToken: string) =>
+    invoke<SoftwareUpdateExecution>("run_winget_upgrades", {
+      packageIds,
+      actionToken,
+    }),
 };
 
 export async function pickFolders(title?: string): Promise<string[]> {

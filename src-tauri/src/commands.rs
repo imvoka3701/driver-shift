@@ -1051,6 +1051,7 @@ pub async fn execute_autopilot_plan(
     plan: AutopilotPlan,
     selected_step_ids: Vec<String>,
     execution_token: String,
+    permanent_delete_junk: Option<bool>,
 ) -> Result<PlanExecutionReport, CommandError> {
     // Zero-Trust Backend Verification: reject forged, expired, replayed, or tampered IPC payloads!
     state
@@ -1061,6 +1062,7 @@ pub async fn execute_autopilot_plan(
     let settings = load_settings(&state);
     let options = PlanExecutionOptions {
         keep_safety_backup: settings.default_keep_safety_backup,
+        permanent_delete_junk: permanent_delete_junk.unwrap_or(false),
     };
 
     let db = state.db.clone();
@@ -2176,6 +2178,188 @@ pub async fn open_windows_default_apps() -> Result<(), CommandError> {
         .await
         .map_err(|e| CommandError::from(e.to_string()))?
         .map_err(CommandError::from)
+}
+
+// -----------------------------------------------------------------------------
+// DriveShift v5.0 Phase 5.3: Clean App Uninstaller, Install Monitor
+// (`Pre/Post Snapshot Diff`) & Microsoft `winget` Updater (Zero Injection)
+// -----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedUninstallFollowupReport {
+    pub report: drive_core::uninstaller::UninstallFollowupReport,
+    pub action_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedSoftwareUpdateReport {
+    pub report: drive_core::updater::SoftwareUpdateReport,
+    pub action_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[tauri::command]
+pub async fn list_installed_apps(
+    state: State<'_, AppState>,
+) -> Result<drive_core::uninstaller::InstalledAppsReport, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || drive_core::uninstaller::list_installed_apps(&db))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn run_monitored_uninstall(
+    state: State<'_, AppState>,
+    app: drive_core::uninstaller::InstalledAppInfo,
+) -> Result<SignedUninstallFollowupReport, CommandError> {
+    let db = state.db.clone();
+    let report =
+        tokio::task::spawn_blocking(move || drive_core::uninstaller::run_monitored_uninstall(&db, &app))
+            .await
+            .map_err(|e| CommandError::from(e.to_string()))?
+            .map_err(CommandError::from)?;
+
+    let allowed: Vec<String> = report.leftovers.iter().map(|l| l.path.clone()).collect();
+    let issued = state
+        .token_manager
+        .issue_catalog_token("UNINSTALL_LEFTOVER_RECYCLE", &allowed);
+
+    Ok(SignedUninstallFollowupReport {
+        report,
+        action_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
+}
+
+#[tauri::command]
+pub async fn recycle_uninstall_leftovers(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    action_token: String,
+) -> Result<drive_core::uninstaller::UninstallLeftoverCleanResult, CommandError> {
+    if paths.is_empty() {
+        return Err(CommandError::from(DriveShiftError::Blocked {
+            code: "EMPTY_SELECTION".into(),
+            reason: "Chưa chọn thư mục tàn dư nào để đưa vào Thùng rác.".into(),
+        }));
+    }
+    state
+        .token_manager
+        .verify_catalog_subset_token(&action_token, "UNINSTALL_LEFTOVER_RECYCLE", &paths)
+        .map_err(CommandError::from)?;
+
+    tokio::task::spawn_blocking(move || drive_core::uninstaller::recycle_uninstall_leftovers(&paths))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn launch_monitored_installer(
+    state: State<'_, AppState>,
+    installer_path: String,
+    app_name_hint: Option<String>,
+) -> Result<drive_core::uninstaller::InstallManifestRecord, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        drive_core::uninstaller::launch_monitored_installer(
+            &db,
+            Path::new(&installer_path),
+            app_name_hint.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn list_install_manifests(
+    state: State<'_, AppState>,
+) -> Result<Vec<drive_core::uninstaller::InstallManifestRecord>, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || drive_core::uninstaller::list_install_manifests(&db))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn delete_install_manifest(
+    state: State<'_, AppState>,
+    manifest_id: String,
+) -> Result<(), CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        drive_core::uninstaller::delete_install_manifest(&db, &manifest_id)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn check_winget_updates(
+    state: State<'_, AppState>,
+) -> Result<SignedSoftwareUpdateReport, CommandError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_winget_cancel(Some(cancel.clone()));
+    let res = tokio::task::spawn_blocking(move || drive_core::updater::check_winget_updates(&cancel))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))
+        .and_then(|r| r.map_err(CommandError::from));
+    state.set_winget_cancel(None);
+
+    let report = res?;
+    let catalog = drive_core::updater::collect_winget_catalog_ids(&report);
+    let issued = state
+        .token_manager
+        .issue_catalog_token("WINGET_UPGRADE", &catalog);
+
+    Ok(SignedSoftwareUpdateReport {
+        report,
+        action_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
+}
+
+#[tauri::command]
+pub async fn cancel_winget_operation(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    Ok(state.trigger_winget_cancel())
+}
+
+#[tauri::command]
+pub async fn run_winget_upgrades(
+    state: State<'_, AppState>,
+    package_ids: Vec<String>,
+    action_token: String,
+) -> Result<drive_core::updater::SoftwareUpdateExecution, CommandError> {
+    if package_ids.is_empty() {
+        return Err(CommandError::from(DriveShiftError::Blocked {
+            code: "EMPTY_SELECTION".into(),
+            reason: "Chưa chọn ứng dụng nào để cập nhật.".into(),
+        }));
+    }
+    state
+        .token_manager
+        .verify_catalog_subset_token(&action_token, "WINGET_UPGRADE", &package_ids)
+        .map_err(CommandError::from)?;
+
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_winget_cancel(Some(cancel.clone()));
+    let res = tokio::task::spawn_blocking(move || {
+        drive_core::updater::run_winget_upgrades(&package_ids, &cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+    state.set_winget_cancel(None);
+    res
 }
 
 fn emit_job_outcome(

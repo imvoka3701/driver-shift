@@ -22,8 +22,8 @@ use drive_core::models::{
 };
 use drive_core::presets::PresetCategory;
 use drive_core::solver::{
-    execute_autopilot_plan, select_optimal_steps, AutopilotPlan, AutopilotPlanStep, PlanStepKind,
-    SolveStrategy,
+    execute_autopilot_plan, select_optimal_steps, solve_storage_goal, AutopilotPlan,
+    AutopilotPlanStep, PlanStepKind, SolveGoalRequest, SolveStrategy,
 };
 use drive_core::watchdog::{discover_launchable_exe, launch_and_watch_command, WatchdogStatus};
 use tempfile::tempdir;
@@ -630,4 +630,92 @@ fn solver_execute_honors_explicit_step_id_subset_override() {
         !dst_root.join("SkipApp").exists(),
         "Unselected step-skip must NOT be executed"
     );
+}
+
+#[test]
+fn solver_conservative_is_strictly_zero_relocation_and_monotonic_across_tiers() {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let make_req = |strategy: SolveStrategy| SolveGoalRequest {
+        source_drive: "C:".into(),
+        target_vault_root: String::new(),
+        target_free_bytes: 0,
+        strategy,
+        include_dedup_root: None,
+        exclude_terms: Vec::new(),
+    };
+
+    let conservative = solve_storage_goal(None, &make_req(SolveStrategy::Conservative), &cancel)
+        .expect("conservative plan");
+    let balanced = solve_storage_goal(None, &make_req(SolveStrategy::Balanced), &cancel)
+        .expect("balanced plan");
+    let maximum = solve_storage_goal(None, &make_req(SolveStrategy::Maximum), &cancel)
+        .expect("maximum plan");
+
+    // Conservative ("Nhẹ nhàng") must NEVER emit folder relocations, destructive dev artifact purges,
+    // or permanent Recycle Bin emptying — 100% Recycle-Bin reversible zero-move clean!
+    for step in &conservative.steps {
+        assert!(
+            !matches!(
+                step.kind,
+                PlanStepKind::RelocateFolder { .. }
+                    | PlanStepKind::PurgeDevArtifact { .. }
+                    | PlanStepKind::EmptyRecycleBin { .. }
+            ),
+            "Conservative strategy must not include disruptive step: {:?}",
+            step.kind
+        );
+        assert!(
+            step.path.to_ascii_uppercase().starts_with("C:\\"),
+            "Every C: plan step must strictly belong to C:, got {}",
+            step.path
+        );
+    }
+
+    // Monotonic tier hierarchy: Conservative <= Balanced <= Maximum
+    assert!(
+        balanced.total_available_bytes >= conservative.total_available_bytes,
+        "Balanced ({}) must be >= Conservative ({})",
+        balanced.total_available_bytes,
+        conservative.total_available_bytes
+    );
+    assert!(
+        maximum.total_available_bytes >= balanced.total_available_bytes,
+        "Maximum ({}) must be >= Balanced ({})",
+        maximum.total_available_bytes,
+        balanced.total_available_bytes
+    );
+}
+
+#[test]
+fn solver_non_system_drive_strictly_isolates_paths_and_prevents_same_drive_relocation() {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let plan = solve_storage_goal(
+        None,
+        &SolveGoalRequest {
+            source_drive: "D:".into(),
+            target_vault_root: r"D:\DriveShift_Vault".into(),
+            target_free_bytes: 0,
+            strategy: SolveStrategy::Balanced,
+            include_dedup_root: None,
+            exclude_terms: Vec::new(),
+        },
+        &cancel,
+    )
+    .expect("drive D plan");
+
+    assert_eq!(plan.source_drive, "D:");
+    // When target_vault_root is on D: and source_drive is D:, solver must enter single_drive_mode
+    // and never emit a Relocation targeting the same drive!
+    assert!(plan.single_drive_mode);
+    for step in &plan.steps {
+        assert!(
+            step.path.to_ascii_uppercase().starts_with("D:\\"),
+            "Drive D: plan leaked path from another drive: {}",
+            step.path
+        );
+        assert!(
+            !matches!(step.kind, PlanStepKind::RelocateFolder { .. }),
+            "Same-drive relocation should never be emitted when source==vault drive"
+        );
+    }
 }

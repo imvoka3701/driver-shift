@@ -5,13 +5,17 @@ import {
   type AutopilotSlice,
 } from "./types";
 
+let autopilotSolveSeq = 0;
+
 export const createAutopilotSlice: AppSliceCreator<AutopilotSlice> = (
   set,
   get
 ) => ({
   autopilotGoalGb: 25,
+  autopilotSourceDrive: "",
   autopilotStrategy: "BALANCED",
   autopilotIncludeDedup: false,
+  autopilotPermanentDeleteJunk: false,
   autopilotPlan: null,
   autopilotToken: null,
   autopilotSelectedStepIds: [],
@@ -24,9 +28,13 @@ export const createAutopilotSlice: AppSliceCreator<AutopilotSlice> = (
   planSessions: [],
 
   setAutopilotGoalGb: (autopilotGoalGb) => set({ autopilotGoalGb }),
+  setAutopilotSourceDrive: (autopilotSourceDrive) =>
+    set({ autopilotSourceDrive }),
   setAutopilotStrategy: (autopilotStrategy) => set({ autopilotStrategy }),
   setAutopilotIncludeDedup: (autopilotIncludeDedup) =>
     set({ autopilotIncludeDedup }),
+  setAutopilotPermanentDeleteJunk: (autopilotPermanentDeleteJunk) =>
+    set({ autopilotPermanentDeleteJunk }),
 
   togglePlanStepSelection: (stepId) =>
     set((s) => {
@@ -38,22 +46,36 @@ export const createAutopilotSlice: AppSliceCreator<AutopilotSlice> = (
     }),
 
   solveAutopilotPlan: async (overrides) => {
+    const reqSeq = ++autopilotSolveSeq;
+    // Self-heal if store was recreated (e.g., dev HMR) before bootstrap hydrated drives & targetRoot
+    if (!get().bootstrap || get().drives.length === 0) {
+      await get().bootstrapApp();
+      if (reqSeq !== autopilotSolveSeq) return;
+    }
     const state = get();
     const targetGb = overrides?.targetGb ?? state.autopilotGoalGb;
     const strategy = overrides?.strategy ?? state.autopilotStrategy;
     const sysDrive =
       state.drives.find((d) => d.isSystemDrive)?.letter ?? "C";
-    const sourceDrive = overrides?.sourceDrive ?? `${sysDrive}:`;
+    const rawDrive =
+      overrides?.sourceDrive ?? (state.autopilotSourceDrive || `${sysDrive}:`);
+    const normalizedLetter =
+      rawDrive.trim().replace(/[^a-zA-Z]/g, "").slice(0, 1).toUpperCase() ||
+      sysDrive;
+    const sourceDrive = `${normalizedLetter}:`;
     const includeDedupRoot = state.autopilotIncludeDedup
       ? (state.bootstrap?.userProfilePath ?? null)
       : null;
 
-    set({
+    set((s) => ({
       autopilotGoalGb: targetGb,
+      autopilotSourceDrive: sourceDrive,
       autopilotStrategy: strategy,
       autopilotSolving: true,
-      autopilotLastReport: null,
-    });
+      autopilotLastReport: overrides?.preserveLastReport
+        ? s.autopilotLastReport
+        : null,
+    }));
     try {
       const signed = await api.solveStorageGoal({
         sourceDrive,
@@ -63,6 +85,7 @@ export const createAutopilotSlice: AppSliceCreator<AutopilotSlice> = (
         includeDedupRoot,
         excludeTerms: overrides?.excludeTerms ?? [],
       });
+      if (reqSeq !== autopilotSolveSeq) return;
       set({
         autopilotPlan: signed.plan,
         autopilotToken: signed.executionToken,
@@ -72,6 +95,7 @@ export const createAutopilotSlice: AppSliceCreator<AutopilotSlice> = (
         autopilotSolving: false,
       });
     } catch (err) {
+      if (reqSeq !== autopilotSolveSeq) return;
       set({ autopilotSolving: false });
       const isEn = get().bootstrap?.settings.language === "en";
       get().pushToast(
@@ -83,11 +107,15 @@ export const createAutopilotSlice: AppSliceCreator<AutopilotSlice> = (
     }
   },
 
-  executeCurrentAutopilotPlan: async () => {
+  executeCurrentAutopilotPlan: async (options) => {
     const state = get();
     const plan = state.autopilotPlan;
     const token = state.autopilotToken;
-    if (!plan || !token || state.autopilotSelectedStepIds.length === 0) return;
+    const targetStepIds =
+      options?.stepIdsOverride ?? state.autopilotSelectedStepIds;
+    const permanentDeleteJunk =
+      options?.permanentDeleteJunk ?? state.autopilotPermanentDeleteJunk;
+    if (!plan || !token || targetStepIds.length === 0) return;
     set({
       autopilotExecuting: true,
       autopilotPaused: false,
@@ -96,8 +124,9 @@ export const createAutopilotSlice: AppSliceCreator<AutopilotSlice> = (
     try {
       const report = await api.executeAutopilotPlan(
         plan,
-        state.autopilotSelectedStepIds,
-        token
+        targetStepIds,
+        token,
+        permanentDeleteJunk
       );
       set({
         autopilotExecuting: false,
@@ -129,7 +158,7 @@ export const createAutopilotSlice: AppSliceCreator<AutopilotSlice> = (
         get().refreshJobs(),
         get().loadPlanSessions(),
       ]);
-      await get().solveAutopilotPlan();
+      await get().solveAutopilotPlan({ preserveLastReport: true });
     } catch (err) {
       set({
         autopilotExecuting: false,
@@ -191,7 +220,7 @@ export const createAutopilotSlice: AppSliceCreator<AutopilotSlice> = (
         get().refreshJobs(),
         get().loadPlanSessions(),
       ]);
-      await get().solveAutopilotPlan();
+      await get().solveAutopilotPlan({ preserveLastReport: true });
     } catch (err) {
       set({ autopilotRollingBack: false });
       get().pushToast(

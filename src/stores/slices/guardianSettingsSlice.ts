@@ -76,10 +76,10 @@ export const createGuardianSettingsSlice: AppSliceCreator<
         pendingShift,
       ] = await Promise.all([
         api.getAppInfo(),
-        api.getDrives(),
-        api.listRelocated(),
-        api.listJobs(),
-        api.getInterruptedJobs(),
+        api.getDrives().catch(() => []),
+        api.listRelocated().catch(() => []),
+        api.listJobs().catch(() => []),
+        api.getInterruptedJobs().catch(() => []),
         api.getContextMenuDetails().catch(() => ({
           enabled: false,
           isEphemeralExe: false,

@@ -14,12 +14,15 @@
       {
         "label": "main",
         "title": "DriveShift",
-        "width": 1220,
-        "height": 800,
+        "width": 1140,
+        "height": 760,
         "minWidth": 960,
         "minHeight": 640,
+        "maxWidth": 1240,
+        "maxHeight": 860,
         "center": true,
         "resizable": true,
+        "maximizable": false,
         "decorations": false,
         "backgroundColor": "#0C0E13",
         "dragDropEnabled": true

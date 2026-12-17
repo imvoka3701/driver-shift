@@ -22,6 +22,7 @@ pub struct AppState {
     pub space_audit_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub dev_artifact_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub browser_cancel: Mutex<Option<Arc<AtomicBool>>>,
+    pub winget_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub token_manager: ExecutionTokenManager,
     pub scan_cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
     pub queue_running: Arc<AtomicBool>,
@@ -56,6 +57,7 @@ impl AppState {
             space_audit_cancel: Mutex::new(None),
             dev_artifact_cancel: Mutex::new(None),
             browser_cancel: Mutex::new(None),
+            winget_cancel: Mutex::new(None),
             token_manager: ExecutionTokenManager::default(),
             scan_cancels: Mutex::new(HashMap::new()),
             queue_running: Arc::new(AtomicBool::new(false)),
@@ -209,6 +211,27 @@ impl AppState {
     pub fn trigger_browser_cancel(&self) -> bool {
         let guard = self
             .browser_cancel
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(ref flag) = *guard {
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_winget_cancel(&self, cancel: Option<Arc<AtomicBool>>) {
+        let mut guard = self
+            .winget_cancel
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        *guard = cancel;
+    }
+
+    pub fn trigger_winget_cancel(&self) -> bool {
+        let guard = self
+            .winget_cancel
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         if let Some(ref flag) = *guard {
