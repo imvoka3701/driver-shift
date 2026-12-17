@@ -6,6 +6,10 @@ import type {
   AutopilotPlan,
   AutopilotRule,
   AutopilotStepProgress,
+  BrowserCleanReport,
+  BrowserCleanRequest,
+  BrowserCleanResult,
+  BrowserSecurityAudit,
   CacheCleanResult,
   CockpitSubTab,
   CompressionAlgorithm,
@@ -14,6 +18,8 @@ import type {
   ContextMenuDetails,
   DecompressionResult,
   DetectedPreset,
+  DevArtifactPurgeResult,
+  DevArtifactScanReport,
   DraftQueueItem,
   DriveInfo,
   DuplicateScanReport,
@@ -24,8 +30,10 @@ import type {
   JobStatus,
   LeftoverCleanupResult,
   LeftoverScanReport,
+  LockInspectionReport,
   LockingProcess,
   MoveMode,
+  MultiDriveDiagnosisReport,
   PhotoDedupAction,
   PhotoResolveResult,
   PhotoScanReport,
@@ -34,15 +42,20 @@ import type {
   PlanSessionRecord,
   PresetCategory,
   RecoveryAction,
+  RecycleBinSummary,
+  RecyclePurgeResult,
   RelocatedItem,
   RuleEvaluationReport,
   SafeCacheCandidate,
   SafetySeverity,
   ScannedCandidate,
   SolveStrategy,
+  StartupInventory,
   StorageGrowthReport,
   TransferJob,
   TransferProgress,
+  UnlockRequest,
+  UnlockResult,
   VaultSubTab,
   VerifyLevel,
   VolumeRelinkCandidate,
@@ -349,10 +362,61 @@ export interface GuardianSettingsSlice {
   handleGuardianReportEvent: (report: RuleEvaluationReport) => void;
 }
 
+export interface SystemToolsSlice {
+  spaceDiagnosis: MultiDriveDiagnosisReport | null;
+  spaceDiagnosisBusy: boolean;
+
+  devArtifactReport: DevArtifactScanReport | null;
+  devArtifactToken: string | null;
+  devArtifactBusy: boolean;
+  devArtifactPurging: boolean;
+  devArtifactLastResult: DevArtifactPurgeResult | null;
+
+  recycleBinSummary: RecycleBinSummary | null;
+  recycleBinToken: string | null;
+  recycleBinBusy: boolean;
+
+  lockReport: LockInspectionReport | null;
+  lockToken: string | null;
+  lockInspecting: boolean;
+  lockExecuting: boolean;
+  lockLastResult: UnlockResult | null;
+
+  startupInventory: StartupInventory | null;
+  startupLoading: boolean;
+  startupBusyId: string | null;
+
+  browserReport: BrowserCleanReport | null;
+  browserToken: string | null;
+  browserScanning: boolean;
+  browserCleaning: boolean;
+  browserLastResult: BrowserCleanResult | null;
+  browserAudit: BrowserSecurityAudit | null;
+  browserAuditLoading: boolean;
+
+  runSpaceDiagnosis: (silent?: boolean) => Promise<void>;
+  cancelSpaceDiagnosis: () => Promise<void>;
+  scanDevArtifacts: (customRoots?: string[], minSizeMb?: number) => Promise<void>;
+  cancelDevArtifactsScan: () => Promise<void>;
+  purgeSelectedDevArtifacts: (paths: string[]) => Promise<DevArtifactPurgeResult | null>;
+  loadRecycleBins: (silent?: boolean) => Promise<void>;
+  emptyRecycleBin: (driveRoot: string | null) => Promise<RecyclePurgeResult | null>;
+  inspectFileLocks: (targetPath: string) => Promise<void>;
+  runFileUnlock: (request: UnlockRequest) => Promise<UnlockResult | null>;
+  loadStartupEntries: () => Promise<void>;
+  toggleStartupEntry: (entryId: string, enabled: boolean) => Promise<void>;
+  restoreAllStartupDefaults: () => Promise<void>;
+  scanBrowsers: () => Promise<void>;
+  cancelActiveBrowserScan: () => Promise<void>;
+  runBrowserClean: (request: BrowserCleanRequest) => Promise<BrowserCleanResult | null>;
+  runBrowserSecurityAudit: () => Promise<void>;
+}
+
 export type AppStoreState = AutopilotSlice &
   XrayMediaSlice &
   VaultTransferSlice &
-  GuardianSettingsSlice;
+  GuardianSettingsSlice &
+  SystemToolsSlice;
 
 export type AppSliceCreator<T> = StateCreator<AppStoreState, [], [], T>;
 

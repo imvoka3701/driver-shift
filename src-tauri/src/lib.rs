@@ -307,6 +307,24 @@ pub fn run() {
             commands::get_windows_startup_details,
             commands::set_windows_startup_enabled,
             commands::verify_vault_db_integrity,
+            // DriveShift v5.0 Phase 5.1: Multi-Drive Diagnosis, Dev Artifacts, Recycle Bin,
+            // File Unlocker, Startup Optimizer & Multi-Browser Cleaner
+            commands::diagnose_all_drives_fast,
+            commands::cancel_space_audit,
+            commands::scan_dev_build_artifacts,
+            commands::cancel_dev_artifact_scan,
+            commands::purge_dev_artifacts_fast,
+            commands::query_recycle_bins_all_drives,
+            commands::empty_recycle_bin_drive,
+            commands::inspect_file_locks_deep,
+            commands::execute_file_unlock,
+            commands::list_startup_entries,
+            commands::set_startup_entry_enabled,
+            commands::restore_startup_defaults,
+            commands::scan_browser_profiles,
+            commands::cancel_browser_scan,
+            commands::execute_browser_clean,
+            commands::audit_browser_extensions_and_homepage,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|err| {

@@ -130,6 +130,15 @@ CREATE TABLE IF NOT EXISTS plan_sessions (
     created_at      TEXT NOT NULL,
     completed_at    TEXT
 );
+
+CREATE TABLE IF NOT EXISTS startup_audit_log (
+    id                TEXT PRIMARY KEY,
+    approved_subkey   TEXT NOT NULL,
+    entry_name        TEXT NOT NULL,
+    old_blob_hex      TEXT,
+    new_blob_hex      TEXT NOT NULL,
+    changed_at        TEXT NOT NULL
+);
 "#;
 
 #[derive(Clone)]
@@ -1073,6 +1082,65 @@ impl Database {
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         Ok(rows)
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 5.1: Startup Optimizer Audit Log (1-click Undo to pre-change state)
+    // -------------------------------------------------------------------------
+
+    pub fn insert_startup_audit(
+        &self,
+        id: &str,
+        approved_subkey: &str,
+        entry_name: &str,
+        old_blob_hex: Option<&str>,
+        new_blob_hex: &str,
+        changed_at: &str,
+    ) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO startup_audit_log
+                (id, approved_subkey, entry_name, old_blob_hex, new_blob_hex, changed_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![id, approved_subkey, entry_name, old_blob_hex, new_blob_hex, changed_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn count_startup_audits(&self) -> Result<usize> {
+        let conn = self.lock();
+        let count: i64 =
+            conn.query_row("SELECT COUNT(*) FROM startup_audit_log", [], |r| r.get(0))?;
+        Ok(count.max(0) as usize)
+    }
+
+    /// Returns the earliest recorded pre-change `(approved_subkey, entry_name, old_blob_hex)`
+    /// per `(approved_subkey, entry_name)` so 1-click Restore returns to the exact initial OS state.
+    pub fn list_earliest_startup_audits(&self) -> Result<Vec<(String, String, Option<String>)>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT s.approved_subkey, s.entry_name, s.old_blob_hex
+             FROM startup_audit_log s
+             INNER JOIN (
+                 SELECT approved_subkey, entry_name, MIN(changed_at) AS first_ts
+                 FROM startup_audit_log
+                 GROUP BY approved_subkey, entry_name
+             ) first_rows
+             ON s.approved_subkey = first_rows.approved_subkey
+                AND s.entry_name = first_rows.entry_name
+                AND s.changed_at = first_rows.first_ts
+             GROUP BY s.approved_subkey, s.entry_name",
+        )?;
+        let rows = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn clear_startup_audits(&self) -> Result<()> {
+        let conn = self.lock();
+        conn.execute("DELETE FROM startup_audit_log", [])?;
+        Ok(())
     }
 }
 

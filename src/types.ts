@@ -706,6 +706,10 @@ export interface WatchdogReport {
 }
 
 export type CockpitSubTab =
+  | "space_diagnosis"
+  | "browsers"
+  | "startup"
+  | "unlocker"
   | "manual"
   | "presets"
   | "games"
@@ -1072,4 +1076,309 @@ export interface WindowsStartupDetails {
   enabled: boolean;
   isEphemeralExe: boolean;
   exePath: string;
+}
+
+// ============================================================================
+// DriveShift v5.0 Phase 5.1: Multi-Drive Diagnosis, Dev Artifacts, Recycle Bin,
+// File Unlocker, Startup Optimizer & Multi-Browser Cleaner
+// ============================================================================
+
+export type SpaceEntryKind =
+  | "FOLDER"
+  | "SYSTEM_FILE"
+  | "RECYCLE_BIN"
+  | "LARGE_ROOT_FILE";
+
+export interface DriveSpaceEntry {
+  name: string;
+  path: string;
+  kind: SpaceEntryKind;
+  sizeBytes: number;
+  fileCount: number;
+  percentOfUsed: number;
+}
+
+export interface DriveDiagnosis {
+  driveLetter: string;
+  rootPath: string;
+  label: string;
+  driveKind: string;
+  fileSystem: string;
+  isSystemDrive: boolean;
+  totalBytes: number;
+  usedBytes: number;
+  freeBytes: number;
+  isLowSpace: boolean;
+  recycleBinBytes: number;
+  recycleBinItems: number;
+  systemSwapBytes: number;
+  topEntries: DriveSpaceEntry[];
+}
+
+export interface MultiDriveDiagnosisReport {
+  drives: DriveDiagnosis[];
+  lowSpaceDrives: string[];
+  totalRecycleBinBytes: number;
+  durationMs: number;
+}
+
+export type DevProjectKind =
+  | "RUST_DEBUG"
+  | "RUST_RELEASE"
+  | "NODE_MODULES"
+  | "WEB_BUILD_CACHE"
+  | "PYTHON_CACHE"
+  | "GRADLE_BUILD"
+  | "DOT_NET_BUILD"
+  | "UNREAL_INTERMEDIATE";
+
+export interface DevArtifactCandidate {
+  id: string;
+  projectName: string;
+  projectRoot: string;
+  artifactPath: string;
+  artifactLabel: string;
+  projectKind: DevProjectKind;
+  markerFile: string;
+  sizeBytes: number;
+  fileCount: number;
+  staleDays: number;
+  recommendedDefault: boolean;
+  noteVi: string;
+  noteEn: string;
+}
+
+export interface DevArtifactScanReport {
+  scanId: string;
+  scannedRoots: string[];
+  candidates: DevArtifactCandidate[];
+  totalReclaimableBytes: number;
+  recommendedBytes: number;
+  durationMs: number;
+}
+
+export interface SignedDevArtifactReport {
+  report: DevArtifactScanReport;
+  actionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export interface DevArtifactFailure {
+  path: string;
+  code: string;
+  reason: string;
+}
+
+export interface DevArtifactPurgeResult {
+  purgedCount: number;
+  freedBytes: number;
+  deletedFiles: number;
+  blockedCount: number;
+  failures: DevArtifactFailure[];
+  durationMs: number;
+}
+
+export interface DriveRecycleBinInfo {
+  driveLetter: string;
+  rootPath: string;
+  label: string;
+  itemCount: number;
+  sizeBytes: number;
+}
+
+export interface RecycleBinSummary {
+  drives: DriveRecycleBinInfo[];
+  totalItems: number;
+  totalBytes: number;
+}
+
+export interface SignedRecycleBinSummary {
+  summary: RecycleBinSummary;
+  actionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export interface RecyclePurgeResult {
+  scope: string;
+  freedBytes: number;
+  clearedItems: number;
+}
+
+export interface DeepLockProcess {
+  pid: number;
+  name: string;
+  executablePath: string | null;
+  lockedFile: string | null;
+  isCriticalSystem: boolean;
+  isExplorer: boolean;
+  canTerminate: boolean;
+}
+
+export interface LockInspectionReport {
+  targetPath: string;
+  isDir: boolean;
+  isProtectedPath: boolean;
+  protectionReason: string | null;
+  lockingProcesses: DeepLockProcess[];
+  hasExplorerLock: boolean;
+  durationMs: number;
+}
+
+export interface SignedLockInspectionReport {
+  report: LockInspectionReport;
+  actionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export type UnlockActionMode =
+  | "GRACEFUL_CLOSE"
+  | "FORCE_TERMINATE"
+  | "RESTART_EXPLORER";
+
+export type UnlockFollowup =
+  | { type: "UNLOCK_ONLY" }
+  | { type: "UNLOCK_AND_RECYCLE" }
+  | { type: "UNLOCK_AND_RENAME"; newName: string };
+
+export interface UnlockRequest {
+  targetPath: string;
+  pids: number[];
+  mode: UnlockActionMode;
+  followup: UnlockFollowup;
+}
+
+export interface UnlockResult {
+  targetPath: string;
+  closeResults: CloseResult[];
+  blockedCriticalPids: number[];
+  explorerRestarted: boolean;
+  remainingLocks: number;
+  followupApplied: boolean;
+  followupMessageVi: string;
+  followupMessageEn: string;
+}
+
+export type StartupScope =
+  | "HKCU_RUN"
+  | "HKCU_FOLDER"
+  | "HKLM_RUN"
+  | "HKLM_RUN32";
+
+export type StartupImpact = "HIGH" | "MEDIUM" | "LOW";
+
+export interface StartupEntry {
+  id: string;
+  name: string;
+  command: string;
+  scope: StartupScope;
+  approvedSubkey: string;
+  enabled: boolean;
+  editableAsInvoker: boolean;
+  recommendedKeep: boolean;
+  impact: StartupImpact;
+  publisherHint: string;
+}
+
+export interface StartupInventory {
+  entries: StartupEntry[];
+  enabledCount: number;
+  disabledCount: number;
+  auditHistoryCount: number;
+}
+
+export type BrowserFamily = "CHROMIUM" | "GECKO";
+export type BrowserTargetKind =
+  | "CACHE_DIR"
+  | "SQLITE_VACUUM"
+  | "HISTORY_DB"
+  | "COOKIES_DB";
+
+export interface BrowserCleanItem {
+  id: string;
+  browserId: string;
+  browserName: string;
+  profileName: string;
+  kind: BrowserTargetKind;
+  labelVi: string;
+  labelEn: string;
+  path: string;
+  sizeBytes: number;
+  selectedDefault: boolean;
+  requiresBrowserClosed: boolean;
+}
+
+export interface BrowserProfileSummary {
+  browserId: string;
+  browserName: string;
+  family: BrowserFamily;
+  exeName: string;
+  isRunning: boolean;
+  profileCount: number;
+  safeReclaimableBytes: number;
+  vacuumDbCount: number;
+  items: BrowserCleanItem[];
+}
+
+export interface BrowserCleanReport {
+  scanId: string;
+  browsers: BrowserProfileSummary[];
+  totalSafeBytes: number;
+  totalVacuumDbs: number;
+  runningBrowsers: string[];
+  durationMs: number;
+}
+
+export interface SignedBrowserCleanReport {
+  report: BrowserCleanReport;
+  actionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export interface BrowserCleanRequest {
+  itemPaths: string[];
+  vacuumPaths: string[];
+  useRecycleBin: boolean;
+}
+
+export interface BrowserCleanFailure {
+  path: string;
+  code: string;
+  reason: string;
+}
+
+export interface BrowserCleanResult {
+  cleanedItems: number;
+  vacuumedDbs: number;
+  freedBytes: number;
+  vacuumSavedBytes: number;
+  skippedRunning: number;
+  failures: BrowserCleanFailure[];
+}
+
+export interface BrowserExtensionInfo {
+  browserName: string;
+  profileName: string;
+  extensionId: string;
+  name: string;
+  version: string;
+  path: string;
+  sensitivePermissions: string[];
+  riskLevel: string;
+}
+
+export interface BrowserHomepageInfo {
+  browserName: string;
+  profileName: string;
+  homepage: string | null;
+  startupUrls: string[];
+  suspicious: boolean;
+  noteVi: string;
+  noteEn: string;
+}
+
+export interface BrowserSecurityAudit {
+  extensions: BrowserExtensionInfo[];
+  homepages: BrowserHomepageInfo[];
+  highRiskExtensionCount: number;
+  suspiciousHomepageCount: number;
 }

@@ -1,64 +1,72 @@
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "motion/react";
 import {
+  AlertTriangle,
   Archive,
   CheckCircle2,
   FolderOpen,
   FolderX,
   Gamepad2,
+  Globe,
   Images,
   Layers,
   Pause,
   Play,
+  RefreshCw,
   RotateCcw,
-  Sparkles,
   Square,
   Trash2,
 } from "lucide-react";
 import {
-  IosAppIcon,
+  IosGlassIcon,
   IosListRow,
   IosSection,
   IosSegmentedControl,
   IosStorageBar,
   IosSwitch,
 } from "../components/ios/IosPrimitives";
-import { formatBytes, formatEta, formatSpeed } from "../lib/format";
+import { cn, formatBytes, formatEta, formatSpeed } from "../lib/format";
 import { useLanguage } from "../lib/i18n";
+import {
+  AnimatedBytesText,
+  LivingCareOrb,
+  type OrbVisualState,
+} from "../lib/motionPresets";
 import { pickSingleFolder } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
 import type { AutopilotPlanStep, SolveStrategy } from "../types";
 
-function stepIcon(step: AutopilotPlanStep) {
+function stepGlassIcon(step: AutopilotPlanStep, active: boolean) {
   switch (step.kind.type) {
     case "CLEAN_SAFE_CACHE":
       return (
-        <IosAppIcon color="orange">
+        <IosGlassIcon active={active}>
           <Trash2 className="h-4 w-4" />
-        </IosAppIcon>
+        </IosGlassIcon>
       );
     case "CLEAN_LEFTOVER_FOLDER":
       return (
-        <IosAppIcon color="red">
+        <IosGlassIcon active={active}>
           <FolderX className="h-4 w-4" />
-        </IosAppIcon>
+        </IosGlassIcon>
       );
     case "COMPRESS_FOLDER_LZX":
       return (
-        <IosAppIcon color="teal">
+        <IosGlassIcon active={active}>
           <Archive className="h-4 w-4" />
-        </IosAppIcon>
+        </IosGlassIcon>
       );
     case "HARDLINK_DUPLICATES":
       return (
-        <IosAppIcon color="green">
+        <IosGlassIcon active={active}>
           <Layers className="h-4 w-4" />
-        </IosAppIcon>
+        </IosGlassIcon>
       );
     case "RELOCATE_FOLDER":
       return (
-        <IosAppIcon color="blue">
+        <IosGlassIcon active={active}>
           <FolderOpen className="h-4 w-4" />
-        </IosAppIcon>
+        </IosGlassIcon>
       );
   }
 }
@@ -89,6 +97,77 @@ export function AutopilotPage() {
   const rollbackSession = useAppStore((s) => s.rollbackAutopilotSession);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const setCockpitSubTab = useAppStore((s) => s.setCockpitSubTab);
+  const recycleBinSummary = useAppStore((s) => s.recycleBinSummary);
+  const loadRecycleBins = useAppStore((s) => s.loadRecycleBins);
+
+  const [inspectedDriveLetter, setInspectedDriveLetter] = useState<string>("");
+
+  // Smooth LivingCareOrb scanning -> done burst choreography
+  const [orbPhase, setOrbPhase] = useState<OrbVisualState>("idle");
+  const [orbBurstKey, setOrbBurstKey] = useState(0);
+  const scanStartRef = useRef<number>(0);
+  const prevSolvingRef = useRef<boolean>(false);
+  const prevExecutingRef = useRef<boolean>(false);
+  const scanFinishTimerRef = useRef<number | null>(null);
+  const doneSettleTimerRef = useRef<number | null>(null);
+
+  const clearOrbTimers = useCallback(() => {
+    if (scanFinishTimerRef.current !== null) {
+      window.clearTimeout(scanFinishTimerRef.current);
+      scanFinishTimerRef.current = null;
+    }
+    if (doneSettleTimerRef.current !== null) {
+      window.clearTimeout(doneSettleTimerRef.current);
+      doneSettleTimerRef.current = null;
+    }
+  }, []);
+
+  const triggerDoneBurst = useCallback(() => {
+    clearOrbTimers();
+    setOrbPhase("done");
+    setOrbBurstKey((k) => k + 1);
+    doneSettleTimerRef.current = window.setTimeout(() => {
+      setOrbPhase("idle");
+      doneSettleTimerRef.current = null;
+    }, 1850);
+  }, [clearOrbTimers]);
+
+  useEffect(() => () => clearOrbTimers(), [clearOrbTimers]);
+
+  useEffect(() => {
+    if (executing) {
+      clearOrbTimers();
+      setOrbPhase("running");
+    } else if (prevExecutingRef.current && !executing) {
+      triggerDoneBurst();
+    }
+    prevExecutingRef.current = executing;
+  }, [executing, clearOrbTimers, triggerDoneBurst]);
+
+  useEffect(() => {
+    if (executing) {
+      prevSolvingRef.current = solving;
+      return;
+    }
+    if (solving && !prevSolvingRef.current) {
+      clearOrbTimers();
+      scanStartRef.current = Date.now();
+      setOrbPhase("scanning");
+    } else if (!solving && prevSolvingRef.current) {
+      const elapsed = Date.now() - scanStartRef.current;
+      const minSweepMs = 1350;
+      const remaining = Math.max(0, minSweepMs - elapsed);
+      if (remaining > 0) {
+        scanFinishTimerRef.current = window.setTimeout(() => {
+          scanFinishTimerRef.current = null;
+          triggerDoneBurst();
+        }, remaining);
+      } else {
+        triggerDoneBurst();
+      }
+    }
+    prevSolvingRef.current = solving;
+  }, [solving, executing, clearOrbTimers, triggerDoneBurst]);
 
   useEffect(() => {
     if (!plan && !solving && drives.length > 0) {
@@ -96,13 +175,29 @@ export function AutopilotPage() {
     }
   }, [plan, solving, drives.length, solvePlan]);
 
+  useEffect(() => {
+    if (!recycleBinSummary) {
+      void loadRecycleBins(true);
+    }
+  }, [recycleBinSummary, loadRecycleBins]);
+
   const sysDrive = useMemo(
     () => drives.find((d) => d.isSystemDrive) ?? drives[0] ?? null,
     [drives]
   );
 
-  const otherDrives = useMemo(
-    () => drives.filter((d) => !d.isSystemDrive),
+  const inspectedDrive = useMemo(
+    () =>
+      drives.find((d) => d.letter === inspectedDriveLetter) ?? sysDrive ?? null,
+    [drives, inspectedDriveLetter, sysDrive]
+  );
+
+  const lowSpaceDrives = useMemo(
+    () =>
+      drives.filter((d) => {
+        const ratio = d.totalBytes > 0 ? d.freeBytes / d.totalBytes : 1;
+        return d.freeBytes < 15 * 1024 ** 3 || ratio < 0.1;
+      }),
     [drives]
   );
 
@@ -125,14 +220,31 @@ export function AutopilotPage() {
     }
   };
 
+  const startVisualScanSweep = useCallback(() => {
+    clearOrbTimers();
+    scanStartRef.current = Date.now();
+    setOrbPhase("scanning");
+  }, [clearOrbTimers]);
+
   const handleStrategyChange = (next: SolveStrategy) => {
     setStrategy(next);
+    startVisualScanSweep();
     void solvePlan({ strategy: next, targetGb: 0 });
   };
 
-  const totalDiskBytes = sysDrive?.totalBytes ?? 1;
-  const currentFree = plan?.currentFreeBytes ?? sysDrive?.freeBytes ?? 0;
-  const currentUsed = Math.max(0, totalDiskBytes - currentFree);
+  const handleRescan = () => {
+    if (solving || executing) return;
+    startVisualScanSweep();
+    void solvePlan({ targetGb: 0 });
+  };
+
+  const inspectedTotalBytes = inspectedDrive?.totalBytes ?? 1;
+  const inspectedIsSystem = inspectedDrive?.letter === sysDrive?.letter;
+  const currentFree =
+    inspectedIsSystem && plan
+      ? plan.currentFreeBytes
+      : (inspectedDrive?.freeBytes ?? 0);
+  const currentUsed = Math.max(0, inspectedTotalBytes - currentFree);
 
   const progressPct =
     progress && progress.overallBytesTotal > 0
@@ -144,166 +256,237 @@ export function AutopilotPage() {
         )
       : 0;
 
+  const liveSpeedFactor = useMemo(() => {
+    if (!executing) return 1.15;
+    const mbps = (progress?.speedBytesPerSec ?? 0) / (1024 * 1024);
+    // Maps 0..400 MB/s smoothly onto 1.0..2.1 orbital speed multiplier
+    return Math.min(2.1, 1.0 + mbps / 360);
+  }, [executing, progress?.speedBytesPerSec]);
+
+  const isVisualScanning = orbPhase === "scanning";
+  const isVisualDone = orbPhase === "done";
+
   return (
-    <div className="space-y-6">
-      {/* Large Apple iOS Navigation Title */}
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[28px] font-bold tracking-tight text-[var(--text-primary)]">
-            {isEn ? "Storage" : "Bộ nhớ"}
-          </h1>
-          <p className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
-            {isEn
-              ? "Safe, reversible space cleanup without reinstalling your apps."
-              : "Giải phóng dung lượng an toàn, không cần cài lại ứng dụng."}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          disabled={solving || executing}
-          onClick={() => void solvePlan({ targetGb: 0 })}
-          className="text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 disabled:opacity-40 transition"
-        >
-          {solving
-            ? isEn
-              ? "Scanning..."
-              : "Đang quét..."
-            : isEn
-              ? "Refresh"
-              : "Quét lại"}
-        </button>
-      </div>
-
-      {/* Apple iPhone Storage Multi-Segment Capacity Bar */}
-      {sysDrive && (
-        <div className="space-y-2">
-          <IosStorageBar
-            driveLabel={
-              sysDrive.label
-                ? `${sysDrive.label} (${sysDrive.letter}:)`
-                : `${isEn ? "System Drive" : "Ổ hệ thống"} (${sysDrive.letter}:)`
-            }
-            totalBytes={totalDiskBytes}
-            usedBytes={currentUsed}
-            reclaimableBytes={selectedBytes}
-            isEn={isEn}
-          />
-          {otherDrives.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-2 text-[12.5px] text-[var(--text-muted)]">
-              {otherDrives.map((d) => (
-                <span key={d.letter} className="tabular-nums">
-                  {isEn ? "Drive" : "Ổ"} {d.letter}:{" "}
-                  <strong className="font-medium text-[var(--text-secondary)]">
-                    {formatBytes(d.freeBytes)} {isEn ? "free" : "trống"}
-                  </strong>
+    <div className="space-y-5">
+      {/* 1. Sleek Concept Top Storage Bar with integrated Multi-Drive Switcher */}
+      {inspectedDrive && (
+        <IosStorageBar
+          driveLabel={
+            inspectedDrive.label
+              ? `${inspectedDrive.label} (${inspectedDrive.letter}:)`
+              : `${isEn ? "Local Disk" : "Ổ đĩa"} (${inspectedDrive.letter}:)`
+          }
+          totalBytes={inspectedTotalBytes}
+          usedBytes={currentUsed}
+          reclaimableBytes={inspectedIsSystem ? selectedBytes : 0}
+          isEn={isEn}
+          headerSlot={
+            drives.length >= 2 ? (
+              <div className="inline-flex items-center gap-1 rounded-full bg-[var(--fill-tertiary)] p-0.5">
+                {drives.map((d) => {
+                  const active = inspectedDrive.letter === d.letter;
+                  const low = lowSpaceDrives.some((x) => x.letter === d.letter);
+                  return (
+                    <button
+                      key={d.letter}
+                      type="button"
+                      onClick={() => setInspectedDriveLetter(d.letter)}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold transition focus:outline-none",
+                        active
+                          ? "bg-[var(--seg-active)] text-[var(--text-primary)] shadow-xs"
+                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      )}
+                    >
+                      <span>{d.letter}:</span>
+                      {low && (
+                        <span
+                          aria-label={isEn ? "Low space" : "Sắp đầy"}
+                          className="h-1.5 w-1.5 rounded-full bg-[var(--danger)]"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : undefined
+          }
+          rightSlot={
+            lowSpaceDrives.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("cockpit");
+                  setCockpitSubTab("space_diagnosis");
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-[var(--warn-soft)] px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--warn)] hover:opacity-85 transition"
+              >
+                <AlertTriangle className="h-3 w-3" />
+                <span>
+                  {isEn ? "Diagnose" : "Phân tích đầy ổ"}
                 </span>
-              ))}
-            </div>
-          )}
-        </div>
+              </button>
+            ) : undefined
+          }
+        />
       )}
 
-      {/* Single Calm Hero Action Card — 1 Clear Primary Button */}
+      {/* 2. Centerpiece Liquid Glass Hero Card (Concept v5.0 1:1 Composition) */}
       {!executing ? (
-        <section className="surface-card rounded-2xl p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-[13px] font-medium text-[var(--text-muted)]">
-                {isEn ? "Ready to free safely" : "Sẵn sàng giải phóng an toàn"}
-              </p>
-              <p className="text-[32px] font-bold leading-none tracking-tight tabular-nums text-[var(--text-primary)]">
-                {selectedBytes > 0 ? `+${formatBytes(selectedBytes)}` : "0 MB"}
-              </p>
+        <section className="surface-hero-glass rounded-2xl px-6 py-6">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-5">
+            {/* Left + Center: Floating Volumetric 3D Orb + Rolling Metric + Strategy Pill */}
+            <div className="flex min-w-0 flex-1 items-center gap-5">
+              <LivingCareOrb
+                state={orbPhase}
+                size={128}
+                burstKey={orbBurstKey}
+                speedFactor={liveSpeedFactor}
+                onClick={handleRescan}
+                ariaLabel={isEn ? "Rescan storage" : "Quét lại bộ nhớ"}
+              />
+
+              <div className="min-w-0 space-y-2.5">
+                <div>
+                  <p className="text-[36px] font-bold leading-none tracking-tight text-[var(--text-primary)]">
+                    <AnimatedBytesText bytes={selectedBytes} />
+                  </p>
+                  <p className="mt-1.5 flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)]">
+                    {isVisualScanning ? (
+                      <>
+                        <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--accent)]" />
+                        <span>
+                          {isEn
+                            ? "Scanning storage & safe caches..."
+                            : "Đang quét ổ đĩa & bộ đệm an toàn..."}
+                        </span>
+                      </>
+                    ) : isVisualDone ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[var(--ok)]" />
+                        <span className="text-[var(--ok)]">
+                          {isEn
+                            ? "Scan complete · ready to reclaim"
+                            : "Quét xong · sẵn sàng giải phóng"}
+                        </span>
+                      </>
+                    ) : (
+                      <span>
+                        {isEn
+                          ? "Reclaimable space found"
+                          : "Dung lượng có thể giải phóng an toàn"}
+                      </span>
+                    )}
+                  </p>
+                </div>
+
+                {/* Strategy Segmented Pill directly beneath metric (Concept 1:1) */}
+                <IosSegmentedControl<SolveStrategy>
+                  value={strategy}
+                  onChange={handleStrategyChange}
+                  options={[
+                    { id: "CONSERVATIVE", label: isEn ? "Quick" : "Nhẹ nhàng" },
+                    { id: "BALANCED", label: isEn ? "Smart" : "Khuyên dùng" },
+                    { id: "MAXIMUM", label: isEn ? "Deep" : "Tối đa" },
+                  ]}
+                />
+              </div>
             </div>
 
-            <button
-              type="button"
-              disabled={solving || selectedIds.length === 0}
-              onClick={() => void executePlan()}
-              className="btn-ios-primary inline-flex items-center gap-2 px-6 py-3 text-[15px]"
-            >
-              <Sparkles className="h-4 w-4" />
-              <span>{isEn ? "Free Space Now" : "Giải phóng ngay"}</span>
-            </button>
-          </div>
+            {/* Right: Luminous Vermilion Primary CTA + Subtle Rescan / Vault Controls */}
+            <div className="flex shrink-0 flex-col items-end gap-2.5">
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.97 }}
+                disabled={solving || selectedIds.length === 0}
+                onClick={() => void executePlan()}
+                className="btn-ios-primary inline-flex items-center justify-center px-6 py-3 text-[14.5px] tracking-tight"
+              >
+                <span>{isEn ? "Free Space Now" : "Giải phóng ngay"}</span>
+              </motion.button>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 hairline-t pt-4">
-            <IosSegmentedControl<SolveStrategy>
-              value={strategy}
-              onChange={handleStrategyChange}
-              options={[
-                { id: "CONSERVATIVE", label: isEn ? "Light" : "Nhẹ nhàng" },
-                { id: "BALANCED", label: isEn ? "Recommended" : "Khuyên dùng" },
-                { id: "MAXIMUM", label: isEn ? "Maximum" : "Tối đa" },
-              ]}
-            />
-
-            <div className="text-[12.5px] text-[var(--text-secondary)]">
-              {plan?.singleDriveMode ? (
-                <span>
-                  {isEn
-                    ? "Single-drive mode (in-place compression)"
-                    : "Chế độ 1 ổ đĩa (nén tại chỗ)"}
-                </span>
-              ) : (
-                <span>
-                  {isEn ? "Saving to" : "Lưu sang"}{" "}
-                  <span className="font-medium text-[var(--text-primary)]">
-                    {targetRoot || "D:\\DriveShift_Vault"}
-                  </span>{" "}
-                  ·{" "}
-                  <button
-                    type="button"
-                    onClick={() => void handlePickVault()}
-                    className="font-medium text-[var(--accent)] hover:underline"
-                  >
-                    {isEn ? "Change" : "Đổi"}
-                  </button>
-                </span>
-              )}
+              <div className="flex items-center gap-3 text-[12px] text-[var(--text-muted)]">
+                <button
+                  type="button"
+                  disabled={solving || executing}
+                  onClick={handleRescan}
+                  className="inline-flex items-center gap-1 font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] disabled:opacity-40 transition"
+                >
+                  <RefreshCw
+                    className={cn(
+                      "h-3 w-3",
+                      isVisualScanning && "animate-spin text-[var(--accent)]"
+                    )}
+                  />
+                  <span>{isEn ? "Rescan" : "Quét lại"}</span>
+                </button>
+                {!plan?.singleDriveMode && (
+                  <>
+                    <span className="opacity-40">·</span>
+                    <button
+                      type="button"
+                      onClick={() => void handlePickVault()}
+                      title={targetRoot || "D:\\DriveShift_Vault"}
+                      className="max-w-[155px] truncate font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] transition"
+                    >
+                      {isEn ? "To " : "Lưu: "}
+                      {(targetRoot || "D:\\DriveShift_Vault").replace(
+                        /\\DriveShift_Vault$/i,
+                        ""
+                      )}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </section>
       ) : (
-        /* Live Progress Card while running */
-        <section className="surface-card rounded-2xl p-6 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[15px] font-semibold text-[var(--text-primary)]">
-                {progress
-                  ? isEn
-                    ? progress.stepTitleEn
-                    : progress.stepTitleVi
-                  : isEn
-                    ? "Freeing space..."
-                    : "Đang giải phóng dung lượng..."}
-              </p>
-              <p className="mt-0.5 text-[12.5px] tabular-nums text-[var(--text-secondary)]">
-                {progress
-                  ? `${progressPct}% · ${
-                      progress.speedBytesPerSec > 0
-                        ? formatSpeed(progress.speedBytesPerSec)
-                        : isEn
-                          ? "Verifying"
-                          : "Đang xác minh"
-                    }${
-                      progress.etaSeconds
-                        ? ` · ${formatEta(progress.etaSeconds)}`
-                        : ""
-                    }`
-                  : isEn
-                    ? "Preparing..."
-                    : "Đang chuẩn bị..."}
-              </p>
+        /* Live Progress Hero Card with Active Running Orb Vortex */
+        <section className="surface-hero-glass rounded-2xl px-6 py-5 space-y-4">
+          <div className="relative z-10 flex items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-4">
+              <LivingCareOrb
+                state="running"
+                size={92}
+                burstKey={orbBurstKey}
+                speedFactor={liveSpeedFactor}
+              />
+              <div className="min-w-0">
+                <p className="truncate text-[15.5px] font-semibold text-[var(--text-primary)]">
+                  {progress
+                    ? isEn
+                      ? progress.stepTitleEn
+                      : progress.stepTitleVi
+                    : isEn
+                      ? "Freeing space safely..."
+                      : "Đang giải phóng dung lượng..."}
+                </p>
+                <p className="mt-0.5 text-[12.5px] tabular-nums text-[var(--text-secondary)]">
+                  {progress
+                    ? `${progressPct}% · ${
+                        progress.speedBytesPerSec > 0
+                          ? formatSpeed(progress.speedBytesPerSec)
+                          : isEn
+                            ? "Verifying BLAKE3"
+                            : "Đang xác minh BLAKE3"
+                      }${
+                        progress.etaSeconds
+                          ? ` · ${formatEta(progress.etaSeconds)}`
+                          : ""
+                      }`
+                    : isEn
+                      ? "Preparing..."
+                      : "Đang chuẩn bị..."}
+                </p>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                onClick={() =>
-                  void (paused ? resumePlan() : pausePlan())
-                }
+                onClick={() => void (paused ? resumePlan() : pausePlan())}
                 className="btn-ios-secondary inline-flex items-center gap-1.5 px-4 py-2 text-[13px]"
               >
                 {paused ? (
@@ -329,9 +512,9 @@ export function AutopilotPage() {
             </div>
           </div>
 
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--fill-tertiary)]">
+          <div className="relative z-10 h-2 w-full overflow-hidden rounded-full bg-[var(--fill-tertiary)]">
             <div
-              className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-[#ff6c2c] to-[#ea4e17] transition-all duration-300"
               style={{ width: `${Math.max(4, progressPct)}%` }}
             />
           </div>
@@ -340,13 +523,13 @@ export function AutopilotPage() {
 
       {/* Calm Completion Banner with 1-Tap Undo */}
       {lastReport && !executing && (
-        <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-4">
+        <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3.5">
           <div className="flex items-center gap-3">
-            <IosAppIcon color="green">
-              <CheckCircle2 className="h-4 w-4" />
-            </IosAppIcon>
+            <IosGlassIcon active>
+              <CheckCircle2 className="h-4 w-4 text-[var(--ok)]" />
+            </IosGlassIcon>
             <div>
-              <p className="text-[14.5px] font-semibold text-[var(--text-primary)]">
+              <p className="text-[14px] font-semibold text-[var(--text-primary)]">
                 {lastReport.cancelled
                   ? isEn
                     ? "Stopped safely"
@@ -355,7 +538,7 @@ export function AutopilotPage() {
                     ? `Freed ${formatBytes(lastReport.totalReclaimedBytes)}`
                     : `Đã giải phóng ${formatBytes(lastReport.totalReclaimedBytes)}`}
               </p>
-              <p className="text-[12.5px] text-[var(--text-secondary)]">
+              <p className="text-[12px] text-[var(--text-secondary)]">
                 {isEn
                   ? `${lastReport.succeededCount} completed · all data verified`
                   : `Hoàn tất ${lastReport.succeededCount} mục · dữ liệu nguyên vẹn`}
@@ -368,7 +551,7 @@ export function AutopilotPage() {
               type="button"
               disabled={rollingBack}
               onClick={() => void rollbackSession(lastReport.sessionId)}
-              className="btn-ios-secondary inline-flex items-center gap-1.5 px-4 py-2 text-[13px]"
+              className="btn-ios-secondary inline-flex items-center gap-1.5 px-4 py-1.5 text-[12.5px]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>{isEn ? "Undo" : "Hoàn tác"}</span>
@@ -377,24 +560,23 @@ export function AutopilotPage() {
         </div>
       )}
 
-      {/* iOS Inset Grouped Recommendations List */}
+      {/* 3. Concept Monochrome Frosted-Glass Recommendations List */}
       <IosSection
-        title={isEn ? "Recommendations" : "Đề xuất dọn dẹp"}
         footer={
           isEn
             ? "Toggle off anything you prefer to keep untouched. Deleted caches always go to Windows Recycle Bin."
-            : "Bạn có thể gạt tắt bất kỳ mục nào không muốn đụng tới. Bộ đệm và rác luôn được đưa vào Thùng rác Windows."
+            : "Gạt tắt bất kỳ mục nào bạn muốn giữ nguyên. Bộ đệm và rác luôn được đưa vào Thùng rác Windows."
         }
       >
         {!plan || plan.steps.length === 0 ? (
-          <div className="px-5 py-8 text-center text-[14px] text-[var(--text-secondary)]">
-            {solving
+          <div className="px-5 py-7 text-center text-[14px] text-[var(--text-secondary)]">
+            {solving || isVisualScanning
               ? isEn
-                ? "Checking your storage..."
-                : "Đang phân tích bộ nhớ máy tính..."
+                ? "Scanning safe optimization opportunities..."
+                : "Đang phân tích các mục tối ưu an toàn..."
               : isEn
-                ? "Your system drive looks clean!"
-                : "Ổ C: của bạn hiện rất gọn gàng!"}
+                ? "Your system drive looks super clean!"
+                : "Ổ hệ thống của bạn hiện rất gọn gàng!"}
           </div>
         ) : (
           plan.steps.map((step) => {
@@ -402,7 +584,7 @@ export function AutopilotPage() {
             return (
               <IosListRow
                 key={step.id}
-                icon={stepIcon(step)}
+                icon={stepGlassIcon(step, false)}
                 title={isEn ? step.titleEn : step.titleVi}
                 subtitle={isEn ? step.reasonEn : step.reasonVi}
                 value={formatBytes(step.reclaimableBytes)}
@@ -420,13 +602,60 @@ export function AutopilotPage() {
         )}
       </IosSection>
 
-      {/* Quick Everyday Tools — Direct Chevron Navigation */}
-      <IosSection title={isEn ? "More Ways to Free Space" : "Giải phóng chuyên sâu"}>
+      {/* 4. Quick Everyday Tools — Monochrome Glass Consistency */}
+      <IosSection title={isEn ? "Deep Optimizers" : "Công cụ chuyên sâu"}>
+        {recycleBinSummary && recycleBinSummary.totalBytes >= 500 * 1024 * 1024 && (
+          <IosListRow
+            icon={
+              <IosGlassIcon>
+                <Trash2 className="h-4 w-4" />
+              </IosGlassIcon>
+            }
+            title={
+              isEn
+                ? "Windows Recycle Bin & Dev Build Caches"
+                : "Thùng rác Windows & Rác biên dịch Dev"
+            }
+            subtitle={
+              isEn
+                ? `${recycleBinSummary.totalItems.toLocaleString()} item(s) waiting in Recycle Bin`
+                : `${recycleBinSummary.totalItems.toLocaleString()} mục đang nằm trong Thùng rác các ổ đĩa`
+            }
+            value={formatBytes(recycleBinSummary.totalBytes)}
+            chevron
+            onClick={() => {
+              setActiveTab("cockpit");
+              setCockpitSubTab("space_diagnosis");
+            }}
+          />
+        )}
         <IosListRow
           icon={
-            <IosAppIcon color="indigo">
+            <IosGlassIcon>
+              <Globe className="h-4 w-4" />
+            </IosGlassIcon>
+          }
+          title={
+            isEn
+              ? "Browser Cleaner & SQLite Speedup"
+              : "Dọn Trình duyệt & Tối ưu SQLite"
+          }
+          subtitle={
+            isEn
+              ? "Vivaldi, Chrome, Edge, Brave, Firefox — keeps passwords & bookmarks safe"
+              : "Vivaldi, Chrome, Edge, Brave, Firefox — bảo vệ tuyệt đối mật khẩu & dấu trang"
+          }
+          chevron
+          onClick={() => {
+            setActiveTab("cockpit");
+            setCockpitSubTab("browsers");
+          }}
+        />
+        <IosListRow
+          icon={
+            <IosGlassIcon>
               <Gamepad2 className="h-4 w-4" />
-            </IosAppIcon>
+            </IosGlassIcon>
           }
           title={isEn ? "Move PC Games Safely" : "Chuyển Game sang ổ khác"}
           subtitle={
@@ -442,9 +671,9 @@ export function AutopilotPage() {
         />
         <IosListRow
           icon={
-            <IosAppIcon color="pink">
+            <IosGlassIcon>
               <Images className="h-4 w-4" />
-            </IosAppIcon>
+            </IosGlassIcon>
           }
           title={isEn ? "Clean Similar & Blurry Photos" : "Lọc Ảnh trùng & Ảnh mờ"}
           subtitle={
@@ -460,9 +689,9 @@ export function AutopilotPage() {
         />
         <IosListRow
           icon={
-            <IosAppIcon color="teal">
+            <IosGlassIcon>
               <Archive className="h-4 w-4" />
-            </IosAppIcon>
+            </IosGlassIcon>
           }
           title={
             isEn

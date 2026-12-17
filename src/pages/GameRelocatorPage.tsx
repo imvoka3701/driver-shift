@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Square,
 } from "lucide-react";
+import gameBoostImg from "../assets/visuals/game-boost.jpg";
 import {
   IosAppIcon,
   IosSection,
@@ -110,8 +111,8 @@ export function GameRelocatorPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
           <h1 className="text-[26px] font-bold tracking-tight text-[var(--text-primary)]">
             {isEn ? "Move Games Safely" : "Chuyển Game sang ổ khác"}
           </h1>
@@ -122,24 +123,54 @@ export function GameRelocatorPage() {
           </p>
         </div>
 
-        {gameBusy ? (
-          <button
-            type="button"
-            onClick={() => void cancelActiveGameOp()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--danger-soft)] px-4 py-1.5 text-[13px] font-semibold text-[var(--danger)]"
-          >
-            <Square className="h-3 w-3" />
-            <span>{isEn ? "Stop" : "Dừng"}</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void discoverGames()}
-            className="text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 transition"
-          >
-            {isEn ? "Rescan" : "Quét lại"}
-          </button>
-        )}
+        <div className="shrink-0 pt-1.5">
+          {gameBusy ? (
+            <button
+              type="button"
+              onClick={() => void cancelActiveGameOp()}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--danger-soft)] px-4 py-1.5 text-[13px] font-semibold text-[var(--danger)]"
+            >
+              <Square className="h-3 w-3" />
+              <span>{isEn ? "Stop" : "Dừng"}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void discoverGames()}
+              className="text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 transition"
+            >
+              {isEn ? "Rescan" : "Quét lại"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Studio 3D Game Relocator Visual Banner */}
+      <div className="surface-hero-glass relative h-[126px] w-full overflow-hidden rounded-2xl bg-[#13161E]">
+        <img
+          src={gameBoostImg}
+          alt=""
+          draggable={false}
+          className="h-full w-full object-cover object-center opacity-90"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#0C0E13]/88 via-[#0C0E13]/55 to-transparent" />
+        <div className="absolute inset-0 flex items-center px-6">
+          <div className="max-w-md space-y-1">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-md">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#FF5A1F]" />
+              <span>
+                {isEn
+                  ? "Native Manifest Sync · BLAKE3 Verified"
+                  : "Đồng bộ Launcher gốc · Xác minh BLAKE3"}
+              </span>
+            </span>
+            <p className="text-[15.5px] font-bold text-white leading-snug">
+              {isEn
+                ? "Zero re-download. Anti-Cheat stays untouched on C:."
+                : "Không tải lại hàng chục GB. Riot Vanguard luôn an toàn trên C:."}
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* Calm Destination & Safety Settings Card */}

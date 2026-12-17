@@ -63,6 +63,12 @@ export function TitleBar() {
         >
           DriveShift
         </span>
+        <span
+          data-tauri-drag-region
+          className="text-[11.5px] font-medium text-[var(--text-muted)]"
+        >
+          v5.0
+        </span>
       </div>
 
       {/* Center: Clean Spotlight-style Search Pill */}

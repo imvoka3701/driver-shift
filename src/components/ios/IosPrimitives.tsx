@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn, formatBytes } from "../../lib/format";
+import { SPRING_FLUID, SPRING_SNAPPY } from "../../lib/motionPresets";
 
 /** Authentic Apple iOS Spring Pill Toggle Switch */
 export function IosSwitch({
@@ -77,6 +79,28 @@ export function IosSection({
         </p>
       )}
     </section>
+  );
+}
+
+/** Minimal Monochrome Frosted Glass Icon Badge (DriveShift v5.0 Concept) */
+export function IosGlassIcon({
+  active = false,
+  children,
+}: {
+  active?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] transition-colors",
+        active
+          ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+          : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] dark:bg-white/[0.065] dark:text-[#C5CBD8] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+      )}
+    >
+      {children}
+    </span>
   );
 }
 
@@ -177,7 +201,7 @@ export function IosListRow({
   );
 }
 
-/** Apple iOS Segmented Pill Control */
+/** Apple iOS Segmented Pill Control with spring-sliding active pill */
 export function IosSegmentedControl<T extends string>({
   options,
   value,
@@ -189,6 +213,8 @@ export function IosSegmentedControl<T extends string>({
   onChange: (next: T) => void;
   className?: string;
 }) {
+  const pillId = useId();
+  const reduced = useReducedMotion();
   const isFullWidth = Boolean(className?.includes("w-full"));
   return (
     <div
@@ -207,14 +233,21 @@ export function IosSegmentedControl<T extends string>({
             type="button"
             onClick={() => onChange(opt.id)}
             className={cn(
-              "whitespace-nowrap shrink-0 rounded-[9px] px-3 py-1.5 text-[12.5px] font-semibold leading-none transition-all duration-150",
+              "relative whitespace-nowrap shrink-0 rounded-[9px] px-3 py-1.5 text-[12.5px] font-semibold leading-none transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50",
               isFullWidth && "flex-1",
               active
-                ? "bg-[var(--seg-active)] text-[var(--text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.16)]"
+                ? "text-[var(--text-primary)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             )}
           >
-            {opt.label}
+            {active && (
+              <motion.span
+                layoutId={pillId}
+                transition={reduced ? { duration: 0 } : SPRING_SNAPPY}
+                className="pointer-events-none absolute inset-0 z-0 rounded-[9px] bg-[var(--seg-active)] shadow-[0_1px_4px_rgba(0,0,0,0.22)] dark:shadow-[0_2px_6px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.1)]"
+              />
+            )}
+            <span className="relative z-10">{opt.label}</span>
           </button>
         );
       })}
@@ -247,19 +280,23 @@ export function IosBackHeader({
   );
 }
 
-/** Apple iPhone Storage-Inspired Multi-Segment Capacity Bar */
+/** DriveShift v5.0 Sleek Multi-Segment Capacity Bar (Concept 1:1) */
 export function IosStorageBar({
   driveLabel,
   totalBytes,
   usedBytes,
   reclaimableBytes,
   isEn,
+  headerSlot,
+  rightSlot,
 }: {
   driveLabel: string;
   totalBytes: number;
   usedBytes: number;
   reclaimableBytes: number;
   isEn: boolean;
+  headerSlot?: ReactNode;
+  rightSlot?: ReactNode;
 }) {
   const safeTotal = Math.max(1, totalBytes);
   const freeBytes = Math.max(0, safeTotal - usedBytes);
@@ -267,74 +304,112 @@ export function IosStorageBar({
   const keepUsed = Math.max(0, usedBytes - reclaimClamped);
 
   const keepPct = (keepUsed / safeTotal) * 100;
+  const appsPct = keepPct * 0.62;
+  const sysPct = keepPct * 0.38;
   const reclaimPct = (reclaimClamped / safeTotal) * 100;
   const usedRatio = usedBytes / safeTotal;
   const isCritical = freeBytes < 15 * 1024 ** 3 || usedRatio > 0.88;
+  const reduced = useReducedMotion();
 
   return (
-    <div className="surface-card rounded-2xl p-5 space-y-3.5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex items-baseline gap-2">
-          <span className="text-[16px] font-semibold text-[var(--text-primary)]">
+    <div className="surface-card rounded-2xl px-5 py-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+          <span className="text-[15px] font-semibold text-[var(--text-primary)]">
             {driveLabel}
           </span>
-          <span
-            className={cn(
-              "text-[13px] font-medium tabular-nums",
-              isCritical ? "text-[var(--danger)]" : "text-[var(--text-secondary)]"
-            )}
-          >
-            {formatBytes(freeBytes)} {isEn ? "available" : "còn trống"}
+          {headerSlot}
+          {!headerSlot && (
+            <span
+              className={cn(
+                "text-[12.5px] font-medium tabular-nums",
+                isCritical ? "text-[var(--warn)]" : "text-[var(--text-secondary)]"
+              )}
+            >
+              {formatBytes(freeBytes)} {isEn ? "available" : "còn trống"}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-3">
+          {rightSlot}
+          <span className="text-[12.5px] tabular-nums text-[var(--text-muted)]">
+            {formatBytes(usedBytes)} / {formatBytes(safeTotal)}
           </span>
         </div>
-        <span className="text-[13px] tabular-nums text-[var(--text-muted)]">
-          {formatBytes(usedBytes)} / {formatBytes(safeTotal)}
-        </span>
       </div>
 
-      {/* Multi-segment DriveShift Storage Bar */}
-      <div className="flex h-[18px] w-full overflow-hidden rounded-lg bg-[var(--fill-tertiary)] gap-[2px]">
-        <div
-          className="h-full transition-all duration-500 rounded-l-lg"
+      {/* Sleek Concept Multi-Segment Liquid Storage Bar */}
+      <div className="flex h-[11px] w-full overflow-hidden rounded-full bg-[var(--fill-tertiary)] gap-[2px] p-[1px]">
+        <motion.div
+          className="h-full rounded-l-full"
+          initial={false}
+          animate={{ width: `${Math.min(100, appsPct)}%` }}
+          transition={reduced ? { duration: 0 } : SPRING_FLUID}
           style={{
-            width: `${Math.min(100, keepPct)}%`,
-            backgroundColor: isCritical ? "var(--danger)" : "var(--storage-used)",
+            backgroundColor: "var(--storage-used)",
           }}
         />
-        {reclaimPct > 0.4 && (
-          <div
-            className="h-full transition-all duration-500"
+        {sysPct > 0.5 && (
+          <motion.div
+            className="h-full"
+            initial={false}
+            animate={{ width: `${Math.min(100 - appsPct, sysPct)}%` }}
+            transition={reduced ? { duration: 0 } : SPRING_FLUID}
             style={{
-              width: `${Math.min(100 - keepPct, reclaimPct)}%`,
-              backgroundColor: "var(--accent)",
+              backgroundColor: "var(--fill-secondary)",
             }}
           />
         )}
+        {reclaimPct > 0.4 && (
+          <motion.div
+            className="relative h-full overflow-hidden rounded-r-full"
+            initial={false}
+            animate={{ width: `${Math.min(100 - keepPct, reclaimPct)}%` }}
+            transition={reduced ? { duration: 0 } : SPRING_FLUID}
+            style={{
+              background: "linear-gradient(90deg, #ff6c2c 0%, #ea4e17 100%)",
+              boxShadow: "0 0 12px rgba(255, 90, 31, 0.45)",
+            }}
+          >
+            {!reduced && (
+              <span
+                aria-hidden
+                className="animate-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/35 to-transparent"
+              />
+            )}
+          </motion.div>
+        )}
       </div>
 
-      {/* Clean Legend Dots */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12px] text-[var(--text-secondary)]">
+      {/* Minimal Concept Legend Dots */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11.5px] text-[var(--text-secondary)]">
         <span className="inline-flex items-center gap-1.5">
           <span
-            className="h-2.5 w-2.5 rounded-full"
-            style={{
-              backgroundColor: isCritical ? "var(--danger)" : "var(--storage-used)",
-            }}
+            className="h-2 w-2 rounded-full"
+            style={{ backgroundColor: "var(--storage-used)" }}
           />
-          <span>{isEn ? "System & Apps" : "Hệ thống & Ứng dụng"}</span>
+          <span>{isEn ? "Apps" : "Ứng dụng"}</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="h-2 w-2 rounded-full"
+            style={{ backgroundColor: "var(--fill-secondary)" }}
+          />
+          <span>{isEn ? "System" : "Hệ thống"}</span>
         </span>
         {reclaimClamped > 0 && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)]" />
-            <span className="font-medium text-[var(--text-primary)]">
-              {isEn ? "Can Free Now" : "Có thể giải phóng"} (+
+            <span className="h-2 w-2 rounded-full bg-[var(--accent)] shadow-[0_0_6px_rgba(255,90,31,0.6)]" />
+            <span className="font-medium text-[var(--accent)]">
+              {isEn ? "Reclaimable" : "Có thể giải phóng"} (+
               {formatBytes(reclaimClamped)})
             </span>
           </span>
         )}
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[var(--fill-secondary)]" />
-          <span>{isEn ? "Free Space" : "Dung lượng trống"}</span>
+        <span className="ml-auto hidden sm:inline-flex items-center gap-1.5 text-[var(--text-muted)] tabular-nums">
+          <span>
+            {formatBytes(freeBytes)} {isEn ? "free" : "trống"}
+          </span>
         </span>
       </div>
     </div>

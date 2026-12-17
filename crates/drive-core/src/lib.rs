@@ -14,10 +14,12 @@
 //! - Per-user (`HKCU`) Windows Explorer right-click Context Menu integration (`asInvoker`)
 
 pub mod autopilot;
+pub mod browser_cleaner;
 pub mod cleaner;
 pub mod compactor;
 pub mod db;
 pub mod dedup;
+pub mod dev_artifacts;
 pub mod engine;
 pub mod error;
 pub mod game_relocator;
@@ -27,10 +29,14 @@ pub mod leftovers;
 pub mod media_dedup;
 pub mod models;
 pub mod presets;
+pub mod recycle_mgr;
 pub mod safety;
 pub mod scanner;
 pub mod security;
 pub mod solver;
+pub mod space_audit;
+pub mod startup_mgr;
+pub mod unlocker;
 pub mod vault_portable;
 pub mod watchdog;
 pub mod win_api;

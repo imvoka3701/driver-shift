@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   AlertCircle,
   Archive,
@@ -13,9 +13,9 @@ import { CrashRecoveryModal } from "./components/CrashRecoveryModal";
 import { LockResolveModal } from "./components/LockResolveModal";
 import { ProgressDrawer } from "./components/ProgressDrawer";
 import { TitleBar } from "./components/TitleBar";
-import { IosAppIcon } from "./components/ios/IosPrimitives";
-import { cn, formatBytes } from "./lib/format";
+import { cn } from "./lib/format";
 import { useLanguage } from "./lib/i18n";
+import { AnimatedBytesText, SPRING_SNAPPY } from "./lib/motionPresets";
 import { onNativeDragDrop, subscribeCoreEvents } from "./lib/tauri";
 import { AutopilotPage } from "./pages/AutopilotPage";
 import { CockpitPage } from "./pages/CockpitPage";
@@ -41,6 +41,7 @@ export default function App() {
   const drawerVisible = useAppStore((s) => s.drawerVisible);
   const lang = useLanguage();
   const isEn = lang === "en";
+  const reducedMotion = useReducedMotion();
 
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -214,7 +215,7 @@ export default function App() {
             </button>
           )}
 
-          <nav className="flex-1 space-y-1">
+          <nav className="flex-1 space-y-1.5">
             {navItems.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -224,22 +225,26 @@ export default function App() {
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
                   className={cn(
-                    "flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors duration-150",
+                    "relative flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60",
                     active
-                      ? "bg-[var(--accent)] text-white shadow-[0_4px_12px_rgba(234,78,23,0.28)]"
-                      : "text-[var(--text-primary)] hover:bg-[var(--fill-tertiary)]"
+                      ? "text-white"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--text-primary)]"
                   )}
                 >
-                  <span className="flex min-w-0 items-center gap-3">
-                    {active ? (
-                      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-white/20 text-white">
-                        <Icon className="h-4 w-4" />
-                      </span>
-                    ) : (
-                      <IosAppIcon color={tab.color}>
-                        <Icon className="h-4 w-4" />
-                      </IosAppIcon>
-                    )}
+                  {active && (
+                    <motion.span
+                      layoutId="sidebar-active-pill"
+                      transition={reducedMotion ? { duration: 0 } : SPRING_SNAPPY}
+                      className="pointer-events-none absolute inset-0 z-0 rounded-xl bg-gradient-to-b from-[#FF6C2C] to-[#EA4E17] shadow-[0_6px_20px_rgba(234,78,23,0.38),inset_0_1px_0_rgba(255,255,255,0.22)]"
+                    />
+                  )}
+                  <span className="relative z-10 flex min-w-0 items-center gap-3">
+                    <Icon
+                      className={cn(
+                        "h-[17px] w-[17px] shrink-0 transition-colors",
+                        active ? "text-white" : "text-[var(--text-muted)]"
+                      )}
+                    />
                     <span className="truncate text-[14px] font-medium">
                       {tab.label}
                     </span>
@@ -248,7 +253,7 @@ export default function App() {
                   {typeof tab.badge === "number" && tab.badge > 0 && (
                     <span
                       className={cn(
-                        "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums",
+                        "relative z-10 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums",
                         active
                           ? "bg-white/25 text-white"
                           : "bg-[var(--danger)] text-white"
@@ -262,20 +267,20 @@ export default function App() {
             })}
           </nav>
 
-          {/* Subtle Calm Summary Footer */}
+          {/* Minimal Concept Footer Card */}
           {totalReclaimedBytes > 0 && (
             <button
               type="button"
               onClick={() => setActiveTab("vault")}
-              className="surface-card mt-4 w-full rounded-2xl p-3.5 text-left transition hover:opacity-90"
+              className="surface-card mt-4 w-full rounded-2xl p-3.5 text-left transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50"
             >
               <p className="text-[11.5px] font-medium text-[var(--text-muted)]">
-                {isEn ? "Space Saved" : "Đã giải phóng"}
+                {isEn ? "Total Saved" : "Đã giải phóng"}
               </p>
-              <p className="mt-0.5 text-[18px] font-bold tracking-tight tabular-nums text-[var(--accent)]">
-                {formatBytes(totalReclaimedBytes)}
+              <p className="mt-0.5 text-[20px] font-bold tracking-tight text-[var(--accent)]">
+                <AnimatedBytesText bytes={totalReclaimedBytes} prefix="" />
               </p>
-              <p className="text-[11.5px] text-[var(--text-secondary)]">
+              <p className="text-[11px] text-[var(--text-muted)]">
                 {relocatedItems.length}{" "}
                 {isEn ? "folders protected" : "thư mục an toàn"}
               </p>

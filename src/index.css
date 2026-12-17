@@ -44,8 +44,8 @@
     --bg-card: #181b22;
     --bg-elevated: rgba(255, 255, 255, 0.07);
     --fill-secondary: rgba(255, 255, 255, 0.16);
-    --fill-tertiary: rgba(255, 255, 255, 0.09);
-    --seg-active: #282d38;
+    --fill-tertiary: rgba(255, 255, 255, 0.065);
+    --seg-active: #363c4a;
     --border-subtle: rgba(255, 255, 255, 0.08);
     --border-strong: rgba(255, 255, 255, 0.16);
     --text-primary: #f4f5f7;
@@ -91,11 +91,55 @@
   }
 }
 
-/* Apple iOS Grouped Inset Surface — zero harsh borders */
+/* Apple iOS Grouped Inset Surface — refined Liquid Glass depth */
 .surface-card {
   background-color: var(--bg-card);
   box-shadow: var(--card-shadow);
   border: none;
+}
+
+.dark .surface-card {
+  background: linear-gradient(180deg, rgba(28, 32, 41, 0.9) 0%, rgba(22, 25, 32, 0.95) 100%);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 0.5px rgba(255, 255, 255, 0.07);
+}
+
+/* DriveShift v5.0 Liquid Glass Hero Card — Concept warm bottom ambient glow */
+.surface-hero-glass {
+  position: relative;
+  background: linear-gradient(180deg, #ffffff 0%, #fcf9f4 100%);
+  box-shadow: 0 6px 24px rgba(20, 22, 26, 0.06), inset 0 -1.5px 0 rgba(234, 78, 23, 0.25);
+  border: none;
+  overflow: hidden;
+}
+
+.surface-hero-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 62% 38% at 50% 106%,
+    rgba(234, 78, 23, 0.12) 0%,
+    transparent 70%
+  );
+}
+
+.dark .surface-hero-glass {
+  background: linear-gradient(180deg, rgba(31, 35, 46, 0.92) 0%, rgba(19, 22, 29, 0.98) 100%);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1.5px 0 rgba(255, 114, 52, 0.52),
+    0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+
+.dark .surface-hero-glass::after {
+  background: radial-gradient(
+    ellipse 68% 46% at 50% 108%,
+    rgba(255, 95, 31, 0.32) 0%,
+    rgba(234, 78, 23, 0.1) 48%,
+    transparent 74%
+  );
 }
 
 .surface-elevated {
@@ -133,21 +177,21 @@
   );
 }
 
-/* Primary DriveShift Vermilion Pill Button */
+/* Primary DriveShift Vermilion Gradient Pill Button (Concept v5.0 Glow) */
 .btn-vermilion,
 .btn-ios-primary {
-  background-color: var(--accent);
+  background: linear-gradient(180deg, #ff6c2c 0%, #ea4e17 100%);
   color: #ffffff;
   font-weight: 600;
   border-radius: 9999px;
-  box-shadow: 0 2px 10px rgba(234, 78, 23, 0.24);
-  transition: background-color 150ms ease, transform 120ms ease, box-shadow 150ms ease, opacity 150ms ease;
+  box-shadow: 0 6px 20px rgba(234, 78, 23, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  transition: filter 150ms ease, transform 120ms ease, box-shadow 150ms ease, opacity 150ms ease;
 }
 
 .btn-vermilion:hover:not(:disabled),
 .btn-ios-primary:hover:not(:disabled) {
-  background-color: var(--accent-hover);
-  box-shadow: 0 4px 14px rgba(234, 78, 23, 0.34);
+  filter: brightness(1.06);
+  box-shadow: 0 8px 26px rgba(255, 90, 31, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .btn-vermilion:active:not(:disabled),

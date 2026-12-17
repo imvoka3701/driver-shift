@@ -16,6 +16,9 @@ import type {
   AutopilotPlan,
   AutopilotRule,
   AutopilotStepProgress,
+  BrowserCleanRequest,
+  BrowserCleanResult,
+  BrowserSecurityAudit,
   CacheCleanResult,
   CloseResult,
   CompressionAlgorithm,
@@ -25,6 +28,7 @@ import type {
   DedupResolutionRequest,
   DedupResolutionResult,
   DetectedPreset,
+  DevArtifactPurgeResult,
   DriveInfo,
   DropInspection,
   DuplicateScanReport,
@@ -36,6 +40,7 @@ import type {
   LeftoverCleanupResult,
   LockingProcess,
   MoveMode,
+  MultiDriveDiagnosisReport,
   ParsedIntent,
   PhotoResolveRequest,
   PhotoResolveResult,
@@ -46,22 +51,31 @@ import type {
   PortableVaultInspection,
   ReattachSummary,
   RecoveryAction,
+  RecyclePurgeResult,
   RelocatedItem,
   RuleEvaluationReport,
   SafeCacheCandidate,
   SafetyIssue,
   ScannedCandidate,
   SignedAutopilotPlan,
+  SignedBrowserCleanReport,
   SignedCompressionInspection,
+  SignedDevArtifactReport,
   SignedGameDiscoveryReport,
   SignedLeftoverReport,
+  SignedLockInspectionReport,
   SignedPhotoScanReport,
+  SignedRecycleBinSummary,
   SignedXrayReport,
   SolveGoalRequest,
+  StartupEntry,
+  StartupInventory,
   StorageGrowthReport,
   StorageSnapshotSummary,
   TransferJob,
   TransferProgress,
+  UnlockRequest,
+  UnlockResult,
   VolumeRelinkCandidate,
   WatchdogReport,
   WindowsStartupDetails,
@@ -336,6 +350,65 @@ export const api = {
 
   verifyVaultDbIntegrity: () =>
     invoke<string[]>("verify_vault_db_integrity"),
+
+  // DriveShift v5.0 Phase 5.1: Multi-Drive Diagnosis, Dev Artifacts, Recycle Bin,
+  // File Unlocker, Startup Optimizer & Multi-Browser Cleaner
+  diagnoseAllDrivesFast: () =>
+    invoke<MultiDriveDiagnosisReport>("diagnose_all_drives_fast"),
+
+  cancelSpaceAudit: () => invoke<boolean>("cancel_space_audit"),
+
+  scanDevBuildArtifacts: (customRoots?: string[], minSizeMb?: number) =>
+    invoke<SignedDevArtifactReport>("scan_dev_build_artifacts", {
+      customRoots,
+      minSizeMb,
+    }),
+
+  cancelDevArtifactScan: () => invoke<boolean>("cancel_dev_artifact_scan"),
+
+  purgeDevArtifactsFast: (paths: string[], actionToken: string) =>
+    invoke<DevArtifactPurgeResult>("purge_dev_artifacts_fast", {
+      paths,
+      actionToken,
+    }),
+
+  queryRecycleBinsAllDrives: () =>
+    invoke<SignedRecycleBinSummary>("query_recycle_bins_all_drives"),
+
+  emptyRecycleBinDrive: (driveRoot: string | null, actionToken: string) =>
+    invoke<RecyclePurgeResult>("empty_recycle_bin_drive", {
+      driveRoot,
+      actionToken,
+    }),
+
+  inspectFileLocksDeep: (targetPath: string) =>
+    invoke<SignedLockInspectionReport>("inspect_file_locks_deep", {
+      targetPath,
+    }),
+
+  executeFileUnlock: (request: UnlockRequest, actionToken: string) =>
+    invoke<UnlockResult>("execute_file_unlock", { request, actionToken }),
+
+  listStartupEntries: () => invoke<StartupInventory>("list_startup_entries"),
+
+  setStartupEntryEnabled: (entryId: string, enabled: boolean) =>
+    invoke<StartupEntry>("set_startup_entry_enabled", { entryId, enabled }),
+
+  restoreStartupDefaults: () => invoke<number>("restore_startup_defaults"),
+
+  scanBrowserProfiles: () =>
+    invoke<SignedBrowserCleanReport>("scan_browser_profiles"),
+
+  cancelBrowserScan: () => invoke<boolean>("cancel_browser_scan"),
+
+  executeBrowserClean: (request: BrowserCleanRequest, actionToken: string) =>
+    invoke<BrowserCleanResult>("execute_browser_clean", {
+      request,
+      actionToken,
+    }),
+
+  auditBrowserExtensionsAndHomepage: () =>
+    invoke<BrowserSecurityAudit>("audit_browser_extensions_and_homepage"),
 };
 
 export async function pickFolders(title?: string): Promise<string[]> {

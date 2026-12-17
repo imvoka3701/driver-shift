@@ -1,21 +1,39 @@
 import type {
   AppBootstrapInfo,
   AutopilotRule,
+  BrowserCleanReport,
+  BrowserCleanRequest,
+  BrowserCleanResult,
+  BrowserSecurityAudit,
   ContextMenuDetails,
   DetectedPreset,
+  DevArtifactPurgeResult,
+  DevArtifactScanReport,
   DriveInfo,
   GameDiscoveryReport,
   LeftoverScanReport,
+  LockInspectionReport,
+  MultiDriveDiagnosisReport,
   ParsedIntent,
+  RecycleBinSummary,
+  RecyclePurgeResult,
   RelocatedItem,
   RuleEvaluationReport,
   SafeCacheCandidate,
   SignedAutopilotPlan,
+  SignedBrowserCleanReport,
+  SignedDevArtifactReport,
   SignedGameDiscoveryReport,
   SignedLeftoverReport,
+  SignedLockInspectionReport,
   SignedPhotoScanReport,
+  SignedRecycleBinSummary,
   SignedXrayReport,
   SolveGoalRequest,
+  StartupEntry,
+  StartupInventory,
+  UnlockRequest,
+  UnlockResult,
   WindowsStartupDetails,
 } from "../types";
 
@@ -66,7 +84,7 @@ let previewSettings = {
 };
 
 const PREVIEW_BOOTSTRAP: AppBootstrapInfo = {
-  appVersion: "4.0.0",
+  appVersion: "5.0.0-p1",
   dbPath: "C:\\Users\\Demo\\AppData\\Local\\DriveShift\\state.db",
   userProfilePath: "C:\\Users\\Demo",
   localAppDataPath: "C:\\Users\\Demo\\AppData\\Local",
@@ -589,7 +607,657 @@ export async function invokePreviewFallback<T>(
         totalDeltaBytes: 4.2 * GB,
         entries: [],
       } as T;
+    // Phase 5.1 preview adapters (never executed inside Tauri desktop runtime)
+    case "diagnose_all_drives_fast":
+      return PREVIEW_SPACE_DIAGNOSIS as T;
+    case "cancel_space_audit":
+    case "cancel_dev_artifact_scan":
+    case "cancel_browser_scan":
+      return true as T;
+    case "scan_dev_build_artifacts":
+      return {
+        report: PREVIEW_DEV_ARTIFACTS,
+        actionToken: "preview.devartifacts",
+        tokenExpiresInSecs: 600,
+      } satisfies SignedDevArtifactReport as T;
+    case "purge_dev_artifacts_fast": {
+      const paths = (args?.paths as string[] | undefined) ?? [];
+      const matched = PREVIEW_DEV_ARTIFACTS.candidates.filter((c) =>
+        paths.includes(c.artifactPath)
+      );
+      const freedBytes = matched.reduce((a, c) => a + c.sizeBytes, 0);
+      const deletedFiles = matched.reduce((a, c) => a + c.fileCount, 0);
+      return {
+        purgedCount: matched.length,
+        freedBytes,
+        deletedFiles,
+        blockedCount: 0,
+        failures: [],
+        durationMs: 380,
+      } satisfies DevArtifactPurgeResult as T;
+    }
+    case "query_recycle_bins_all_drives":
+      return {
+        summary: previewRecycleSummary,
+        actionToken: "preview.recycle",
+        tokenExpiresInSecs: 600,
+      } satisfies SignedRecycleBinSummary as T;
+    case "empty_recycle_bin_drive": {
+      const driveRoot = (args?.driveRoot as string | null | undefined) ?? null;
+      const scope = driveRoot ?? "ALL";
+      let freedBytes = 0;
+      let clearedItems = 0;
+      previewRecycleSummary = {
+        ...previewRecycleSummary,
+        drives: previewRecycleSummary.drives.map((d) => {
+          if (!driveRoot || d.rootPath.toLowerCase() === driveRoot.toLowerCase()) {
+            freedBytes += d.sizeBytes;
+            clearedItems += d.itemCount;
+            return { ...d, sizeBytes: 0, itemCount: 0 };
+          }
+          return d;
+        }),
+      };
+      previewRecycleSummary.totalBytes = previewRecycleSummary.drives.reduce(
+        (a, d) => a + d.sizeBytes,
+        0
+      );
+      previewRecycleSummary.totalItems = previewRecycleSummary.drives.reduce(
+        (a, d) => a + d.itemCount,
+        0
+      );
+      return {
+        scope,
+        freedBytes,
+        clearedItems,
+      } satisfies RecyclePurgeResult as T;
+    }
+    case "inspect_file_locks_deep": {
+      const targetPath =
+        String(args?.targetPath ?? "").trim() ||
+        "D:\\Projects\\RenderExport\\final_cut_4k.mp4";
+      return {
+        report: buildPreviewLockReport(targetPath),
+        actionToken: "preview.unlock",
+        tokenExpiresInSecs: 600,
+      } satisfies SignedLockInspectionReport as T;
+    }
+    case "execute_file_unlock": {
+      const req = args?.request as UnlockRequest | undefined;
+      return {
+        targetPath: req?.targetPath ?? "",
+        closeResults: (req?.pids ?? []).map((pid) => ({
+          pid,
+          outcome: "CLOSED_GRACEFULLY" as const,
+          message: "Closed cleanly",
+        })),
+        blockedCriticalPids: [],
+        explorerRestarted: req?.mode === "RESTART_EXPLORER",
+        remainingLocks: 0,
+        followupApplied: true,
+        followupMessageVi:
+          req?.followup.type === "UNLOCK_AND_RECYCLE"
+            ? "Đã mở khóa và đưa mục vào Thùng rác an toàn."
+            : req?.followup.type === "UNLOCK_AND_RENAME"
+              ? `Đã mở khóa và đổi tên thành ${req.followup.newName}.`
+              : "Đã giải phóng toàn bộ tiến trình giữ khóa.",
+        followupMessageEn:
+          req?.followup.type === "UNLOCK_AND_RECYCLE"
+            ? "Unlocked and moved safely to Recycle Bin."
+            : req?.followup.type === "UNLOCK_AND_RENAME"
+              ? `Unlocked and renamed to ${req.followup.newName}.`
+              : "Released all locking processes.",
+      } satisfies UnlockResult as T;
+    }
+    case "list_startup_entries":
+      return {
+        entries: previewStartupEntries.map((e) => ({ ...e })),
+        enabledCount: previewStartupEntries.filter((e) => e.enabled).length,
+        disabledCount: previewStartupEntries.filter((e) => !e.enabled).length,
+        auditHistoryCount: previewStartupChanges,
+      } satisfies StartupInventory as T;
+    case "set_startup_entry_enabled": {
+      const entryId = String(args?.entryId ?? "");
+      const enabled = Boolean(args?.enabled);
+      const idx = previewStartupEntries.findIndex((e) => e.id === entryId);
+      if (idx >= 0 && previewStartupEntries[idx].editableAsInvoker) {
+        previewStartupEntries[idx] = {
+          ...previewStartupEntries[idx],
+          enabled,
+        };
+        previewStartupChanges += 1;
+        return { ...previewStartupEntries[idx] } as T;
+      }
+      throw new Error("Mục khởi động hệ thống HKLM chỉ hỗ trợ xem ở chế độ không cần Admin.");
+    }
+    case "restore_startup_defaults": {
+      const count = previewStartupChanges;
+      previewStartupEntries = INITIAL_PREVIEW_STARTUP.map((e) => ({ ...e }));
+      previewStartupChanges = 0;
+      return count as T;
+    }
+    case "scan_browser_profiles":
+      return {
+        report: PREVIEW_BROWSER_REPORT,
+        actionToken: "preview.browser",
+        tokenExpiresInSecs: 600,
+      } satisfies SignedBrowserCleanReport as T;
+    case "execute_browser_clean": {
+      const req = args?.request as BrowserCleanRequest | undefined;
+      const itemCount = req?.itemPaths.length ?? 0;
+      const vacCount = req?.vacuumPaths.length ?? 0;
+      return {
+        cleanedItems: itemCount,
+        vacuumedDbs: vacCount,
+        freedBytes: itemCount * 420 * MB,
+        vacuumSavedBytes: vacCount * 38 * MB,
+        skippedRunning: 0,
+        failures: [],
+      } satisfies BrowserCleanResult as T;
+    }
+    case "audit_browser_extensions_and_homepage":
+      return PREVIEW_BROWSER_AUDIT as T;
     default:
       return null as T;
   }
 }
+
+const PREVIEW_SPACE_DIAGNOSIS: MultiDriveDiagnosisReport = {
+  lowSpaceDrives: ["C:"],
+  totalRecycleBinBytes: 3.12 * GB,
+  durationMs: 184,
+  drives: [
+    {
+      driveLetter: "C:",
+      rootPath: "C:\\",
+      label: "Windows SSD",
+      driveKind: "SSD",
+      fileSystem: "NTFS",
+      isSystemDrive: true,
+      totalBytes: 512 * GB,
+      usedBytes: 474 * GB,
+      freeBytes: 38 * GB,
+      isLowSpace: true,
+      recycleBinBytes: 1.84 * GB,
+      recycleBinItems: 146,
+      systemSwapBytes: 24.5 * GB,
+      topEntries: [
+        {
+          name: "Users",
+          path: "C:\\Users",
+          kind: "FOLDER",
+          sizeBytes: 198.4 * GB,
+          fileCount: 284120,
+          percentOfUsed: 41.8,
+        },
+        {
+          name: "Program Files",
+          path: "C:\\Program Files",
+          kind: "FOLDER",
+          sizeBytes: 112.2 * GB,
+          fileCount: 94210,
+          percentOfUsed: 23.7,
+        },
+        {
+          name: "Riot Games",
+          path: "C:\\Riot Games",
+          kind: "FOLDER",
+          sizeBytes: 54.6 * GB,
+          fileCount: 4120,
+          percentOfUsed: 11.5,
+        },
+        {
+          name: "Windows",
+          path: "C:\\Windows",
+          kind: "FOLDER",
+          sizeBytes: 36.8 * GB,
+          fileCount: 162000,
+          percentOfUsed: 7.8,
+        },
+        {
+          name: "pagefile.sys",
+          path: "C:\\pagefile.sys",
+          kind: "SYSTEM_FILE",
+          sizeBytes: 16.0 * GB,
+          fileCount: 1,
+          percentOfUsed: 3.4,
+        },
+        {
+          name: "hiberfil.sys",
+          path: "C:\\hiberfil.sys",
+          kind: "SYSTEM_FILE",
+          sizeBytes: 8.5 * GB,
+          fileCount: 1,
+          percentOfUsed: 1.8,
+        },
+        {
+          name: "$RECYCLE.BIN",
+          path: "C:\\$RECYCLE.BIN",
+          kind: "RECYCLE_BIN",
+          sizeBytes: 1.84 * GB,
+          fileCount: 146,
+          percentOfUsed: 0.4,
+        },
+      ],
+    },
+    {
+      driveLetter: "D:",
+      rootPath: "D:\\",
+      label: "Data NVMe",
+      driveKind: "SSD",
+      fileSystem: "NTFS",
+      isSystemDrive: false,
+      totalBytes: 1000 * GB,
+      usedBytes: 358 * GB,
+      freeBytes: 642 * GB,
+      isLowSpace: false,
+      recycleBinBytes: 1.28 * GB,
+      recycleBinItems: 64,
+      systemSwapBytes: 0,
+      topEntries: [
+        {
+          name: "DriverShift",
+          path: "D:\\DriverShift",
+          kind: "FOLDER",
+          sizeBytes: 38.4 * GB,
+          fileCount: 54200,
+          percentOfUsed: 10.7,
+        },
+        {
+          name: "DriveShift_Vault",
+          path: "D:\\DriveShift_Vault",
+          kind: "FOLDER",
+          sizeBytes: 32.8 * GB,
+          fileCount: 18420,
+          percentOfUsed: 9.2,
+        },
+        {
+          name: "Games",
+          path: "D:\\Games",
+          kind: "FOLDER",
+          sizeBytes: 184.5 * GB,
+          fileCount: 64120,
+          percentOfUsed: 51.5,
+        },
+        {
+          name: "$RECYCLE.BIN",
+          path: "D:\\$RECYCLE.BIN",
+          kind: "RECYCLE_BIN",
+          sizeBytes: 1.28 * GB,
+          fileCount: 64,
+          percentOfUsed: 0.4,
+        },
+      ],
+    },
+  ],
+};
+
+const PREVIEW_DEV_ARTIFACTS: DevArtifactScanReport = {
+  scanId: "preview-dev-scan",
+  scannedRoots: ["D:\\", "C:\\Users\\Demo"],
+  totalReclaimableBytes: 39.2 * GB,
+  recommendedBytes: 33.8 * GB,
+  durationMs: 245,
+  candidates: [
+    {
+      id: "dev-1",
+      projectName: "DriverShift",
+      projectRoot: "D:\\DriverShift",
+      artifactPath: "D:\\DriverShift\\target\\debug",
+      artifactLabel: "target\\debug (Rust Debug Build)",
+      projectKind: "RUST_DEBUG",
+      markerFile: "Cargo.toml",
+      sizeBytes: 31.4 * GB,
+      fileCount: 41280,
+      staleDays: 2,
+      recommendedDefault: true,
+      noteVi: "Tệp trung gian biên dịch Debug — Cargo tự tạo lại khi build.",
+      noteEn: "Debug build intermediates — safely regenerated by Cargo.",
+    },
+    {
+      id: "dev-2",
+      projectName: "DriverShift",
+      projectRoot: "D:\\DriverShift",
+      artifactPath: "D:\\DriverShift\\target\\release",
+      artifactLabel: "target\\release (Rust Release Build)",
+      projectKind: "RUST_RELEASE",
+      markerFile: "Cargo.toml",
+      sizeBytes: 5.4 * GB,
+      fileCount: 8420,
+      staleDays: 1,
+      recommendedDefault: false,
+      noteVi: "Chứa bản đóng gói .exe/.msi phát hành — mặc định giữ nguyên để bảo vệ.",
+      noteEn: "Contains release .exe/.msi outputs — deselected by default.",
+    },
+    {
+      id: "dev-3",
+      projectName: "landing-archive",
+      projectRoot: "D:\\Projects\\landing-archive",
+      artifactPath: "D:\\Projects\\landing-archive\\node_modules",
+      artifactLabel: "node_modules (26 ngày chưa mở)",
+      projectKind: "NODE_MODULES",
+      markerFile: "package.json",
+      sizeBytes: 1.85 * GB,
+      fileCount: 28940,
+      staleDays: 26,
+      recommendedDefault: true,
+      noteVi: "Dự án cũ 26 ngày không sửa — có thể chạy npm install lại bất kỳ lúc nào.",
+      noteEn: "Untouched for 26 days — reinstall anytime via npm install.",
+    },
+    {
+      id: "dev-4",
+      projectName: "portal-web",
+      projectRoot: "D:\\Projects\\portal-web",
+      artifactPath: "D:\\Projects\\portal-web\\.next",
+      artifactLabel: ".next (Next.js Cache)",
+      projectKind: "WEB_BUILD_CACHE",
+      markerFile: "package.json",
+      sizeBytes: 560 * MB,
+      fileCount: 3180,
+      staleDays: 12,
+      recommendedDefault: true,
+      noteVi: "Bộ đệm biên dịch web tạm thời.",
+      noteEn: "Temporary web bundler cache.",
+    },
+  ],
+};
+
+let previewRecycleSummary: RecycleBinSummary = {
+  totalItems: 210,
+  totalBytes: 3.12 * GB,
+  drives: [
+    {
+      driveLetter: "C:",
+      rootPath: "C:\\",
+      label: "Windows SSD",
+      itemCount: 146,
+      sizeBytes: 1.84 * GB,
+    },
+    {
+      driveLetter: "D:",
+      rootPath: "D:\\",
+      label: "Data NVMe",
+      itemCount: 64,
+      sizeBytes: 1.28 * GB,
+    },
+  ],
+};
+
+function buildPreviewLockReport(targetPath: string): LockInspectionReport {
+  return {
+    targetPath,
+    isDir: !targetPath.includes("."),
+    isProtectedPath: false,
+    protectionReason: null,
+    hasExplorerLock: true,
+    durationMs: 48,
+    lockingProcesses: [
+      {
+        pid: 14280,
+        name: "vlc.exe",
+        executablePath: "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+        lockedFile: targetPath,
+        isCriticalSystem: false,
+        isExplorer: false,
+        canTerminate: true,
+      },
+      {
+        pid: 6240,
+        name: "explorer.exe",
+        executablePath: "C:\\Windows\\explorer.exe",
+        lockedFile: targetPath,
+        isCriticalSystem: false,
+        isExplorer: true,
+        canTerminate: true,
+      },
+      {
+        pid: 3120,
+        name: "MsMpEng.exe",
+        executablePath: "C:\\ProgramData\\Microsoft\\Windows Defender\\MsMpEng.exe",
+        lockedFile: targetPath,
+        isCriticalSystem: true,
+        isExplorer: false,
+        canTerminate: false,
+      },
+    ],
+  };
+}
+
+const INITIAL_PREVIEW_STARTUP: StartupEntry[] = [
+  {
+    id: "HKCU_RUN::Steam",
+    name: "Steam Client Bootstrapper",
+    command: "\"C:\\Program Files (x86)\\Steam\\steam.exe\" -silent",
+    scope: "HKCU_RUN",
+    approvedSubkey: "Run",
+    enabled: true,
+    editableAsInvoker: true,
+    recommendedKeep: false,
+    impact: "HIGH",
+    publisherHint: "Valve Corporation",
+  },
+  {
+    id: "HKCU_RUN::Discord",
+    name: "Discord",
+    command: "\"C:\\Users\\Demo\\AppData\\Local\\Discord\\Update.exe\" --processStart Discord.exe",
+    scope: "HKCU_RUN",
+    approvedSubkey: "Run",
+    enabled: true,
+    editableAsInvoker: true,
+    recommendedKeep: false,
+    impact: "HIGH",
+    publisherHint: "Discord Inc.",
+  },
+  {
+    id: "HKCU_RUN::Spotify",
+    name: "Spotify",
+    command: "\"C:\\Users\\Demo\\AppData\\Roaming\\Spotify\\Spotify.exe\" --minimized",
+    scope: "HKCU_RUN",
+    approvedSubkey: "Run",
+    enabled: false,
+    editableAsInvoker: true,
+    recommendedKeep: false,
+    impact: "MEDIUM",
+    publisherHint: "Spotify AB",
+  },
+  {
+    id: "HKCU_RUN::DriveShiftGuardian",
+    name: "DriveShift Guardian",
+    command: "\"C:\\Program Files\\DriveShift\\DriveShift.exe\" --minimized",
+    scope: "HKCU_RUN",
+    approvedSubkey: "Run",
+    enabled: true,
+    editableAsInvoker: true,
+    recommendedKeep: true,
+    impact: "LOW",
+    publisherHint: "DriveShift",
+  },
+  {
+    id: "HKLM_RUN::SecurityHealth",
+    name: "Windows Security Notification",
+    command: "%windir%\\system32\\SecurityHealthSystray.exe",
+    scope: "HKLM_RUN",
+    approvedSubkey: "Run",
+    enabled: true,
+    editableAsInvoker: false,
+    recommendedKeep: true,
+    impact: "LOW",
+    publisherHint: "Microsoft Windows",
+  },
+  {
+    id: "HKLM_RUN::RtkAudUService",
+    name: "Realtek HD Audio Universal Service",
+    command: "\"C:\\Windows\\System32\\RtkAudUService64.exe\" -background",
+    scope: "HKLM_RUN",
+    approvedSubkey: "Run",
+    enabled: true,
+    editableAsInvoker: false,
+    recommendedKeep: true,
+    impact: "LOW",
+    publisherHint: "Realtek Semiconductor",
+  },
+];
+
+let previewStartupEntries: StartupEntry[] = INITIAL_PREVIEW_STARTUP.map((e) => ({
+  ...e,
+}));
+let previewStartupChanges = 0;
+
+const PREVIEW_BROWSER_REPORT: BrowserCleanReport = {
+  scanId: "preview-browser-scan",
+  totalSafeBytes: 2.68 * GB,
+  totalVacuumDbs: 5,
+  runningBrowsers: ["Vivaldi"],
+  durationMs: 112,
+  browsers: [
+    {
+      browserId: "vivaldi",
+      browserName: "Vivaldi",
+      family: "CHROMIUM",
+      exeName: "vivaldi.exe",
+      isRunning: true,
+      profileCount: 1,
+      safeReclaimableBytes: 1.14 * GB,
+      vacuumDbCount: 2,
+      items: [
+        {
+          id: "vivaldi-cache",
+          browserId: "vivaldi",
+          browserName: "Vivaldi",
+          profileName: "Default",
+          kind: "CACHE_DIR",
+          labelVi: "Bộ nhớ đệm trang web & GPU (Vivaldi · Default)",
+          labelEn: "Web & GPU Cache (Vivaldi · Default)",
+          path: "C:\\Users\\Demo\\AppData\\Local\\Vivaldi\\User Data\\Default\\Cache",
+          sizeBytes: 1.14 * GB,
+          selectedDefault: true,
+          requiresBrowserClosed: false,
+        },
+        {
+          id: "vivaldi-vac-history",
+          browserId: "vivaldi",
+          browserName: "Vivaldi",
+          profileName: "Default",
+          kind: "SQLITE_VACUUM",
+          labelVi: "Tối ưu CSDL SQLite (History · Vivaldi)",
+          labelEn: "Optimize SQLite DB (History · Vivaldi)",
+          path: "C:\\Users\\Demo\\AppData\\Local\\Vivaldi\\User Data\\Default\\History",
+          sizeBytes: 86 * MB,
+          selectedDefault: true,
+          requiresBrowserClosed: true,
+        },
+        {
+          id: "vivaldi-cookies",
+          browserId: "vivaldi",
+          browserName: "Vivaldi",
+          profileName: "Default",
+          kind: "COOKIES_DB",
+          labelVi: "Cookies theo dõi (Có thể đăng xuất web)",
+          labelEn: "Tracking Cookies (May sign out websites)",
+          path: "C:\\Users\\Demo\\AppData\\Local\\Vivaldi\\User Data\\Default\\Network\\Cookies",
+          sizeBytes: 12 * MB,
+          selectedDefault: false,
+          requiresBrowserClosed: true,
+        },
+      ],
+    },
+    {
+      browserId: "chrome",
+      browserName: "Google Chrome",
+      family: "CHROMIUM",
+      exeName: "chrome.exe",
+      isRunning: false,
+      profileCount: 1,
+      safeReclaimableBytes: 1.54 * GB,
+      vacuumDbCount: 3,
+      items: [
+        {
+          id: "chrome-cache",
+          browserId: "chrome",
+          browserName: "Google Chrome",
+          profileName: "Default",
+          kind: "CACHE_DIR",
+          labelVi: "Bộ nhớ đệm trang web & GPU (Chrome · Default)",
+          labelEn: "Web & GPU Cache (Chrome · Default)",
+          path: "C:\\Users\\Demo\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Cache",
+          sizeBytes: 1.54 * GB,
+          selectedDefault: true,
+          requiresBrowserClosed: false,
+        },
+        {
+          id: "chrome-vac-history",
+          browserId: "chrome",
+          browserName: "Google Chrome",
+          profileName: "Default",
+          kind: "SQLITE_VACUUM",
+          labelVi: "Tối ưu CSDL SQLite (History · Chrome)",
+          labelEn: "Optimize SQLite DB (History · Chrome)",
+          path: "C:\\Users\\Demo\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\History",
+          sizeBytes: 124 * MB,
+          selectedDefault: true,
+          requiresBrowserClosed: true,
+        },
+        {
+          id: "chrome-history",
+          browserId: "chrome",
+          browserName: "Google Chrome",
+          profileName: "Default",
+          kind: "HISTORY_DB",
+          labelVi: "Lịch sử duyệt web (Chrome · Default)",
+          labelEn: "Browsing History (Chrome · Default)",
+          path: "C:\\Users\\Demo\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\History#clear",
+          sizeBytes: 124 * MB,
+          selectedDefault: false,
+          requiresBrowserClosed: true,
+        },
+      ],
+    },
+  ],
+};
+
+const PREVIEW_BROWSER_AUDIT: BrowserSecurityAudit = {
+  highRiskExtensionCount: 1,
+  suspiciousHomepageCount: 0,
+  homepages: [
+    {
+      browserName: "Vivaldi",
+      profileName: "Default",
+      homepage: "https://duckduckgo.com",
+      startupUrls: [],
+      suspicious: false,
+      noteVi: "Trang chủ an toàn, không phát hiện chiếm quyền tìm kiếm.",
+      noteEn: "Safe homepage — no search hijacker detected.",
+    },
+    {
+      browserName: "Google Chrome",
+      profileName: "Default",
+      homepage: "https://www.google.com",
+      startupUrls: ["https://www.google.com"],
+      suspicious: false,
+      noteVi: "Trang chủ an toàn, không phát hiện chiếm quyền tìm kiếm.",
+      noteEn: "Safe homepage — no search hijacker detected.",
+    },
+  ],
+  extensions: [
+    {
+      browserName: "Google Chrome",
+      profileName: "Default",
+      extensionId: "cjpalhdlnbpafiamejdnhcphjbkeiagm",
+      name: "uBlock Origin",
+      version: "1.61.2",
+      path: "C:\\Users\\Demo\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Extensions\\cjpalhdlnbpafiamejdnhcphjbkeiagm",
+      sensitivePermissions: ["<all_urls>", "webRequest"],
+      riskLevel: "HIGH",
+    },
+    {
+      browserName: "Vivaldi",
+      profileName: "Default",
+      extensionId: "eimadpbcbfnmbkopoojfekhnkhdbieeh",
+      name: "Dark Reader",
+      version: "4.9.96",
+      path: "C:\\Users\\Demo\\AppData\\Local\\Vivaldi\\User Data\\Default\\Extensions\\eimadpbcbfnmbkopoojfekhnkhdbieeh",
+      sensitivePermissions: ["storage"],
+      riskLevel: "LOW",
+    },
+  ],
+};

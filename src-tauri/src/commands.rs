@@ -1632,6 +1632,347 @@ pub async fn verify_vault_db_integrity(
     .map_err(CommandError::from)
 }
 
+// -----------------------------------------------------------------------------
+// DriveShift v5.0 Phase 5.1: Multi-Drive Diagnosis, Dev Artifacts, Recycle Bin,
+// File Unlocker, Startup Optimizer (`StartupApproved`) & Multi-Browser Cleaner
+// -----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedDevArtifactReport {
+    pub report: drive_core::dev_artifacts::DevArtifactScanReport,
+    pub action_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedRecycleBinSummary {
+    pub summary: drive_core::recycle_mgr::RecycleBinSummary,
+    pub action_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedLockInspectionReport {
+    pub report: drive_core::unlocker::LockInspectionReport,
+    pub action_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedBrowserCleanReport {
+    pub report: drive_core::browser_cleaner::BrowserCleanReport,
+    pub action_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[tauri::command]
+pub async fn diagnose_all_drives_fast(
+    state: State<'_, AppState>,
+) -> Result<drive_core::space_audit::MultiDriveDiagnosisReport, CommandError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_space_audit_cancel(Some(cancel.clone()));
+    let res = tokio::task::spawn_blocking(move || {
+        drive_core::space_audit::diagnose_all_drives_fast(&cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+    state.set_space_audit_cancel(None);
+    res
+}
+
+#[tauri::command]
+pub async fn cancel_space_audit(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    Ok(state.trigger_space_audit_cancel())
+}
+
+#[tauri::command]
+pub async fn scan_dev_build_artifacts(
+    state: State<'_, AppState>,
+    custom_roots: Option<Vec<String>>,
+    min_size_mb: Option<u64>,
+) -> Result<SignedDevArtifactReport, CommandError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_dev_artifact_cancel(Some(cancel.clone()));
+    let min_bytes = min_size_mb.unwrap_or(5).saturating_mul(1024 * 1024);
+    let root_bufs: Option<Vec<PathBuf>> = custom_roots.map(|list| {
+        list.into_iter()
+            .filter(|s| !s.trim().is_empty())
+            .map(PathBuf::from)
+            .collect()
+    });
+
+    let res = tokio::task::spawn_blocking(move || {
+        drive_core::dev_artifacts::discover_dev_build_artifacts(
+            root_bufs.as_deref(),
+            min_bytes,
+            &cancel,
+        )
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+    state.set_dev_artifact_cancel(None);
+
+    let report = res?;
+    let catalog = drive_core::dev_artifacts::collect_dev_artifact_catalog_paths(&report);
+    let issued = state
+        .token_manager
+        .issue_catalog_token("DEV_ARTIFACT_PURGE", &catalog);
+    Ok(SignedDevArtifactReport {
+        report,
+        action_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
+}
+
+#[tauri::command]
+pub async fn cancel_dev_artifact_scan(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    Ok(state.trigger_dev_artifact_cancel())
+}
+
+#[tauri::command]
+pub async fn purge_dev_artifacts_fast(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    action_token: String,
+) -> Result<drive_core::dev_artifacts::DevArtifactPurgeResult, CommandError> {
+    if paths.is_empty() {
+        return Err(CommandError::from(DriveShiftError::Blocked {
+            code: "EMPTY_SELECTION".into(),
+            reason: "Chưa chọn thư mục rác biên dịch nào để dọn.".into(),
+        }));
+    }
+    state
+        .token_manager
+        .verify_catalog_subset_token(&action_token, "DEV_ARTIFACT_PURGE", &paths)
+        .map_err(CommandError::from)?;
+
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_dev_artifact_cancel(Some(cancel.clone()));
+    let res = tokio::task::spawn_blocking(move || {
+        drive_core::dev_artifacts::purge_dev_artifacts_fast(&paths, &cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+    state.set_dev_artifact_cancel(None);
+    res
+}
+
+#[tauri::command]
+pub async fn query_recycle_bins_all_drives(
+    state: State<'_, AppState>,
+) -> Result<SignedRecycleBinSummary, CommandError> {
+    let summary = tokio::task::spawn_blocking(drive_core::recycle_mgr::query_recycle_bins_all_drives)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)?;
+
+    let scopes: Vec<String> = std::iter::once("ALL".to_string())
+        .chain(summary.drives.iter().map(|d| d.root_path.clone()))
+        .collect();
+    let issued = state
+        .token_manager
+        .issue_catalog_token("RECYCLE_PURGE", &scopes);
+
+    Ok(SignedRecycleBinSummary {
+        summary,
+        action_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
+}
+
+#[tauri::command]
+pub async fn empty_recycle_bin_drive(
+    state: State<'_, AppState>,
+    drive_root: Option<String>,
+    action_token: String,
+) -> Result<drive_core::recycle_mgr::RecyclePurgeResult, CommandError> {
+    let normalized = drive_core::recycle_mgr::normalize_recycle_drive_scope(drive_root.as_deref())
+        .map_err(CommandError::from)?;
+    let scope_token_key = normalized.clone().unwrap_or_else(|| "ALL".into());
+
+    state
+        .token_manager
+        .verify_catalog_subset_token(&action_token, "RECYCLE_PURGE", &[scope_token_key])
+        .map_err(CommandError::from)?;
+
+    tokio::task::spawn_blocking(move || {
+        drive_core::recycle_mgr::empty_recycle_bin_drive(normalized.as_deref())
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn inspect_file_locks_deep(
+    state: State<'_, AppState>,
+    target_path: String,
+) -> Result<SignedLockInspectionReport, CommandError> {
+    let report = tokio::task::spawn_blocking(move || {
+        drive_core::unlocker::inspect_file_locks_deep(Path::new(&target_path))
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)?;
+
+    let issued = state
+        .token_manager
+        .issue_catalog_token("FILE_UNLOCK", std::slice::from_ref(&report.target_path));
+
+    Ok(SignedLockInspectionReport {
+        report,
+        action_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
+}
+
+#[tauri::command]
+pub async fn execute_file_unlock(
+    state: State<'_, AppState>,
+    request: drive_core::unlocker::UnlockRequest,
+    action_token: String,
+) -> Result<drive_core::unlocker::UnlockResult, CommandError> {
+    state
+        .token_manager
+        .verify_catalog_subset_token(
+            &action_token,
+            "FILE_UNLOCK",
+            std::slice::from_ref(&request.target_path),
+        )
+        .map_err(CommandError::from)?;
+
+    tokio::task::spawn_blocking(move || drive_core::unlocker::execute_file_unlock(&request))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn list_startup_entries(
+    state: State<'_, AppState>,
+) -> Result<drive_core::startup_mgr::StartupInventory, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || drive_core::startup_mgr::list_startup_entries(Some(&db)))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn set_startup_entry_enabled(
+    state: State<'_, AppState>,
+    entry_id: String,
+    enabled: bool,
+) -> Result<drive_core::startup_mgr::StartupEntry, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        drive_core::startup_mgr::set_startup_entry_enabled(&db, &entry_id, enabled)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn restore_startup_defaults(state: State<'_, AppState>) -> Result<usize, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        drive_core::startup_mgr::restore_startup_audit_defaults(&db)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn scan_browser_profiles(
+    state: State<'_, AppState>,
+) -> Result<SignedBrowserCleanReport, CommandError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_browser_cancel(Some(cancel.clone()));
+    let res = tokio::task::spawn_blocking(move || {
+        drive_core::browser_cleaner::scan_browser_profiles(&cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+    state.set_browser_cancel(None);
+
+    let report = res?;
+    let catalog = drive_core::browser_cleaner::collect_browser_catalog_paths(&report);
+    let issued = state
+        .token_manager
+        .issue_catalog_token("BROWSER_CLEAN", &catalog);
+
+    Ok(SignedBrowserCleanReport {
+        report,
+        action_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
+}
+
+#[tauri::command]
+pub async fn cancel_browser_scan(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    Ok(state.trigger_browser_cancel())
+}
+
+#[tauri::command]
+pub async fn execute_browser_clean(
+    state: State<'_, AppState>,
+    request: drive_core::browser_cleaner::BrowserCleanRequest,
+    action_token: String,
+) -> Result<drive_core::browser_cleaner::BrowserCleanResult, CommandError> {
+    let mut all_paths: Vec<String> = Vec::new();
+    for p in &request.item_paths {
+        if !all_paths.contains(p) {
+            all_paths.push(p.clone());
+        }
+    }
+    for p in &request.vacuum_paths {
+        if !all_paths.contains(p) {
+            all_paths.push(p.clone());
+        }
+    }
+    if all_paths.is_empty() {
+        return Err(CommandError::from(DriveShiftError::Blocked {
+            code: "EMPTY_SELECTION".into(),
+            reason: "Chưa chọn bộ đệm hoặc cơ sở dữ liệu trình duyệt nào.".into(),
+        }));
+    }
+
+    state
+        .token_manager
+        .verify_catalog_subset_token(&action_token, "BROWSER_CLEAN", &all_paths)
+        .map_err(CommandError::from)?;
+
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_browser_cancel(Some(cancel.clone()));
+    let res = tokio::task::spawn_blocking(move || {
+        drive_core::browser_cleaner::execute_browser_clean(&request, &cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+    state.set_browser_cancel(None);
+    res
+}
+
+#[tauri::command]
+pub async fn audit_browser_extensions_and_homepage(
+) -> Result<drive_core::browser_cleaner::BrowserSecurityAudit, CommandError> {
+    tokio::task::spawn_blocking(drive_core::browser_cleaner::audit_browser_extensions_and_homepage)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
 fn emit_job_outcome(
     app: &AppHandle,
     db: &drive_core::db::Database,
