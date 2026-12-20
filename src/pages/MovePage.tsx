@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { DriveOverviewBar } from "../components/DriveOverviewBar";
 import { DropZone } from "../components/DropZone";
+import { PageMascotHero } from "../components/MascotHeroStage";
 import { QueueList } from "../components/QueueList";
 import { formatBytes } from "../lib/format";
 import { useLanguage } from "../lib/i18n";
@@ -48,43 +49,49 @@ export function MovePage({ isDragOver }: MovePageProps) {
 
   return (
     <div className="space-y-6">
-      {/* Page Title & Destination Vault Selector */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-            {isEn
-              ? "Relocate & Free Up Drive Space"
-              : "Di chuyển & Giải phóng ổ đĩa"}
-          </h2>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-            {isEn
-              ? "Drag & drop apps, code projects, or data folders to move them onto another drive without breaking shortcuts or settings."
-              : "Kéo-thả ứng dụng, dự án code hoặc thư mục dữ liệu để chuyển sang ổ phụ mà không ảnh hưởng hoạt động."}
-          </p>
-        </div>
-
-        {/* Inline Target Root Pill */}
-        <div className="surface-card flex items-center gap-2 rounded-xl px-3 py-1.5">
-          <span className="text-[11px] font-semibold text-[var(--text-muted)]">
-            {isEn ? "Vault Target:" : "Kho đích:"}
-          </span>
-          <input
-            type="text"
-            value={targetRoot}
-            onChange={(e) => setTargetRoot(e.target.value)}
-            className="w-48 sm:w-56 bg-transparent font-mono text-xs font-medium text-[var(--text-primary)] focus:outline-none "
-            placeholder="D:\DriveShift_Vault"
-          />
-          <button
-            type="button"
-            onClick={() => void handleBrowseTarget()}
-            className="inline-flex items-center gap-1 rounded-lg bg-[var(--fill-tertiary)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--fill-tertiary)]   dark:hover:bg-[var(--fill-tertiary)] transition"
-          >
-            <FolderOpen className="h-3.5 w-3.5 text-[var(--accent)]" />
-            {isEn ? "Change" : "Đổi"}
-          </button>
-        </div>
-      </div>
+      <PageMascotHero
+        variant="mover"
+        state={isQueueRunning ? "running" : "idle"}
+        eyebrow={
+          isEn
+            ? "BLAKE3 Verified · Zero-Admin NTFS Junction"
+            : "Xác minh BLAKE3 · Liên kết NTFS không cần Admin"
+        }
+        title={
+          isEn
+            ? "Relocate & Free Up Drive Space"
+            : "Di chuyển thư mục & Giải phóng ổ đĩa"
+        }
+        subtitle={
+          isEn
+            ? "Drag & drop apps, code projects, or data folders to move them onto another drive without breaking shortcuts or settings."
+            : "Kéo-thả ứng dụng, dự án code hoặc thư mục dữ liệu để chuyển sang ổ phụ mà không ảnh hưởng hoạt động."
+        }
+        bottomBar={
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-[240px] flex-1 items-center gap-2.5 rounded-xl bg-[var(--fill-tertiary)] px-3 py-1.5">
+              <span className="shrink-0 text-[11.5px] font-semibold text-[var(--text-muted)]">
+                {isEn ? "Vault Target:" : "Kho đích:"}
+              </span>
+              <input
+                type="text"
+                value={targetRoot}
+                onChange={(e) => setTargetRoot(e.target.value)}
+                className="min-w-0 flex-1 bg-transparent font-mono text-[12.5px] font-medium text-[var(--text-primary)] focus:outline-none"
+                placeholder="D:\DriveShift_Vault"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleBrowseTarget()}
+              className="btn-ios-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px]"
+            >
+              <FolderOpen className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <span>{isEn ? "Change Vault" : "Đổi kho đích"}</span>
+            </button>
+          </div>
+        }
+      />
 
       {/* Drives Overview */}
       <DriveOverviewBar />

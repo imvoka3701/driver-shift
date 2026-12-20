@@ -5,14 +5,13 @@ import {
   Cpu,
   Gauge,
   Power,
+  RefreshCw,
   RotateCcw,
-  ShieldCheck,
   TimerOff,
   Zap,
 } from "lucide-react";
-import gameBoostImg from "../assets/visuals/game-boost.jpg";
+import { PageMascotHero } from "../components/MascotHeroStage";
 import {
-  IosGlassIcon,
   IosListRow,
   IosSection,
   IosSegmentedControl,
@@ -132,41 +131,12 @@ export function BoostPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[26px] font-bold tracking-tight text-[var(--text-primary)]">
-            {isEn ? "Focus & Game Boost" : "Chế độ Tập trung & Chơi Game"}
-          </h1>
-          <p className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
-            {isEn
-              ? "Puts noisy background apps into Windows 11 EcoQoS without closing your open work — 100% auto-restorable."
-              : "Đưa ứng dụng nền vào chế độ tiết kiệm CPU (EcoQoS) mà không đóng mất dữ liệu đang mở — hoàn trả nguyên bản 100%."}
-          </p>
-        </div>
-        <div className="shrink-0 pt-1.5">
-          <button
-            type="button"
-            disabled={boostLoading}
-            onClick={() => void loadBoostPreview(boostMode)}
-            className="text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 disabled:opacity-40 transition"
-          >
-            {boostLoading
-              ? isEn
-                ? "Scanning..."
-                : "Đang quét..."
-              : isEn
-                ? "Refresh"
-                : "Quét lại"}
-          </button>
-        </div>
-      </div>
-
+    <div className="space-y-5">
       {/* Prominent Cancellable Auto-Shutdown Active Countdown Banner */}
       {shutdownStatus?.active && (
         <div
           className={cn(
-            "surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3.5",
+            "surface-card flex flex-wrap items-center justify-between gap-3 rounded-[12px] px-5 py-3.5",
             shutdownStatus.inFinalWarning
               ? "bg-[var(--danger-soft)]"
               : "bg-[var(--warn-soft)]"
@@ -202,7 +172,7 @@ export function BoostPage() {
             type="button"
             disabled={shutdownBusy}
             onClick={() => void disarmAutoShutdown()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--danger)] px-4 py-1.5 text-[13px] font-semibold text-white hover:opacity-90 transition"
+            className="inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--danger)] px-3.5 py-1.5 text-[12.5px] font-semibold text-white hover:brightness-110 transition"
           >
             <TimerOff className="h-3.5 w-3.5" />
             <span>{isEn ? "Cancel Timer" : "Hủy hẹn giờ"}</span>
@@ -210,116 +180,91 @@ export function BoostPage() {
         </div>
       )}
 
-      {/* Studio 3D Game & Focus Boost Visual Header */}
-      <div className="surface-hero-glass relative h-[116px] w-full overflow-hidden rounded-2xl bg-[#13161E]">
-        <img
-          src={gameBoostImg}
-          alt=""
-          draggable={false}
-          className="h-full w-full object-cover object-center opacity-88"
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0C0E13]/92 via-[#0C0E13]/62 to-transparent" />
-        <div className="absolute inset-0 flex items-center px-6">
-          <div className="max-w-md space-y-1">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-md">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#FF5A1F]" />
-              <span>
-                {isEn
-                  ? "Windows 11 EcoQoS · Crash-Safe Auto Restore"
-                  : "Chuẩn Windows 11 EcoQoS · Tự khôi phục sau mất điện"}
-              </span>
-            </span>
-            <p className="text-[15px] font-bold text-white leading-snug">
-              {isEn
-                ? "Zero killed apps. Foreground window, audio & OS core stay shielded."
-                : "Không tắt ngang app. Cửa sổ đang dùng, âm thanh & lõi Windows luôn được bảo vệ."}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Centerpiece Boost Mode Hero Card with Ambient Focus Aura */}
-      <section
-        className={cn(
-          "surface-hero-glass rounded-2xl p-6 space-y-5 transition-shadow duration-300",
-          activeSession &&
-            "shadow-[0_14px_38px_rgba(255,90,31,0.24),inset_0_-2px_0_rgba(255,114,52,0.8)]"
-        )}
-      >
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
-              <span
-                className={cn(
-                  "inline-flex h-2.5 w-2.5 rounded-full",
-                  activeSession
-                    ? "animate-pulse bg-[var(--accent)] shadow-[0_0_10px_rgba(255,90,31,0.9)]"
-                    : "bg-[var(--fill-secondary)]"
-                )}
+      {/* Unified ShiftBot Turbo Boost Hero with Orbital Stars */}
+      <PageMascotHero
+        variant="boost"
+        state={
+          activeSession ? "running" : boostLoading || boostBusy ? "scanning" : "idle"
+        }
+        eyebrow={
+          activeSession
+            ? isEn
+              ? `EcoQoS Active (${activeSession.mode}) · ${activeSession.throttledProcesses.length} apps throttled`
+              : `Đang bật (${activeSession.mode}) · ${activeSession.throttledProcesses.length} app ở EcoQoS`
+            : isEn
+              ? `Windows 11 EcoQoS · Power Plan: ${boostPlan?.targetPowerSchemeLabelEn ?? "High Performance"}`
+              : `Chuẩn Windows 11 EcoQoS · Gói nguồn: ${boostPlan?.targetPowerSchemeLabelVi ?? "Hiệu năng cao"}`
+        }
+        title={
+          activeSession
+            ? isEn
+              ? "Focus & Game Boost is Active"
+              : "Chế độ Tăng tốc đang bật"
+            : isEn
+              ? `Ready to Throttle ${selectedPids.length} Background App(s)`
+              : `Sẵn sàng đưa ${selectedPids.length} ứng dụng nền vào EcoQoS`
+        }
+        subtitle={
+          isEn
+            ? "Zero killed apps. Foreground window, audio & OS core stay shielded — 100% auto-restorable even after power loss."
+            : "Không đóng ngang app. Cửa sổ đang dùng, âm thanh và lõi Windows được bảo vệ tuyệt đối — tự hoàn trả nguyên bản 100%."
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              disabled={boostLoading}
+              onClick={() => void loadBoostPreview(boostMode)}
+              className="btn-ios-secondary inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[12.5px] font-medium"
+              aria-label={isEn ? "Refresh" : "Quét lại"}
+            >
+              <RefreshCw
+                className={cn("h-3.5 w-3.5", boostLoading && "animate-spin")}
               />
-              <span className="text-[13px] font-semibold text-[var(--text-secondary)]">
-                {activeSession
-                  ? isEn
-                    ? `Active (${activeSession.mode}) · ${activeSession.throttledProcesses.length} background app(s) in EcoQoS`
-                    : `Đang hoạt động (${activeSession.mode}) · ${activeSession.throttledProcesses.length} ứng dụng nền ở EcoQoS`
-                  : isEn
-                    ? `Target Power Plan: ${boostPlan?.targetPowerSchemeLabelEn ?? "High Performance"}`
-                    : `Gói nguồn mục tiêu: ${boostPlan?.targetPowerSchemeLabelVi ?? "Hiệu năng cao"}`}
-              </span>
-            </div>
-            <p className="text-[22px] font-bold tracking-tight text-[var(--text-primary)]">
-              {activeSession
-                ? isEn
-                  ? "Focus & Game Boost is Active"
-                  : "Chế độ Tăng tốc đang bật"
-                : isEn
-                  ? `${selectedPids.length} background app(s) ready for EcoQoS`
-                  : `Sẵn sàng đưa ${selectedPids.length} ứng dụng nền vào EcoQoS`}
-            </p>
-          </div>
-
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
-            disabled={boostBusy}
-            onClick={() => void handleToggleBoost()}
-            className={cn(
-              activeSession
-                ? "btn-ios-secondary inline-flex items-center gap-2 px-5 py-3 text-[14px]"
-                : "btn-ios-primary inline-flex items-center gap-2 px-6 py-3 text-[14.5px]"
-            )}
-          >
-            {activeSession ? (
-              <>
-                <RotateCcw className="h-4 w-4" />
-                <span>
-                  {boostBusy
-                    ? isEn
-                      ? "Restoring..."
-                      : "Đang khôi phục..."
-                    : isEn
-                      ? "Disable & Restore"
-                      : "Tắt & Khôi phục nguyên bản"}
-                </span>
-              </>
-            ) : (
-              <>
-                <Zap className="h-4 w-4" />
-                <span>
-                  {boostBusy
-                    ? isEn
-                      ? "Applying..."
-                      : "Đang áp dụng..."
-                    : isEn
-                      ? "Enable Mode Now"
-                      : "Bật chế độ ngay"}
-                </span>
-              </>
-            )}
-          </motion.button>
-        </div>
-
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 hairline-t pt-4">
+            </button>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              disabled={boostBusy}
+              onClick={() => void handleToggleBoost()}
+              className={cn(
+                activeSession
+                  ? "btn-ios-secondary inline-flex items-center gap-1.5 rounded-[9px] px-4 py-2 text-[13px] font-semibold"
+                  : "btn-ios-primary inline-flex items-center gap-1.5 rounded-[9px] px-4 py-2 text-[13px] font-semibold"
+              )}
+            >
+              {activeSession ? (
+                <>
+                  <RotateCcw className="h-4 w-4" />
+                  <span>
+                    {boostBusy
+                      ? isEn
+                        ? "Restoring..."
+                        : "Đang khôi phục..."
+                      : isEn
+                        ? "Disable & Restore"
+                        : "Tắt & Khôi phục"}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Zap className="h-4 w-4" />
+                  <span>
+                    {boostBusy
+                      ? isEn
+                        ? "Applying..."
+                        : "Đang áp dụng..."
+                      : isEn
+                        ? "Enable Mode Now"
+                        : "Bật chế độ ngay"}
+                  </span>
+                </>
+              )}
+            </motion.button>
+          </>
+        }
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <IosSegmentedControl<BoostMode>
             value={boostMode}
             onChange={handleModeChange}
@@ -344,7 +289,7 @@ export function BoostPage() {
             />
           </div>
         </div>
-      </section>
+      </PageMascotHero>
 
       {/* Background Apps List (EcoQoS Selection) */}
       <IosSection
@@ -376,14 +321,19 @@ export function BoostPage() {
               <IosListRow
                 key={`${cand.pid}-${cand.name}`}
                 icon={
-                  <IosGlassIcon active={checked}>
-                    <Cpu className="h-4 w-4" />
-                  </IosGlassIcon>
+                  <Cpu
+                    className={cn(
+                      "h-[17px] w-[17px]",
+                      checked
+                        ? "text-[var(--accent)]"
+                        : "text-[var(--text-muted)]"
+                    )}
+                  />
                 }
                 title={
                   <div className="flex items-center gap-2">
                     <span className="truncate font-semibold">{cand.name}</span>
-                    <span className="rounded-full bg-[var(--fill-tertiary)] px-2 py-0.5 text-[10.5px] tabular-nums text-[var(--text-muted)]">
+                    <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
                       PID {cand.pid}
                     </span>
                   </div>
@@ -422,11 +372,9 @@ export function BoostPage() {
       >
         <div className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <IosGlassIcon>
-                <Power className="h-4 w-4" />
-              </IosGlassIcon>
-              <span className="text-[14px] font-semibold text-[var(--text-primary)]">
+            <div className="flex items-center gap-2.5">
+              <Power className="h-[17px] w-[17px] text-[var(--text-secondary)]" />
+              <span className="text-[13.5px] font-semibold text-[var(--text-primary)]">
                 {isEn ? "Power Action" : "Hành động nguồn"}
               </span>
             </div>
@@ -459,9 +407,9 @@ export function BoostPage() {
                   type="button"
                   onClick={() => setTimerPreset(preset.id)}
                   className={cn(
-                    "rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition",
+                    "rounded-[8px] px-3 py-1.5 text-[12.5px] font-semibold transition",
                     timerPreset === preset.id
-                      ? "bg-[var(--accent)] text-white shadow-xs"
+                      ? "bg-[var(--switch-on)] text-[var(--switch-thumb-on)]"
                       : "bg-[var(--fill-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   )}
                 >

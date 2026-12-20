@@ -10,6 +10,7 @@ import {
   Sparkles,
   Square,
 } from "lucide-react";
+import { PageMascotHero } from "../components/MascotHeroStage";
 import {
   IosAppIcon,
   IosListRow,
@@ -113,37 +114,41 @@ export function BrowserCleanerPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[26px] font-bold tracking-tight text-[var(--text-primary)]">
-            {isEn
-              ? "Browser Cleaner & SQLite Speedup"
-              : "Dọn Trình duyệt & Tối ưu SQLite"}
-          </h1>
-          <p className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
-            {isEn
-              ? "Supports Vivaldi, Chrome, Edge, Brave, Opera, Coc Coc & Firefox — never touches passwords or bookmarks."
-              : "Hỗ trợ Vivaldi, Chrome, Edge, Brave, Opera, Cốc Cốc & Firefox — bảo vệ tuyệt đối mật khẩu & dấu trang."}
-          </p>
-        </div>
-
-        <div className="shrink-0 pt-1.5">
-          {tab === "clean" ? (
+    <div className="space-y-5">
+      <PageMascotHero
+        variant="browser"
+        state={scanning || cleaning || auditLoading ? "scanning" : "idle"}
+        eyebrow={
+          isEn
+            ? "Vivaldi · Chrome · Edge · Brave · Firefox · SQLite VACUUM"
+            : "Vivaldi · Chrome · Edge · Brave · Firefox · Nén SQLite"
+        }
+        title={
+          isEn
+            ? "Browser Cleaner & SQLite Speedup"
+            : "Dọn Trình duyệt & Tối ưu SQLite"
+        }
+        subtitle={
+          isEn
+            ? "Safely clear browser caches and defragment SQLite databases — passwords, logins, and bookmarks are strictly shielded."
+            : "Dọn bộ đệm trình duyệt & tối ưu tốc độ cơ sở dữ liệu SQLite — bảo vệ tuyệt đối mật khẩu, phiên đăng nhập và dấu trang."
+        }
+        actions={
+          tab === "clean" ? (
             scanning ? (
               <button
                 type="button"
                 onClick={() => void cancelActiveBrowserScan()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--danger-soft)] px-4 py-1.5 text-[13px] font-semibold text-[var(--danger)]"
+                className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--danger-soft)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--danger)]"
               >
-                <Square className="h-3 w-3" />
+                <Square className="h-3.5 w-3.5" />
                 <span>{isEn ? "Stop" : "Dừng"}</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => void scanBrowsers()}
-                className="text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 transition"
+                className="btn-ios-secondary rounded-[8px] px-3.5 py-2 text-[12.5px] font-medium"
               >
                 {isEn ? "Rescan" : "Quét lại"}
               </button>
@@ -153,27 +158,25 @@ export function BrowserCleanerPage() {
               type="button"
               disabled={auditLoading}
               onClick={() => void runBrowserSecurityAudit()}
-              className="text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 disabled:opacity-40 transition"
+              className="btn-ios-secondary rounded-[8px] px-3.5 py-2 text-[12.5px] font-medium"
             >
               {isEn ? "Re-audit" : "Kiểm tra lại"}
             </button>
-          )}
-        </div>
-      </div>
-
-      {/* 2-Tab Single-Line Segmented Control */}
-      <IosSegmentedControl<BrowserTab>
-        value={tab}
-        onChange={setTab}
-        className="w-full"
-        options={[
-          { id: "clean", label: isEn ? "Clean & Optimize" : "Dọn dẹp & Tối ưu" },
-          {
-            id: "audit",
-            label: isEn ? "Extensions & Home" : "Tiện ích & Trang chủ",
-          },
-        ]}
-      />
+          )
+        }
+      >
+        <IosSegmentedControl<BrowserTab>
+          value={tab}
+          onChange={setTab}
+          options={[
+            { id: "clean", label: isEn ? "Clean & Optimize" : "Dọn dẹp & Tối ưu" },
+            {
+              id: "audit",
+              label: isEn ? "Extensions & Home" : "Tiện ích & Trang chủ",
+            },
+          ]}
+        />
+      </PageMascotHero>
 
       {/* TAB 1: CLEAN & SQLITE VACUUM */}
       {tab === "clean" && (

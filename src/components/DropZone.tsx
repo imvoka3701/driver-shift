@@ -61,7 +61,7 @@ export function DropZone({
         <div className="max-w-lg space-y-1">
           <p
             className={cn(
-              "font-semibold tracking-tight text-slate-900 dark:text-white",
+              "font-semibold tracking-tight text-[var(--text-primary)]",
               compact ? "text-sm" : "text-base"
             )}
           >
@@ -73,7 +73,7 @@ export function DropZone({
                 ? "Drag & Drop files or folders from Windows Explorer here"
                 : "Kéo & Thả tệp hoặc thư mục từ Windows Explorer vào đây"}
           </p>
-          <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+          <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
             {isEn ? (
               <>
                 DriveShift auto-selects the safest mode (<strong>Smart Junction</strong> /{" "}
@@ -94,7 +94,7 @@ export function DropZone({
           <button
             type="button"
             onClick={() => void handlePickFolders()}
-            className="btn-vermilion inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[12px]"
+            className="btn-ios-primary inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px]"
           >
             <FolderPlus className="h-3.5 w-3.5" />
             {isEn ? "Add Folders" : "Chọn Thư mục"}
@@ -102,7 +102,7 @@ export function DropZone({
           <button
             type="button"
             onClick={() => void handlePickFiles()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] transition"
+            className="btn-ios-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px]"
           >
             <FilePlus2 className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
             {isEn ? "Add Files" : "Chọn Tệp"}
@@ -110,7 +110,7 @@ export function DropZone({
           <button
             type="button"
             onClick={onOpenScanner}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/70 px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100/70 active:scale-[0.99] dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-950/70 transition"
+            className="btn-ios-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] text-[var(--accent)]"
           >
             <Radar className="h-3.5 w-3.5" />
             {isEn ? "Quick Storage Scan" : "Quét nhanh tìm mục nặng"}

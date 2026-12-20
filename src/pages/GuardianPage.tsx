@@ -7,17 +7,18 @@ import {
   Moon,
   MousePointerClick,
   Power,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { PageMascotHero } from "../components/MascotHeroStage";
 import {
-  IosAppIcon,
   IosListRow,
   IosSection,
   IosSegmentedControl,
   IosSwitch,
 } from "../components/ios/IosPrimitives";
-import { formatBytes } from "../lib/format";
+import { cn, formatBytes } from "../lib/format";
 import { useLanguage } from "../lib/i18n";
 import { pickSingleFolder } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
@@ -73,35 +74,41 @@ export function GuardianPage() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Large Apple iOS Settings Title */}
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[28px] font-bold tracking-tight text-[var(--text-primary)]">
-            {isEn ? "Settings" : "Cài đặt"}
-          </h1>
-          <p className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
-            {isEn
-              ? "Changes save automatically. Everything runs offline on your PC."
-              : "Mọi thay đổi tự động lưu ngay lập tức. Hoạt động 100% ngoại tuyến."}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          disabled={guardianEvaluating}
-          onClick={() => void evaluateGuardianNow(false)}
-          className="text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 disabled:opacity-40 transition"
-        >
-          {guardianEvaluating
-            ? isEn
-              ? "Checking..."
-              : "Đang kiểm tra..."
-            : isEn
-              ? "Check Now"
-              : "Kiểm tra ngay"}
-        </button>
-      </div>
+    <div className="space-y-5">
+      <PageMascotHero
+        variant="guardian"
+        state={guardianEvaluating ? "scanning" : "idle"}
+        eyebrow={
+          isEn
+            ? "24/7 Guardian & System Preferences"
+            : "Bảo vệ 24/7 & Tùy chỉnh hệ thống"
+        }
+        title={isEn ? "Settings & Guardian" : "Cài đặt & Canh ổ đĩa"}
+        subtitle={
+          isEn
+            ? "Changes save automatically. ShiftBot monitors your drives quietly offline with zero cloud telemetry."
+            : "Mọi thay đổi tự lưu ngay lập tức. ShiftBot canh ổ đĩa hoàn toàn ngoại tuyến, không tốn CPU nền."
+        }
+        actions={
+          <button
+            type="button"
+            disabled={guardianEvaluating}
+            onClick={() => void evaluateGuardianNow(false)}
+            className="btn-ios-secondary inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-2 text-[12.5px] font-medium"
+          >
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", guardianEvaluating && "animate-spin")}
+            />
+            {guardianEvaluating
+              ? isEn
+                ? "Checking..."
+                : "Đang kiểm tra..."
+              : isEn
+                ? "Check Now"
+                : "Kiểm tra ngay"}
+          </button>
+        }
+      />
 
       {/* Live Alerts (Only displayed when something actually needs attention!) */}
       {guardianReport && guardianReport.alerts.length > 0 && (
@@ -110,11 +117,14 @@ export function GuardianPage() {
             <IosListRow
               key={al.ruleId}
               icon={
-                <IosAppIcon
-                  color={al.severity === "CRITICAL" ? "red" : "orange"}
-                >
-                  <AlertTriangle className="h-4 w-4" />
-                </IosAppIcon>
+                <AlertTriangle
+                  className={cn(
+                    "h-[18px] w-[18px]",
+                    al.severity === "CRITICAL"
+                      ? "text-[var(--danger)]"
+                      : "text-[var(--warn)]"
+                  )}
+                />
               }
               title={isEn ? al.titleEn : al.titleVi}
               subtitle={isEn ? al.detailEn : al.detailVi}
@@ -174,9 +184,14 @@ export function GuardianPage() {
           <IosListRow
             key={rule.id}
             icon={
-              <IosAppIcon color={rule.enabled ? "orange" : "gray"}>
-                <Bell className="h-4 w-4" />
-              </IosAppIcon>
+              <Bell
+                className={cn(
+                  "h-[17px] w-[17px]",
+                  rule.enabled
+                    ? "text-[var(--accent)]"
+                    : "text-[var(--text-muted)]"
+                )}
+              />
             }
             title={isEn ? rule.nameEn : rule.nameVi}
             subtitle={isEn ? rule.descriptionEn : rule.descriptionVi}
@@ -211,11 +226,7 @@ export function GuardianPage() {
       {/* Group 2: Windows System Integration */}
       <IosSection title={isEn ? "Windows Integration" : "Tích hợp Windows"}>
         <IosListRow
-          icon={
-            <IosAppIcon color="orange">
-              <Power className="h-4 w-4" />
-            </IosAppIcon>
-          }
+          icon={<Power className="h-[17px] w-[17px] text-[var(--text-secondary)]" />}
           title={
             isEn ? "Start Silently with Windows" : "Tự khởi động cùng Windows"
           }
@@ -238,11 +249,7 @@ export function GuardianPage() {
         />
 
         <IosListRow
-          icon={
-            <IosAppIcon color="indigo">
-              <Sparkles className="h-4 w-4" />
-            </IosAppIcon>
-          }
+          icon={<Sparkles className="h-[17px] w-[17px] text-[var(--text-secondary)]" />}
           title={
             isEn
               ? "Keep Running in System Tray"
@@ -263,11 +270,7 @@ export function GuardianPage() {
         />
 
         <IosListRow
-          icon={
-            <IosAppIcon color="blue">
-              <MousePointerClick className="h-4 w-4" />
-            </IosAppIcon>
-          }
+          icon={<MousePointerClick className="h-[17px] w-[17px] text-[var(--text-secondary)]" />}
           title={
             isEn
               ? "Explorer Right-Click Menu"
@@ -292,11 +295,7 @@ export function GuardianPage() {
         />
 
         <IosListRow
-          icon={
-            <IosAppIcon color="orange">
-              <FolderOpen className="h-4 w-4" />
-            </IosAppIcon>
-          }
+          icon={<FolderOpen className="h-[17px] w-[17px] text-[var(--text-secondary)]" />}
           title={isEn ? "Default Destination Folder" : "Thư mục lưu mặc định"}
           subtitle={
             settings?.defaultTargetRoot ||
@@ -310,11 +309,7 @@ export function GuardianPage() {
       {/* Group 3: Safety & Appearance */}
       <IosSection title={isEn ? "Appearance & Safety" : "Giao diện & An toàn"}>
         <IosListRow
-          icon={
-            <IosAppIcon color="teal">
-              <ShieldCheck className="h-4 w-4" />
-            </IosAppIcon>
-          }
+          icon={<ShieldCheck className="h-[17px] w-[17px] text-[var(--ok)]" />}
           title={
             isEn ? "24-Hour Safety Backup" : "Giữ bản dự phòng 24 giờ khi chuyển"
           }
@@ -335,11 +330,7 @@ export function GuardianPage() {
         />
 
         <IosListRow
-          icon={
-            <IosAppIcon color="gray">
-              <Moon className="h-4 w-4" />
-            </IosAppIcon>
-          }
+          icon={<Moon className="h-[17px] w-[17px] text-[var(--text-secondary)]" />}
           title={isEn ? "Appearance" : "Giao diện"}
           trailing={
             <IosSegmentedControl<"system" | "light" | "dark">
@@ -355,11 +346,7 @@ export function GuardianPage() {
         />
 
         <IosListRow
-          icon={
-            <IosAppIcon color="gray">
-              <Globe className="h-4 w-4" />
-            </IosAppIcon>
-          }
+          icon={<Globe className="h-[17px] w-[17px] text-[var(--text-secondary)]" />}
           title={isEn ? "Language" : "Ngôn ngữ"}
           trailing={
             <IosSegmentedControl<Language>

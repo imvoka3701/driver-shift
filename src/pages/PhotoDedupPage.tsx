@@ -7,13 +7,16 @@ import {
   Images,
   Layers,
   MonitorSmartphone,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
   Square,
   Star,
   Trash2,
 } from "lucide-react";
+import {
+  MascotEmptyState,
+  PageMascotHero,
+} from "../components/MascotHeroStage";
 import { cn, formatBytes } from "../lib/format";
 import { useLanguage } from "../lib/i18n";
 import { api, pickSingleFolder } from "../lib/tauri";
@@ -164,130 +167,154 @@ export function PhotoDedupPage() {
   }, [report, viewTab]);
 
   return (
-    <div className="space-y-4">
-      {/* Header & Controls */}
-      <section className="surface-card rounded-xl p-4 space-y-3.5">
-        <div>
-          <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
-            <Images className="h-3.5 w-3.5" />
-            <span>
-              {isEn
-                ? "PERCEPTUAL PHOTO DEDUPLICATOR · dHash + 2D DCT pHash + EXIF"
-                : "LỌC ẢNH TRÙNG & GẦN GIỐNG THUẦN RUST · dHash + pHash + EXIF"}
-            </span>
-          </div>
-          <h2 className="mt-1 text-[18px] font-bold tracking-tight text-[var(--text-primary)]">
-            {isEn
-              ? "Find Duplicate, Resized, Recompressed & Blurry Photos Offline"
-              : "Tìm ảnh trùng, ảnh nén Zalo/Facebook, ảnh resize & ảnh mờ"}
-          </h2>
-          <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-            {isEn
-              ? "Automatically ranks resolution, EXIF metadata & Laplacian sharpness to keep your crispiest original. Protected by Decompression Bomb Guards; all removals go to Recycle Bin."
-              : "Tự động chấm điểm độ phân giải, EXIF gốc và độ nét Laplacian để gợi ý giữ ảnh đẹp nhất. Có khiên chống ảnh bom RAM; mọi ảnh dọn đều đưa vào Thùng rác."}
-          </p>
-        </div>
-
-        {/* Root Picker */}
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            value={rootInput}
-            onChange={(e) => setRootInput(e.target.value)}
-            placeholder={defaultRoot}
-            className="min-w-[260px] flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 font-mono text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-          />
-          <button
-            type="button"
-            disabled={scanning}
-            onClick={() => void handleBrowse()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-[12.5px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] transition"
-          >
-            <FolderOpen className="h-3.5 w-3.5" />
-            <span>{isEn ? "Browse..." : "Chọn thư mục..."}</span>
-          </button>
-
-          {scanning ? (
+    <div className="space-y-5">
+      <PageMascotHero
+        variant="photos"
+        state={scanning || resolving ? "scanning" : report ? "done" : "idle"}
+        eyebrow={
+          isEn
+            ? "Perceptual Photo Deduplicator · dHash + 2D DCT pHash + EXIF"
+            : "Lọc ảnh trùng thuần Rust · dHash + pHash + Độ nét Laplacian"
+        }
+        title={
+          isEn
+            ? "Similar & Blurry Photo Cleaner"
+            : "Lọc Ảnh trùng, Ảnh nén & Ảnh mờ"
+        }
+        subtitle={
+          isEn
+            ? "Groups duplicate, resized, and Zalo/Facebook recompressed photos — auto-ranks resolution, EXIF & sharpness to keep your crispiest original."
+            : "Gom ảnh giống nhau, ảnh nén qua Zalo/Facebook và ảnh chụp mờ — tự chấm độ phân giải, EXIF gốc & độ nét để giữ tấm đẹp nhất."
+        }
+        actions={
+          scanning ? (
             <button
               type="button"
               onClick={() => void cancelPhotoScan()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--danger)]/50 bg-[var(--danger-soft)] px-4 py-2 text-[12.5px] font-semibold text-[var(--danger)] transition"
+              className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--danger-soft)] px-4 py-2 text-[13px] font-semibold text-[var(--danger)] transition"
             >
-              <Square className="h-3 w-3 fill-current" />
+              <Square className="h-3.5 w-3.5 fill-current" />
               <span>{isEn ? "Stop Scan" : "Hủy quét"}</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={() => void handleStartScan()}
-              className="btn-vermilion inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[12.5px]"
+              className="btn-ios-primary inline-flex items-center gap-1.5 rounded-[9px] px-4 py-2 text-[13px] font-semibold"
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <Sparkles className="h-4 w-4" />
               <span>{isEn ? "Scan Photos Now" : "Quét ảnh trùng ngay"}</span>
             </button>
-          )}
-        </div>
-
-        {/* Quick Roots + Sensitivity Selector */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {quickRoots.map((q) => (
-              <button
-                key={q.path}
-                type="button"
-                disabled={scanning}
-                onClick={() => void handleStartScan(q.path)}
-                className={cn(
-                  "rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold transition",
-                  rootInput.toLowerCase() === q.path.toLowerCase()
-                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                )}
-              >
-                {q.label}
-              </button>
-            ))}
+          )
+        }
+      >
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={rootInput}
+              onChange={(e) => setRootInput(e.target.value)}
+              placeholder={defaultRoot}
+              className="min-w-[240px] flex-1 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 font-mono text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={scanning}
+              onClick={() => void handleBrowse()}
+              className="btn-ios-secondary inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[12.5px] font-medium"
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              <span>{isEn ? "Browse..." : "Chọn thư mục..."}</span>
+            </button>
           </div>
 
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1">
-            {levels.map((lv) => {
-              const active = similarityLevel === lv.id;
-              return (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {quickRoots.map((q) => (
                 <button
-                  key={lv.id}
+                  key={q.path}
                   type="button"
                   disabled={scanning}
-                  title={isEn ? lv.hintEn : lv.hintVi}
-                  onClick={() => {
-                    setSimilarityLevel(lv.id);
-                    if (report) {
-                      void handleStartScan(report.rootPath, lv.id);
-                    }
-                  }}
+                  onClick={() => void handleStartScan(q.path)}
                   className={cn(
-                    "rounded-md px-2.5 py-1 text-[11.5px] font-semibold transition",
-                    active
-                      ? "bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-strong)]"
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    "rounded-[7px] px-2.5 py-1 font-mono text-[11.5px] font-semibold transition",
+                    rootInput.toLowerCase() === q.path.toLowerCase()
+                      ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                      : "bg-[var(--fill-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   )}
                 >
-                  {isEn ? lv.en : lv.vi}
+                  {q.label}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-[9px] bg-[var(--fill-tertiary)] p-1">
+              {levels.map((lv) => {
+                const active = similarityLevel === lv.id;
+                return (
+                  <button
+                    key={lv.id}
+                    type="button"
+                    disabled={scanning}
+                    title={isEn ? lv.hintEn : lv.hintVi}
+                    onClick={() => {
+                      setSimilarityLevel(lv.id);
+                      if (report) {
+                        void handleStartScan(report.rootPath, lv.id);
+                      }
+                    }}
+                    className={cn(
+                      "rounded-[7px] px-2.5 py-1 text-[11.5px] font-semibold transition",
+                      active
+                        ? "bg-[var(--seg-active)] text-[var(--text-primary)] shadow-xs"
+                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    )}
+                  >
+                    {isEn ? lv.en : lv.vi}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </section>
+      </PageMascotHero>
+
+      {!scanning && !report && (
+        <MascotEmptyState
+          variant="photos"
+          title={
+            isEn
+              ? "Find duplicate, compressed & blurry photos offline"
+              : "Sẵn sàng lọc thư viện ảnh gọn sạch"
+          }
+          description={
+            isEn
+              ? "Pick Pictures, Downloads, or any photo archive above — ShiftBot compares perceptual dHash + pHash fingerprints 100% locally and never uploads a single image."
+              : "Chọn Pictures, Downloads hoặc thư mục ảnh bất kỳ phía trên — ShiftBot chấm điểm độ nét và EXIF 100% ngoại tuyến, mọi ảnh dọn đều đưa vào Thùng rác."
+          }
+          highlights={
+            isEn
+              ? ["Catches resized/recompressed copies", "Decompression bomb guard", "Auto-keeps sharpest original"]
+              : ["Bắt cả ảnh nén qua Zalo/Messenger", "Khiên chống ảnh bom RAM", "Tự động giữ tấm nét nhất"]
+          }
+        />
+      )}
 
       {scanning && (
-        <div className="surface-card flex items-center justify-center gap-3 rounded-xl py-14 text-[13px] text-[var(--text-secondary)]">
-          <RefreshCw className="h-4 w-4 animate-spin text-[var(--accent)]" />
-          <span>
-            {isEn
-              ? "Computing 64-bit dHash/pHash, EXIF & Laplacian sharpness in parallel..."
-              : "Đang tính dấu vân tay ảnh dHash/pHash, đọc EXIF và chấm độ nét đa luồng..."}
-          </span>
-        </div>
+        <MascotEmptyState
+          variant="photos"
+          state="scanning"
+          title={
+            isEn
+              ? "Analyzing photo fingerprints & sharpness..."
+              : "ShiftBot đang chấm độ nét & đối chiếu vân tay ảnh..."
+          }
+          description={
+            isEn
+              ? "Computing 64-bit dHash/pHash, EXIF metadata, and Laplacian sharpness in parallel."
+              : "Đang tính toán dHash/pHash, đọc EXIF gốc và độ nét đa luồng bằng lõi Rust."
+          }
+        />
       )}
 
       {!scanning && report && (
@@ -296,47 +323,47 @@ export function PhotoDedupPage() {
           <section className="surface-card flex flex-wrap items-center justify-between gap-4 rounded-xl p-4">
             <div className="grid grid-cols-2 gap-5 sm:grid-cols-4">
               <div>
-                <p className="font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
+                <p className="text-[12px] font-medium text-[var(--text-secondary)]">
                   {isEn ? "Scanned Photos" : "Ảnh đã quét"}
                 </p>
-                <p className="mt-0.5 font-mono text-[17px] font-bold tabular-nums text-[var(--text-primary)]">
+                <p className="mt-0.5 font-mono text-[18px] font-bold tabular-nums text-[var(--text-primary)]">
                   {report.scannedImages.toLocaleString()}
                 </p>
-                <p className="font-mono text-[10.5px] text-[var(--text-muted)]">
+                <p className="font-mono text-[11.5px] text-[var(--text-muted)]">
                   {formatBytes(report.totalScannedBytes)} · {report.durationMs} ms
                 </p>
               </div>
               <div>
-                <p className="font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
+                <p className="text-[12px] font-medium text-[var(--text-secondary)]">
                   {isEn ? "Duplicate Groups" : "Cụm ảnh trùng"}
                 </p>
-                <p className="mt-0.5 font-mono text-[17px] font-bold tabular-nums text-[var(--accent)]">
+                <p className="mt-0.5 font-mono text-[18px] font-bold tabular-nums text-[var(--accent)]">
                   {report.groups.length}
                 </p>
-                <p className="font-mono text-[10.5px] text-[var(--text-muted)]">
+                <p className="font-mono text-[11.5px] text-[var(--text-muted)]">
                   +{formatBytes(report.totalReclaimableBytes)}{" "}
                   {isEn ? "reclaimable" : "thu hồi được"}
                 </p>
               </div>
               <div>
-                <p className="font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
+                <p className="text-[12px] font-medium text-[var(--text-secondary)]">
                   {isEn ? "Blurry / Shots" : "Ảnh mờ / Chụp MH"}
                 </p>
-                <p className="mt-0.5 font-mono text-[17px] font-bold tabular-nums text-[var(--text-primary)]">
+                <p className="mt-0.5 font-mono text-[18px] font-bold tabular-nums text-[var(--text-primary)]">
                   {report.blurryPhotos.length} / {report.screenshots.length}
                 </p>
-                <p className="font-mono text-[10.5px] text-[var(--text-muted)]">
+                <p className="text-[11.5px] text-[var(--text-muted)]">
                   {isEn ? "Reviewable" : "Sẵn sàng duyệt"}
                 </p>
               </div>
               <div>
-                <p className="font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
+                <p className="text-[12px] font-medium text-[var(--text-secondary)]">
                   {isEn ? "Bomb/Corrupt Skipped" : "Ảnh lỗi bỏ qua"}
                 </p>
-                <p className="mt-0.5 font-mono text-[17px] font-bold tabular-nums text-[var(--ok)]">
+                <p className="mt-0.5 font-mono text-[18px] font-bold tabular-nums text-[var(--ok)]">
                   {report.skippedCorruptOrBomb}
                 </p>
-                <p className="font-mono text-[10.5px] text-[var(--text-muted)]">
+                <p className="text-[11.5px] text-[var(--text-muted)]">
                   {isEn ? "Isolated safely" : "Cô lập an toàn"}
                 </p>
               </div>

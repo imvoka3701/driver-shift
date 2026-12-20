@@ -1,30 +1,33 @@
+import type { ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
+  Activity,
   Archive,
+  ChevronRight,
   CopyCheck,
   FolderInput,
   Gamepad2,
   Globe,
   HardDrive,
   Images,
+  Lock,
   LockOpen,
   Package,
   Power,
   Radar,
   ScanSearch,
+  ShieldCheck,
   Sparkles,
   Wrench,
   Zap,
 } from "lucide-react";
+import { PageMascotHero } from "../components/MascotHeroStage";
 import { SectionErrorBoundary } from "../components/SectionErrorBoundary";
-import {
-  IosBackHeader,
-  IosGlassIcon,
-  IosListRow,
-  IosSection,
-} from "../components/ios/IosPrimitives";
+import { IosBackHeader, IosGlassIcon } from "../components/ios/IosPrimitives";
+import { cn } from "../lib/format";
 import { useLanguage } from "../lib/i18n";
 import { SPRING_FLUID } from "../lib/motionPresets";
+import { useAntiAdsStore } from "../stores/useAntiAdsStore";
 import { useAppStore } from "../stores/useAppStore";
 import type { CockpitSubTab } from "../types";
 import { BoostPage } from "./BoostPage";
@@ -32,9 +35,11 @@ import { BrowserCleanerPage } from "./BrowserCleanerPage";
 import { DedupPage } from "./DedupPage";
 import { GameRelocatorPage } from "./GameRelocatorPage";
 import { MovePage } from "./MovePage";
+import { NetworkHealthPage } from "./NetworkHealthPage";
 import { OptimizePage } from "./OptimizePage";
 import { PhotoDedupPage } from "./PhotoDedupPage";
 import { PresetsPage } from "./PresetsPage";
+import { SafeVaultPage } from "./SafeVaultPage";
 import { ScannerPage } from "./ScannerPage";
 import { SpaceDiagnosisPage } from "./SpaceDiagnosisPage";
 import { StartupPage } from "./StartupPage";
@@ -43,11 +48,84 @@ import { UninstallerPage } from "./UninstallerPage";
 import { UnlockerPage } from "./UnlockerPage";
 import { XrayPage } from "./XrayPage";
 
+interface ToolTile {
+  id: CockpitSubTab;
+  icon: ReactNode;
+  active?: boolean;
+  title: string;
+  subtitle: string;
+  badge?: string;
+}
+
+function ToolGridGroup({
+  title,
+  items,
+  onSelect,
+}: {
+  title: string;
+  items: ToolTile[];
+  onSelect: (id: CockpitSubTab) => void;
+}) {
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center gap-2 px-0.5">
+        <span
+          aria-hidden
+          className="h-[14px] w-[3px] shrink-0 rounded-full bg-[var(--accent)]"
+        />
+        <h3 className="font-display text-[15px] font-semibold leading-snug tracking-[-0.01em] text-[var(--text-primary)]">
+          {title}
+        </h3>
+        <span className="inline-flex h-[20px] min-w-[22px] items-center justify-center rounded-full bg-[var(--fill-tertiary)] px-1.5 text-[11.5px] font-semibold leading-none text-[var(--text-secondary)] tabular-nums">
+          {items.length}
+        </span>
+      </div>
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        {items.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onSelect(item.id)}
+            className="surface-card group flex w-full items-center gap-3.5 rounded-[12px] p-3.5 text-left transition-all duration-150 hover:-translate-y-[1px] hover:bg-[var(--bg-elevated)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/45 active:scale-[0.99]"
+          >
+            <IosGlassIcon active={item.active}>{item.icon}</IosGlassIcon>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
+                  {item.title}
+                </span>
+                {item.badge && (
+                  <span
+                    className={cn(
+                      "shrink-0 font-mono text-[11.5px] font-semibold tabular-nums",
+                      item.active
+                        ? "text-[var(--accent)]"
+                        : "text-[var(--text-secondary)]"
+                    )}
+                  >
+                    ● {item.badge}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 line-clamp-1 text-[12.5px] text-[var(--text-secondary)]">
+                {item.subtitle}
+              </p>
+            </div>
+            <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)] opacity-65 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--accent)] group-hover:opacity-100" />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
   const subTab = useAppStore((s) => s.cockpitSubTab);
   const toolsMenuOpen = useAppStore((s) => s.toolsMenuOpen);
   const setSubTab = useAppStore((s) => s.setCockpitSubTab);
+  const setActiveTab = useAppStore((s) => s.setActiveTab);
   const setToolsMenuOpen = useAppStore((s) => s.setToolsMenuOpen);
+  const antiadsStatus = useAntiAdsStore((s) => s.status);
   const draftCount = useAppStore((s) => s.draftQueue.length);
   const gamesCount = useAppStore((s) => s.gameReport?.games.length ?? 0);
   const photoGroups = useAppStore((s) => s.photoReport?.groups.length ?? 0);
@@ -61,13 +139,234 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
     (s) => s.spaceDiagnosis?.lowSpaceDrives.length ?? 0
   );
   const activeBoost = useAppStore((s) => s.activeBoostSession);
+  const vaultProtectedCount = useAppStore(
+    (s) =>
+      (s.safeVaultStatus?.lockedCount ?? 0) +
+      (s.safeVaultStatus?.encryptedCount ?? 0)
+  );
   const lang = useLanguage();
   const isEn = lang === "en";
   const reducedMotion = useReducedMotion();
 
   const openTool = (id: CockpitSubTab) => {
+    if (id === "antiads") {
+      setActiveTab("antiads");
+      return;
+    }
     setSubTab(id);
   };
+
+  const groups: { title: string; items: ToolTile[] }[] = [
+    {
+      title: isEn ? "Optimize & Speed Up" : "Tối ưu & Tăng tốc",
+      items: [
+        {
+          id: "games",
+          icon: <Gamepad2 className="h-4 w-4" />,
+          title: isEn ? "Move Games Safely" : "Chuyển Game sang ổ khác",
+          subtitle: isEn
+            ? "Riot, Steam, Epic & HoYoverse — Anti-Cheat safe"
+            : "Riot, Steam, Epic & HoYoverse — giữ nguyên Vanguard",
+          badge: gamesCount > 0 ? `${gamesCount}` : undefined,
+        },
+        {
+          id: "boost",
+          icon: <Zap className="h-4 w-4" />,
+          active: Boolean(activeBoost),
+          title: isEn ? "Focus & Game Boost" : "Tập trung & Chơi Game",
+          subtitle: isEn
+            ? "Win 11 EcoQoS throttling & auto shutdown timer"
+            : "Hạ tải app nền EcoQoS không đóng mất việc & hẹn giờ tắt",
+          badge: activeBoost ? (isEn ? "ON" : "Đang bật") : undefined,
+        },
+        {
+          id: "startup",
+          icon: <Power className="h-4 w-4" />,
+          title: isEn ? "Windows Startup" : "Khởi động Windows",
+          subtitle: isEn
+            ? "Toggle startup apps via StartupApproved with undo"
+            : "Bật/tắt app khởi động chuẩn Task Manager, hoàn tác 1 chạm",
+          badge:
+            startupEnabledCount > 0 ? `${startupEnabledCount}` : undefined,
+        },
+        {
+          id: "optimize",
+          icon: <Archive className="h-4 w-4" />,
+          title: isEn
+            ? "Compress & App Leftovers"
+            : "Nén tại chỗ & Dọn tàn dư",
+          subtitle: isEn
+            ? "NTFS WOF compression on C: and orphan app cleanup"
+            : "Nén thư mục nặng không đổi đường dẫn & dọn rác app đã gỡ",
+          badge: leftoverCount > 0 ? `${leftoverCount}` : undefined,
+        },
+      ],
+    },
+    {
+      title: isEn ? "Cleanup & Browsers" : "Dọn dẹp & Trình duyệt",
+      items: [
+        {
+          id: "space_diagnosis",
+          icon: <HardDrive className="h-4 w-4" />,
+          active: lowSpaceCount > 0,
+          title: isEn
+            ? "Multi-Drive, Dev Cache & Bin"
+            : "Chẩn đoán ổ, Rác Dev & Thùng rác",
+          subtitle: isEn
+            ? "Find why C:/D: is full, purge target/node_modules"
+            : "Tìm nguyên nhân đầy ổ, dọn target/node_modules & Thùng rác",
+          badge: lowSpaceCount > 0 ? `${lowSpaceCount}` : undefined,
+        },
+        {
+          id: "browsers",
+          icon: <Globe className="h-4 w-4" />,
+          title: isEn ? "Browser & SQLite Cleaner" : "Dọn Trình duyệt & SQLite",
+          subtitle: isEn
+            ? "Vivaldi, Chrome, Edge, Firefox cache & VACUUM"
+            : "Dọn cache & tối ưu SQLite Vivaldi/Chrome/Edge/Firefox",
+        },
+        {
+          id: "photos",
+          icon: <Images className="h-4 w-4" />,
+          title: isEn ? "Similar & Blurry Photos" : "Lọc Ảnh trùng & Ảnh mờ",
+          subtitle: isEn
+            ? "Perceptual photo grouping — auto-keeps sharpest"
+            : "Gom ảnh giống nhau & ảnh mờ — tự động giữ tấm nét nhất",
+          badge: photoGroups > 0 ? `${photoGroups}` : undefined,
+        },
+        {
+          id: "xray",
+          icon: <ScanSearch className="h-4 w-4" />,
+          title: isEn ? "Disk X-Ray & Hidden Files" : "Quét X-Ray & File ẩn",
+          subtitle: isEn
+            ? "Large videos, installers, hidden files & NTFS ADS"
+            : "Phân loại tệp nặng, file ẩn (+H) và luồng ẩn NTFS ADS",
+        },
+        {
+          id: "dedup",
+          icon: <CopyCheck className="h-4 w-4" />,
+          title: isEn ? "Exact Duplicate Files" : "Gộp tệp trùng giống hệt",
+          subtitle: isEn
+            ? "BLAKE3 deduplication via zero-risk NTFS hardlinks"
+            : "Gộp tệp trùng 100% nội dung bằng NTFS Hardlink an toàn",
+        },
+      ],
+    },
+    {
+      title: isEn ? "Unlock, Uninstall & Repair" : "Mở khóa, Gỡ App & Sửa lỗi",
+      items: [
+        {
+          id: "unlocker",
+          icon: <LockOpen className="h-4 w-4" />,
+          title: isEn ? "File Unlocker" : "Mở khóa tệp đang bị giữ",
+          subtitle: isEn
+            ? "Inspect locking apps, restart Explorer or recycle"
+            : "Tìm tiến trình khóa tệp không cho xóa, khởi động lại Explorer",
+        },
+        {
+          id: "uninstaller",
+          icon: <Package className="h-4 w-4" />,
+          title: isEn
+            ? "Clean Uninstaller & Updates"
+            : "Gỡ sạch App & Cập nhật winget",
+          subtitle: isEn
+            ? "Uninstall with leftover preview, Install Monitor & winget"
+            : "Gỡ app kèm quét tàn dư, giám sát cài đặt & cập nhật chính hãng",
+        },
+        {
+          id: "system_repair",
+          icon: <Wrench className="h-4 w-4" />,
+          title: isEn
+            ? "Context Menu & Safe Repair"
+            : "Menu chuột phải & Sửa lỗi nhẹ",
+          subtitle: isEn
+            ? "LegacyDisable menus, broken shortcuts with .reg undo"
+            : "Tắt menu chuột phải an toàn, sửa lối tắt hỏng có sao lưu .reg",
+        },
+      ],
+    },
+    {
+      title: isEn ? "Security, Network & System" : "Bảo mật, Mạng & Hệ thống",
+      items: [
+        {
+          id: "antiads",
+          icon: <ShieldCheck className="h-4 w-4" />,
+          active: antiadsStatus?.master === "ON",
+          title: isEn ? "Anti-Ads 4-Layer Shield" : "Chặn quảng cáo 4 lớp",
+          subtitle: isEn
+            ? "Rust Core + Local DNS + MV3 Extension for Web & YouTube"
+            : "Lõi Rust + DNS cục bộ + Extension MV3 chặn quảng cáo Web & YouTube",
+          badge:
+            antiadsStatus?.master === "ON"
+              ? antiadsStatus.layer_c === "ON" && antiadsStatus.layer_d === "ON"
+                ? isEn
+                  ? "4 Layers"
+                  : "4 lớp"
+                : isEn
+                  ? "A+B"
+                  : "Lớp A+B"
+              : antiadsStatus?.master === "DEGRADED" ||
+                  antiadsStatus?.master === "BLOCKED_UAC" ||
+                  antiadsStatus?.master === "OVERRIDDEN"
+                ? isEn
+                  ? "Degraded"
+                  : "Giới hạn"
+                : undefined,
+        },
+        {
+          id: "safe_vault",
+          icon: <Lock className="h-4 w-4" />,
+          active: vaultProtectedCount > 0,
+          title: isEn ? "Safe Vault & Folder Lock" : "Két bảo vệ & Mã hóa dữ liệu",
+          subtitle: isEn
+            ? "NTFS DACL Quick Lock & ChaCha20-Poly1305 Vault"
+            : "Khóa nhanh thư mục NTFS & mã hóa ChaCha20-Poly1305",
+          badge: vaultProtectedCount > 0 ? `${vaultProtectedCount}` : undefined,
+        },
+        {
+          id: "network_health",
+          icon: <Activity className="h-4 w-4" />,
+          title: isEn
+            ? "DNS Guard, Monitor & Shredder"
+            : "Mạng DNS, Hệ thống & Hủy tệp",
+          subtitle: isEn
+            ? "Live DoH latency, 0% idle monitor, TRIM SSD & shredder"
+            : "Đo độ trễ DNS/DoH, giám sát CPU/RAM, TRIM SSD & hủy tệp",
+        },
+      ],
+    },
+    {
+      title: isEn ? "Relocate & Explore" : "Di chuyển & Khám phá",
+      items: [
+        {
+          id: "presets",
+          icon: <Sparkles className="h-4 w-4" />,
+          title: isEn ? "Heavy App Presets" : "Gợi ý ứng dụng nặng",
+          subtitle: isEn
+            ? "One-tap shift for AI models, CapCut, Zalo, Android SDK"
+            : "Chuyển nhanh mô hình AI, CapCut, Zalo, Android SDK & Downloads",
+        },
+        {
+          id: "manual",
+          icon: <FolderInput className="h-4 w-4" />,
+          active: draftCount > 0,
+          title: isEn ? "Move Custom Folders" : "Di chuyển thư mục tùy chọn",
+          subtitle: isEn
+            ? "Drag & drop any folder with BLAKE3 verification"
+            : "Kéo thả thư mục bất kỳ chuyển sang ổ khác, kiểm định BLAKE3",
+          badge: draftCount > 0 ? `${draftCount}` : undefined,
+        },
+        {
+          id: "scanner",
+          icon: <Radar className="h-4 w-4" />,
+          title: isEn ? "Drive Map & Safe Cache" : "Bản đồ ổ đĩa & Bộ đệm",
+          subtitle: isEn
+            ? "Treemap visualizer, growth timeline & safe caches"
+            : "Bản đồ dung lượng trực quan, lịch sử tăng dung lượng & cache",
+        },
+      ],
+    },
+  ];
 
   return (
     <AnimatePresence mode="wait" initial={false}>
@@ -80,307 +379,31 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
           transition={reducedMotion ? { duration: 0 } : SPRING_FLUID}
           className="space-y-6"
         >
-          <div>
-            <h1 className="text-[28px] font-bold tracking-tight text-[var(--text-primary)]">
-              {isEn ? "Tools" : "Công cụ"}
-            </h1>
-            <p className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
-              {isEn
-                ? "Pick a task — every operation runs 100% offline in Rust and can be undone safely."
-                : "Chọn việc bạn cần làm — mọi công cụ chạy 100% ngoại tuyến bằng lõi Rust và an toàn."}
-            </p>
-          </div>
+          <PageMascotHero
+            variant="welcome"
+            eyebrow={
+              isEn
+                ? "ShiftBot Toolkit · 17 Offline Rust Utilities"
+                : "Bộ công cụ ShiftBot · 17 tiện ích thuần Rust"
+            }
+            title={isEn ? "DriveShift Toolkit" : "Trung tâm Công cụ"}
+            subtitle={
+              isEn
+                ? "Pick any tool below — every operation runs 100% offline in Rust under standard user permissions with safe undo."
+                : "Chọn công cụ bạn cần — mọi tác vụ chạy 100% ngoại tuyến bằng lõi Rust, không cần quyền Admin và luôn ưu tiên an toàn dữ liệu."
+            }
+          />
 
-          {/* Group 1: Optimize & Speed Up */}
-          <IosSection title={isEn ? "Optimize & Speed Up" : "Tối ưu & Tăng tốc"}>
-            <IosListRow
-              icon={
-                <IosGlassIcon>
-                  <Gamepad2 className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={isEn ? "Move Games Safely" : "Chuyển Game sang ổ khác"}
-              subtitle={
-                isEn
-                  ? "Riot (VALORANT, LoL), Steam, Epic & HoYoverse with Anti-Cheat protection"
-                  : "Riot (VALORANT, Liên Minh), Steam, Epic & HoYoverse — an toàn Anti-Cheat"
-              }
-              value={gamesCount > 0 ? `${gamesCount}` : undefined}
-              chevron
-              onClick={() => openTool("games")}
+          {groups.map((g) => (
+            <ToolGridGroup
+              key={g.title}
+              title={g.title}
+              items={g.items}
+              onSelect={openTool}
             />
-            <IosListRow
-              icon={
-                <IosGlassIcon active={Boolean(activeBoost)}>
-                  <Zap className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={
-                isEn
-                  ? "Focus & Game Boost + Auto Shutdown"
-                  : "Chế độ Tập trung & Chơi Game (Boost + Hẹn giờ)"
-              }
-              subtitle={
-                isEn
-                  ? "Windows 11 EcoQoS background throttling, crash-safe restore & sleep/shutdown timer"
-                  : "Tối ưu EcoQoS không đóng mất app đang mở, tự khôi phục & hẹn giờ tắt/ngủ máy"
-              }
-              value={activeBoost ? (isEn ? "ON" : "Đang bật") : undefined}
-              chevron
-              onClick={() => openTool("boost")}
-            />
-            <IosListRow
-              icon={
-                <IosGlassIcon>
-                  <Power className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={
-                isEn
-                  ? "Windows Startup Manager"
-                  : "Quản lý Khởi động Windows"
-              }
-              subtitle={
-                isEn
-                  ? "Disable slow startup apps cleanly via Windows StartupApproved with 1-click undo"
-                  : "Bật/tắt ứng dụng mở cùng Windows chuẩn Task Manager — hoàn tác 1 chạm"
-              }
-              value={
-                startupEnabledCount > 0 ? `${startupEnabledCount}` : undefined
-              }
-              chevron
-              onClick={() => openTool("startup")}
-            />
-            <IosListRow
-              icon={
-                <IosGlassIcon>
-                  <Archive className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={
-                isEn
-                  ? "In-Place Compression & App Leftovers"
-                  : "Nén gọn tại chỗ & Dọn tàn dư"
-              }
-              subtitle={
-                isEn
-                  ? "Shrink heavy folders directly on C: and clean uninstalled app leftovers"
-                  : "Nén thư mục nặng ngay trên ổ C: và dọn rác app đã gỡ vào Thùng rác"
-              }
-              value={leftoverCount > 0 ? `${leftoverCount}` : undefined}
-              chevron
-              onClick={() => openTool("optimize")}
-            />
-          </IosSection>
-
-          {/* Group 2: Cleanup & Browsers */}
-          <IosSection
-            title={isEn ? "Cleanup & Browsers" : "Dọn dẹp & Trình duyệt"}
-          >
-            <IosListRow
-              icon={
-                <IosGlassIcon active={lowSpaceCount > 0}>
-                  <HardDrive className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={
-                isEn
-                  ? "Multi-Drive Diagnosis, Dev Cache & Recycle Bin"
-                  : "Chẩn đoán đa ổ, Rác biên dịch & Thùng rác"
-              }
-              subtitle={
-                isEn
-                  ? "See why C:/D: is full, fast-purge target\\debug & node_modules, empty Recycle Bin"
-                  : "Tìm nguyên nhân đầy ổ C:/D:, dọn siêu tốc target\\debug, node_modules & Thùng rác"
-              }
-              value={lowSpaceCount > 0 ? `${lowSpaceCount} !` : undefined}
-              chevron
-              onClick={() => openTool("space_diagnosis")}
-            />
-            <IosListRow
-              icon={
-                <IosGlassIcon>
-                  <Globe className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={
-                isEn
-                  ? "Browser Cleaner & SQLite Speedup"
-                  : "Dọn Trình duyệt & Tối ưu SQLite"
-              }
-              subtitle={
-                isEn
-                  ? "Vivaldi, Chrome, Edge, Brave, Firefox cache, VACUUM & extension security audit"
-                  : "Dọn cache & tối ưu SQLite Vivaldi/Chrome/Edge/Firefox, kiểm tra tiện ích mở rộng"
-              }
-              chevron
-              onClick={() => openTool("browsers")}
-            />
-            <IosListRow
-              icon={
-                <IosGlassIcon>
-                  <Images className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={isEn ? "Similar & Blurry Photos" : "Lọc Ảnh trùng & Ảnh mờ"}
-              subtitle={
-                isEn
-                  ? "Group near-duplicate photos, screenshots & blurry shots; auto-keeps the best"
-                  : "Gom ảnh giống nhau, ảnh mờ & chụp màn hình — tự giữ tấm nét nhất"
-              }
-              value={photoGroups > 0 ? `${photoGroups}` : undefined}
-              chevron
-              onClick={() => openTool("photos")}
-            />
-            <IosListRow
-              icon={
-                <IosGlassIcon>
-                  <ScanSearch className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={
-                isEn ? "Large Files & Hidden Items" : "Tìm tệp nặng & File ẩn"
-              }
-              subtitle={
-                isEn
-                  ? "Inspect videos, installers, hidden files & hidden NTFS data streams"
-                  : "Phân loại video, bộ cài, thư mục trống, file ẩn & luồng dữ liệu ẩn"
-              }
-              chevron
-              onClick={() => openTool("xray")}
-            />
-            <IosListRow
-              icon={
-                <IosGlassIcon>
-                  <CopyCheck className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={isEn ? "Exact Duplicate Files" : "Gộp tệp trùng giống hệt"}
-              subtitle={
-                isEn
-                  ? "Merge identical copies on the same NTFS drive without breaking paths"
-                  : "Gộp các tệp trùng 100% nội dung mà vẫn giữ nguyên đường dẫn"
-              }
-              chevron
-              onClick={() => openTool("dedup")}
-            />
-          </IosSection>
-
-          {/* Group 3: Unlock & Repair */}
-          <IosSection title={isEn ? "Unlock & System Repair" : "Mở khóa & Sửa lỗi nhẹ"}>
-            <IosListRow
-              icon={
-                <IosGlassIcon>
-                  <LockOpen className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={
-                isEn
-                  ? "File Unlocker (Locked Files & Folders)"
-                  : "Mở khóa tệp đang bị chiếm giữ"
-              }
-              subtitle={
-                isEn
-                  ? "Inspect locking processes, safely restart File Explorer, recycle or rename"
-                  : "Tìm app giữ tệp không cho xóa/đổi tên, khởi động lại Explorer an toàn"
-              }
-              chevron
-              onClick={() => openTool("unlocker")}
-            />
-            <IosListRow
-              icon={
-                <IosGlassIcon>
-                  <Package className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={
-                isEn
-                  ? "Clean App Uninstaller, Monitor & Updates"
-                  : "Gỡ sạch App, Cài đặt giám sát & Cập nhật winget"
-              }
-              subtitle={
-                isEn
-                  ? "Uninstall Classic/Store apps with leftover preview, Install Monitor & winget updates"
-                  : "Gỡ ứng dụng kèm dọn tàn dư vào Thùng rác, giám sát cài đặt & cập nhật chính hãng"
-              }
-              chevron
-              onClick={() => openTool("uninstaller")}
-            />
-            <IosListRow
-              icon={
-                <IosGlassIcon>
-                  <Wrench className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={
-                isEn
-                  ? "Context Menu, Safe Repair & Win Tweaks"
-                  : "Menu chuột phải, Sửa lỗi nhẹ & Tùy chỉnh Win"
-              }
-              subtitle={
-                isEn
-                  ? "Toggle Explorer context menus via LegacyDisable, fix broken shortcuts with .reg undo"
-                  : "Bật/tắt menu chuột phải không xóa khóa gốc, sửa lối tắt hỏng có sao lưu .reg"
-              }
-              chevron
-              onClick={() => openTool("system_repair")}
-            />
-          </IosSection>
-
-          {/* Group 4: Relocate & Explore */}
-          <IosSection title={isEn ? "Relocate & Explore" : "Di chuyển & Khám phá"}>
-            <IosListRow
-              icon={
-                <IosGlassIcon>
-                  <Sparkles className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={isEn ? "Heavy App Presets" : "Gợi ý ứng dụng nặng"}
-              subtitle={
-                isEn
-                  ? "One-tap relocation for AI models, CapCut, Zalo, Android SDK & Downloads"
-                  : "Chuyển nhanh mô hình AI, CapCut, Zalo, Android SDK & thư mục Downloads"
-              }
-              chevron
-              onClick={() => openTool("presets")}
-            />
-            <IosListRow
-              icon={
-                <IosGlassIcon>
-                  <FolderInput className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={isEn ? "Move Custom Folders" : "Di chuyển thư mục tùy chọn"}
-              subtitle={
-                isEn
-                  ? "Drag & drop any folder to move it cleanly to another drive"
-                  : "Kéo thả thư mục bất kỳ để chuyển an toàn sang ổ đĩa khác"
-              }
-              value={draftCount > 0 ? `${draftCount}` : undefined}
-              chevron
-              onClick={() => openTool("manual")}
-            />
-            <IosListRow
-              icon={
-                <IosGlassIcon>
-                  <Radar className="h-4 w-4" />
-                </IosGlassIcon>
-              }
-              title={
-                isEn ? "Drive Map, Growth & Safe Cache" : "Bản đồ ổ đĩa & Bộ đệm"
-              }
-              subtitle={
-                isEn
-                  ? "See what grew recently and clean temporary GPU/browser caches"
-                  : "Xem thư mục vừa phình to và dọn bộ đệm tạm an toàn"
-              }
-              chevron
-              onClick={() => openTool("scanner")}
-            />
-          </IosSection>
+          ))}
         </motion.div>
       ) : (
-        /* Push Detail View with Directional iOS Slide + Isolated SectionErrorBoundary */
         <motion.div
           key={`tool-detail-${subTab}`}
           initial={reducedMotion ? false : { opacity: 0, x: 24 }}
@@ -401,6 +424,8 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
             {subTab === "boost" && <BoostPage />}
             {subTab === "system_repair" && <SystemRepairPage />}
             {subTab === "uninstaller" && <UninstallerPage />}
+            {subTab === "safe_vault" && <SafeVaultPage />}
+            {subTab === "network_health" && <NetworkHealthPage />}
             {subTab === "space_diagnosis" && <SpaceDiagnosisPage />}
             {subTab === "browsers" && <BrowserCleanerPage />}
             {subTab === "startup" && <StartupPage />}

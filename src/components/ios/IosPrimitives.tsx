@@ -46,9 +46,13 @@ export function IosSwitch({
   );
 }
 
-/** Apple iOS Inset Grouped List Section (supports Level-2 primary & Level-3 recessed depth) */
+/** Editorial Desktop Grouped Section — Crisp 14.5px Sentence-Case Heading + Accent Bar */
 export function IosSection({
   title,
+  subtitle,
+  stepNumber,
+  count,
+  badge,
   footer,
   action,
   variant = "card",
@@ -56,6 +60,10 @@ export function IosSection({
   className,
 }: {
   title?: string;
+  subtitle?: ReactNode;
+  stepNumber?: string;
+  count?: number;
+  badge?: ReactNode;
   footer?: string;
   action?: ReactNode;
   variant?: "card" | "recessed";
@@ -63,17 +71,42 @@ export function IosSection({
   className?: string;
 }) {
   return (
-    <section className={cn("space-y-2", className)}>
+    <section className={cn("space-y-2.5", className)}>
       {(title || action) && (
-        <div className="flex items-center justify-between gap-2 px-1">
-          {title ? (
-            <h3 className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--text-muted)]">
-              {title}
-            </h3>
-          ) : (
-            <span />
+        <div className="space-y-1 px-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+            {title ? (
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                {stepNumber ? (
+                  <span className="inline-flex h-[20px] min-w-[24px] shrink-0 items-center justify-center rounded-[6px] bg-[var(--accent-soft)] px-1.5 text-[11.5px] font-bold leading-none text-[var(--accent)] tabular-nums">
+                    {stepNumber}
+                  </span>
+                ) : (
+                  <span
+                    aria-hidden
+                    className="h-[14px] w-[3px] shrink-0 rounded-full bg-[var(--accent)]"
+                  />
+                )}
+                <h3 className="font-display text-[15px] font-semibold leading-snug tracking-[-0.01em] text-[var(--text-primary)]">
+                  {title}
+                </h3>
+                {typeof count === "number" && (
+                  <span className="inline-flex h-[20px] min-w-[22px] items-center justify-center rounded-full bg-[var(--fill-tertiary)] px-1.5 text-[11.5px] font-semibold leading-none text-[var(--text-secondary)] tabular-nums">
+                    {count}
+                  </span>
+                )}
+                {badge}
+              </div>
+            ) : (
+              <span />
+            )}
+            {action}
+          </div>
+          {subtitle && (
+            <p className="pl-[11px] text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+              {subtitle}
+            </p>
           )}
-          {action}
         </div>
       )}
       <div
@@ -86,7 +119,7 @@ export function IosSection({
         {children}
       </div>
       {footer && (
-        <p className="px-1 text-[11.5px] leading-relaxed text-[var(--text-muted)]">
+        <p className="ml-1 border-l-2 border-[var(--border-strong)] pl-2.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
           {footer}
         </p>
       )}
@@ -188,14 +221,14 @@ export function IosListRow({
         interactive &&
           "cursor-pointer hover:bg-[var(--bg-elevated)] active:bg-[var(--fill-tertiary)]",
         disabled && "cursor-not-allowed opacity-45",
-        !disabled && dimmed && "opacity-55 hover:opacity-80"
+        !disabled && dimmed && "opacity-65 hover:opacity-85"
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-3.5">
         {icon}
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="truncate text-[14px] font-semibold leading-snug tracking-[-0.01em] text-[var(--text-primary)]">
+            <span className="truncate text-[13.5px] font-semibold leading-snug tracking-[-0.01em] text-[var(--text-primary)]">
               {title}
             </span>
             {badge}
@@ -203,7 +236,7 @@ export function IosListRow({
           {subtitle && (
             <div
               className={cn(
-                "mt-0.5 text-[12.5px] leading-snug text-[var(--text-secondary)]",
+                "mt-0.5 text-[12.5px] leading-relaxed text-[var(--text-secondary)]",
                 singleLineSubtitle ? "truncate" : "line-clamp-2"
               )}
             >
@@ -354,7 +387,7 @@ export function IosStorageBar({
         </div>
         <div className="flex items-center gap-3.5">
           {rightSlot}
-          <span className="text-[12px] font-medium tabular-nums text-[var(--text-secondary)]">
+          <span className="text-[12.5px] font-medium tabular-nums text-[var(--text-secondary)]">
             {formatBytes(usedBytes)}{" "}
             <span className="text-[var(--text-muted)]">
               / {formatBytes(safeTotal)} ({usedPctDisplay}%)
@@ -395,22 +428,27 @@ export function IosStorageBar({
       </div>
 
       {/* Clear Quantitative Legend answering "How much free now & after?" */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11.5px] text-[var(--text-secondary)]">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-[var(--text-secondary)]">
         <span className="inline-flex items-center gap-1.5 tabular-nums">
           <span
             className="h-2 w-2 rounded-full"
             style={{ backgroundColor: "var(--storage-used)" }}
           />
           <span>
-            {isEn ? "In use" : "Đang dùng"} · {formatBytes(keepUsed)}
+            {isEn ? "In use" : "Đang dùng"} ·{" "}
+            <span className="font-semibold text-[var(--text-primary)]">
+              {formatBytes(keepUsed)}
+            </span>
           </span>
         </span>
         {reclaimClamped > 0 && (
           <span className="inline-flex items-center gap-1.5 tabular-nums">
             <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
             <span className="font-medium text-[var(--accent)]">
-              {isEn ? "Est. reclaim" : "Ước tính dọn"} · ~
-              {formatBytes(reclaimClamped)}
+              {isEn ? "Est. reclaim" : "Ước tính dọn"} ·{" "}
+              <span className="font-semibold">
+                ~{formatBytes(reclaimClamped)}
+              </span>
             </span>
           </span>
         )}
@@ -421,10 +459,13 @@ export function IosStorageBar({
           )}
         >
           <span>
-            {isEn ? "Free:" : "Còn trống:"} {formatBytes(freeBytes)}
+            {isEn ? "Free:" : "Còn trống:"}{" "}
+            <span className="font-semibold text-[var(--text-primary)]">
+              {formatBytes(freeBytes)}
+            </span>
           </span>
           {reclaimClamped > 0 && (
-            <span className="text-[var(--ok)]">
+            <span className="font-semibold text-[var(--ok)]">
               → {formatBytes(projectedFree)}
             </span>
           )}

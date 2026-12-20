@@ -11,6 +11,7 @@ export const TRANSLATIONS = {
       vault: "Kho liên kết",
       history: "Lịch sử",
       settings: "Cài đặt",
+      antiads: "Chặn QC",
     },
     sidebar: {
       reclaimed: "Đã giải phóng",
@@ -81,6 +82,19 @@ export const TRANSLATIONS = {
       languageTitle: "Ngôn ngữ hiển thị (Language)",
       languageDesc: "Chuyển đổi tức thì giữa Tiếng Việt và English cho toàn bộ ứng dụng.",
     },
+    antiads: {
+      title: "Anti-Ads — Chặn quảng cáo 4 lớp",
+      dnsOwnedBannerTitle: "DNS đang do Anti-Ads quản",
+      dnsOwnedBannerDesc:
+        "Tạm khóa đổi DNS Preset để tránh xung đột. Tắt Anti-Ads nếu bạn muốn dùng Cloudflare / Google / Quad9 DNS thủ công.",
+      openAntiAds: "Mở Anti-Ads",
+      disclaimerSabr: "Không phủ quảng cáo chèn phía server (SABR).",
+      disclaimerEcommerce:
+        "Quảng cáo trên các sàn thương mại điện tử (Shopee, Lazada, Tiki, Sendo...) được whitelist theo thiết kế.",
+      disclaimerWarp: "Lớp B không lọc DNS khi WARP đang bật.",
+      disclaimerReload:
+        "Các tab trình duyệt đã mở trước đó cần tải lại (F5) để áp dụng hoàn toàn thay đổi script.",
+    },
   },
   en: {
     nav: {
@@ -91,6 +105,7 @@ export const TRANSLATIONS = {
       vault: "Link Vault",
       history: "History",
       settings: "Settings",
+      antiads: "Anti-Ads",
     },
     sidebar: {
       reclaimed: "Space Reclaimed",
@@ -160,6 +175,19 @@ export const TRANSLATIONS = {
         "Adds \"Move with DriveShift\" to the folder right-click menu in File Explorer via per-user HKCU registry (no Admin UAC required).",
       languageTitle: "Display Language",
       languageDesc: "Instantly switch between Vietnamese and English across the entire app.",
+    },
+    antiads: {
+      title: "Anti-Ads — 4-Layer Ad Blocker",
+      dnsOwnedBannerTitle: "DNS is managed by Anti-Ads",
+      dnsOwnedBannerDesc:
+        "DNS preset switching is temporarily locked to prevent conflicts. Turn off Anti-Ads to apply Cloudflare / Google / Quad9 manually.",
+      openAntiAds: "Open Anti-Ads",
+      disclaimerSabr: "Does not cover server-side inserted ads (SABR).",
+      disclaimerEcommerce:
+        "Ads on e-commerce marketplaces (Shopee, Lazada, Tiki, Sendo...) are whitelisted by design.",
+      disclaimerWarp: "Layer B does not filter DNS while Cloudflare WARP is active.",
+      disclaimerReload:
+        "Previously opened browser tabs need a reload (F5) to fully apply script changes.",
     },
   },
 } as const;

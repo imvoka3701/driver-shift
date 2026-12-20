@@ -9,11 +9,12 @@ import {
   LockOpen,
   RefreshCw,
   ShieldAlert,
-  ShieldCheck,
 } from "lucide-react";
-import safeVaultImg from "../assets/visuals/safe-vault.jpg";
 import {
-  IosAppIcon,
+  MascotEmptyState,
+  PageMascotHero,
+} from "../components/MascotHeroStage";
+import {
   IosListRow,
   IosSection,
   IosSegmentedControl,
@@ -108,53 +109,22 @@ export function UnlockerPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-[26px] font-bold tracking-tight text-[var(--text-primary)]">
-          {isEn ? "File Unlocker" : "Mở khóa tệp đang bị chiếm giữ"}
-        </h1>
-        <p className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
-          {isEn
+      <PageMascotHero
+        variant="unlocker"
+        state={lockInspecting || lockExecuting ? "scanning" : lockLastResult ? "done" : "idle"}
+        eyebrow={
+          isEn
+            ? "Critical OS & Anti-Cheat Shield Active"
+            : "Khiên bảo vệ tiến trình lõi Windows & Anti-Cheat"
+        }
+        title={isEn ? "File Unlocker" : "Mở khóa tệp đang bị chiếm giữ"}
+        subtitle={
+          isEn
             ? "Identify which app is holding a file or folder and release it safely without crashing Windows."
-            : "Tìm đúng ứng dụng đang giữ tệp/thư mục không cho xóa hay đổi tên, và giải phóng an toàn."}
-        </p>
-      </div>
-
-      {/* Studio 3D Safe Vault & Unlocker Visual Banner + Target Picker */}
-      <section className="surface-hero-glass rounded-2xl overflow-hidden">
-        <div className="relative h-[132px] w-full overflow-hidden bg-[#12151D]">
-          <img
-            src={safeVaultImg}
-            alt=""
-            draggable={false}
-            className="h-full w-full object-cover object-center opacity-85"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0C0E13]/92 via-[#0C0E13]/68 to-transparent" />
-          <div className="absolute inset-0 flex items-center justify-between gap-4 px-6">
-            <div className="max-w-md space-y-1">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-md">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#FF5A1F]" />
-                <span>
-                  {isEn
-                    ? "Critical OS & Anti-Cheat Shield Active"
-                    : "Khiên bảo vệ tiến trình lõi Windows & Anti-Cheat"}
-                </span>
-              </span>
-              <p className="text-[16px] font-bold text-white leading-snug">
-                {isEn
-                  ? "Can't delete or rename a locked file?"
-                  : "Windows báo tệp đang mở ở nơi khác?"}
-              </p>
-              <p className="text-[12.5px] text-white/75">
-                {isEn
-                  ? "Pick the file or folder below to inspect active Windows locks."
-                  : "Chọn tệp hoặc thư mục bị kẹt để quét nhanh các tiến trình đang giữ khóa."}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="p-5 space-y-3.5">
-          <div className="flex flex-wrap items-center gap-2.5">
+            : "Tìm đúng ứng dụng đang giữ tệp/thư mục không cho xóa hay đổi tên, và giải phóng an toàn."
+        }
+        actions={
+          <>
             <button
               type="button"
               disabled={lockInspecting || lockExecuting}
@@ -173,8 +143,9 @@ export function UnlockerPage() {
               <FolderOpen className="h-4 w-4" />
               <span>{isEn ? "Pick Folder" : "Chọn thư mục"}</span>
             </button>
-          </div>
-
+          </>
+        }
+        bottomBar={
           <div className="flex items-center gap-2">
             <input
               type="text"
@@ -188,13 +159,13 @@ export function UnlockerPage() {
                   ? "Or paste full path (e.g. D:\\Projects\\video.mp4) and press Enter..."
                   : "Hoặc dán đường dẫn tệp/thư mục rồi nhấn Kiểm tra..."
               }
-              className="min-w-0 flex-1 rounded-xl bg-[var(--fill-tertiary)] px-3.5 py-2.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+              className="min-w-0 flex-1 rounded-xl bg-[var(--fill-tertiary)] px-3.5 py-2 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
             />
             <button
               type="button"
               disabled={lockInspecting || !pathInput.trim()}
               onClick={() => void handleInspectManual()}
-              className="btn-ios-secondary shrink-0 px-4 py-2.5 text-[13px]"
+              className="btn-ios-secondary shrink-0 px-4 py-2 text-[13px]"
             >
               {lockInspecting
                 ? isEn
@@ -205,15 +176,20 @@ export function UnlockerPage() {
                   : "Kiểm tra"}
             </button>
           </div>
-        </div>
-      </section>
+        }
+      />
 
       {/* Last Execution Feedback */}
       {lockLastResult && (
         <div className="surface-card flex items-center gap-3 rounded-2xl px-4 py-3.5">
-          <IosAppIcon color={lockLastResult.remainingLocks === 0 ? "green" : "orange"}>
-            <CheckCircle2 className="h-4 w-4" />
-          </IosAppIcon>
+          <CheckCircle2
+            className={cn(
+              "h-5 w-5 shrink-0",
+              lockLastResult.remainingLocks === 0
+                ? "text-[var(--ok)]"
+                : "text-[var(--warn)]"
+            )}
+          />
           <div className="min-w-0 flex-1">
             <p className="text-[14px] font-semibold text-[var(--text-primary)]">
               {isEn
@@ -231,6 +207,46 @@ export function UnlockerPage() {
             </p>
           </div>
         </div>
+      )}
+
+      {/* Warm Empty Stage before inspecting */}
+      {!lockReport && !lockInspecting && (
+        <MascotEmptyState
+          variant="unlocker"
+          title={
+            isEn
+              ? "Windows says a file is open elsewhere?"
+              : "Windows báo tệp đang mở ở chương trình khác?"
+          }
+          description={
+            isEn
+              ? "Pick any stubborn file or folder above. ShiftBot traces active Windows Restart Manager handles and safely releases locks without touching OS core processes."
+              : "Chọn tệp hoặc thư mục đang bị kẹt ở phía trên. ShiftBot sẽ dò đúng tiến trình đang giữ handle và giải phóng êm ái mà tuyệt đối không chạm vào lõi Windows."
+          }
+          highlights={
+            isEn
+              ? [
+                  "Instant PID & handle tracing",
+                  "Hard-blocks OS Core & Anti-Cheat",
+                  "Unlock, Recycle Bin, or Rename in 1 flow",
+                ]
+              : [
+                  "Dò đúng tiến trình PID đang giữ tệp",
+                  "Khóa cứng tiến trình lõi Windows & Anti-Cheat",
+                  "Đóng êm, đưa vào Thùng rác hoặc đổi tên tức thì",
+                ]
+          }
+          action={
+            <button
+              type="button"
+              onClick={() => void handlePickFile()}
+              className="btn-ios-primary inline-flex items-center gap-2 px-5 py-2.5 text-[13.5px]"
+            >
+              <FileSearch className="h-4 w-4" />
+              <span>{isEn ? "Pick Locked File" : "Chọn tệp bị khóa ngay"}</span>
+            </button>
+          }
+        />
       )}
 
       {/* Inspection Result */}
@@ -263,9 +279,7 @@ export function UnlockerPage() {
           >
             {lockReport.lockingProcesses.length === 0 ? (
               <div className="flex items-center gap-3 px-5 py-6">
-                <IosAppIcon color="green">
-                  <LockOpen className="h-4 w-4" />
-                </IosAppIcon>
+                <LockOpen className="h-5 w-5 shrink-0 text-[var(--ok)]" />
                 <div>
                   <p className="text-[14.5px] font-semibold text-[var(--text-primary)]">
                     {isEn
@@ -284,46 +298,40 @@ export function UnlockerPage() {
                 <IosListRow
                   key={`${proc.pid}-${proc.name}`}
                   icon={
-                    <IosAppIcon
-                      color={
-                        proc.isCriticalSystem
-                          ? "red"
-                          : proc.isExplorer
-                            ? "orange"
-                            : "indigo"
-                      }
-                    >
-                      {proc.isCriticalSystem ? (
-                        <ShieldAlert className="h-4 w-4" />
-                      ) : (
-                        <Lock className="h-4 w-4" />
-                      )}
-                    </IosAppIcon>
+                    proc.isCriticalSystem ? (
+                      <ShieldAlert className="h-[18px] w-[18px] text-[var(--danger)]" />
+                    ) : proc.isExplorer ? (
+                      <Lock className="h-[18px] w-[18px] text-[var(--warn)]" />
+                    ) : (
+                      <Lock className="h-[18px] w-[18px] text-[var(--accent)]" />
+                    )
                   }
                   title={
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate font-semibold">{proc.name}</span>
-                      <span className="rounded-full bg-[var(--fill-tertiary)] px-2 py-0.5 text-[11px] tabular-nums text-[var(--text-secondary)]">
+                      <span className="font-mono text-[11.5px] tabular-nums text-[var(--text-muted)]">
                         PID {proc.pid}
                       </span>
-                      {proc.isCriticalSystem && (
-                        <span className="rounded-full bg-[var(--danger-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--danger)]">
-                          {isEn ? "Protected OS Core" : "Lõi hệ thống · Cấm đóng"}
-                        </span>
-                      )}
-                      {proc.isExplorer && (
-                        <span className="rounded-full bg-[var(--warn-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--warn)]">
-                          File Explorer
-                        </span>
-                      )}
                     </div>
                   }
                   subtitle={
-                    <span className="block truncate">
-                      {proc.executablePath ||
-                        proc.lockedFile ||
-                        (isEn ? "Holding active file handle" : "Đang giữ luồng tệp")}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      {proc.isCriticalSystem && (
+                        <span className="font-semibold text-[var(--danger)]">
+                          ● {isEn ? "Protected OS Core" : "Lõi hệ thống · Cấm đóng"}
+                        </span>
+                      )}
+                      {proc.isExplorer && (
+                        <span className="font-semibold text-[var(--warn)]">
+                          ● File Explorer
+                        </span>
+                      )}
+                      <span className="truncate">
+                        {proc.executablePath ||
+                          proc.lockedFile ||
+                          (isEn ? "Holding active file handle" : "Đang giữ luồng tệp")}
+                      </span>
+                    </div>
                   }
                 />
               ))

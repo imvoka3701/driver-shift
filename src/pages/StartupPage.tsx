@@ -1,13 +1,13 @@
 import { useEffect, useMemo } from "react";
 import {
   Power,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   ShieldEllipsis,
-  Zap,
 } from "lucide-react";
+import { PageMascotHero } from "../components/MascotHeroStage";
 import {
-  IosAppIcon,
   IosListRow,
   IosSection,
   IosSwitch,
@@ -19,22 +19,22 @@ import type { StartupImpact } from "../types";
 
 const IMPACT_META: Record<
   StartupImpact,
-  { vi: string; en: string; cls: string }
+  { vi: string; en: string; color: string }
 > = {
   HIGH: {
     vi: "Tác động cao",
     en: "High impact",
-    cls: "bg-[var(--danger-soft)] text-[var(--danger)]",
+    color: "text-[var(--danger)]",
   },
   MEDIUM: {
     vi: "Trung bình",
     en: "Medium",
-    cls: "bg-[var(--warn-soft)] text-[var(--warn)]",
+    color: "text-[var(--warn)]",
   },
   LOW: {
     vi: "Nhẹ",
     en: "Low",
-    cls: "bg-[var(--fill-tertiary)] text-[var(--text-secondary)]",
+    color: "text-[var(--text-muted)]",
   },
 };
 
@@ -66,68 +66,46 @@ export function StartupPage() {
   }, [inventory]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[26px] font-bold tracking-tight text-[var(--text-primary)]">
-            {isEn ? "Windows Startup" : "Quản lý Khởi động Windows"}
-          </h1>
-          <p className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
-            {isEn
-              ? "Toggle startup apps cleanly using Windows' official StartupApproved standard — 100% synced with Task Manager."
-              : "Bật/tắt ứng dụng mở cùng Windows theo đúng chuẩn Task Manager (StartupApproved) — không xóa khóa Registry gốc."}
-          </p>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-3 pt-1.5">
-          {(inventory?.auditHistoryCount ?? 0) > 0 && (
+    <div className="space-y-5">
+      <PageMascotHero
+        variant="startup"
+        state={loading || busyId ? "scanning" : "idle"}
+        eyebrow={
+          isEn
+            ? "Windows StartupApproved · 1-Click Undo"
+            : "Chuẩn Task Manager (StartupApproved) · Hoàn tác 1 chạm"
+        }
+        title={isEn ? "Windows Startup Manager" : "Quản lý Khởi động Windows"}
+        subtitle={
+          isEn
+            ? `${inventory?.enabledCount ?? 0} apps launching at sign-in · ${inventory?.disabledCount ?? 0} paused safely without deleting original Registry keys.`
+            : `${inventory?.enabledCount ?? 0} ứng dụng đang chạy cùng Windows · ${inventory?.disabledCount ?? 0} đang tạm tắt an toàn, không xóa khóa Registry gốc.`
+        }
+        actions={
+          <>
+            {(inventory?.auditHistoryCount ?? 0) > 0 && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void restoreAllStartupDefaults()}
+                className="btn-ios-secondary inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12.5px] font-medium"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>{isEn ? "Restore Defaults" : "Khôi phục ban đầu"}</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={loading}
-              onClick={() => void restoreAllStartupDefaults()}
-              className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 disabled:opacity-40 transition"
+              onClick={() => void loadStartupEntries()}
+              className="btn-ios-secondary inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12.5px] font-medium"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>{isEn ? "Restore Defaults" : "Khôi phục ban đầu"}</span>
+              <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
+              <span>{isEn ? "Refresh" : "Làm mới"}</span>
             </button>
-          )}
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void loadStartupEntries()}
-            className="text-[13.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 transition"
-          >
-            {loading
-              ? isEn
-                ? "Loading..."
-                : "Đang tải..."
-              : isEn
-                ? "Refresh"
-                : "Làm mới"}
-          </button>
-        </div>
-      </div>
-
-      {/* Summary Hero Bar */}
-      <section className="surface-hero-glass rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <IosAppIcon color="orange">
-            <Zap className="h-4 w-4" />
-          </IosAppIcon>
-          <div>
-            <p className="text-[15.5px] font-bold text-[var(--text-primary)] tabular-nums">
-              {inventory?.enabledCount ?? 0}{" "}
-              {isEn ? "apps launching at sign-in" : "ứng dụng đang chạy cùng Windows"}
-            </p>
-            <p className="text-[12.5px] text-[var(--text-secondary)] tabular-nums">
-              {inventory?.disabledCount ?? 0}{" "}
-              {isEn
-                ? "paused · every change is recorded for 1-click undo"
-                : "đang tạm tắt · mọi thay đổi đều ghi nhật ký để hoàn tác 1 chạm"}
-            </p>
-          </div>
-        </div>
-      </section>
+          </>
+        }
+      />
 
       {/* Group 1: User HKCU Editable Entries */}
       <IosSection
@@ -143,7 +121,7 @@ export function StartupPage() {
         }
       >
         {userEntries.length === 0 ? (
-          <div className="px-5 py-8 text-center text-[14px] text-[var(--text-secondary)]">
+          <div className="px-5 py-8 text-center text-[13.5px] text-[var(--text-secondary)]">
             {loading
               ? isEn
                 ? "Reading Windows startup entries..."
@@ -160,31 +138,33 @@ export function StartupPage() {
               <IosListRow
                 key={entry.id}
                 icon={
-                  <IosAppIcon color={entry.enabled ? "orange" : "gray"}>
-                    <Power className="h-4 w-4" />
-                  </IosAppIcon>
+                  <Power
+                    className={cn(
+                      "h-[17px] w-[17px]",
+                      entry.enabled
+                        ? "text-[var(--accent)]"
+                        : "text-[var(--text-muted)]"
+                    )}
+                  />
                 }
                 title={
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate font-semibold">{entry.name}</span>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold",
-                        impact.cls
-                      )}
-                    >
-                      {isEn ? impact.en : impact.vi}
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                    <span className="truncate font-semibold text-[var(--text-primary)]">
+                      {entry.name}
+                    </span>
+                    <span className={cn("shrink-0 text-[11.5px] font-medium", impact.color)}>
+                      ● {isEn ? impact.en : impact.vi}
                     </span>
                     {entry.recommendedKeep && (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--ok-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ok)]">
+                      <span className="inline-flex shrink-0 items-center gap-1 text-[11.5px] font-medium text-[var(--ok)]">
                         <ShieldCheck className="h-3 w-3" />
-                        <span>{isEn ? "Keep" : "Khuyên giữ"}</span>
+                        {isEn ? "Keep" : "Khuyên giữ"}
                       </span>
                     )}
                   </div>
                 }
                 subtitle={
-                  <span className="block truncate">
+                  <span className="block truncate font-mono text-[11.5px] text-[var(--text-muted)]">
                     {entry.publisherHint
                       ? `${entry.publisherHint} · ${entry.command}`
                       : entry.command}
@@ -222,34 +202,32 @@ export function StartupPage() {
             <IosListRow
               key={entry.id}
               icon={
-                <IosAppIcon color="gray">
-                  <ShieldEllipsis className="h-4 w-4" />
-                </IosAppIcon>
+                <ShieldEllipsis className="h-[17px] w-[17px] text-[var(--text-muted)]" />
               }
               title={
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="truncate font-medium">{entry.name}</span>
                   {entry.recommendedKeep && (
-                    <span className="shrink-0 rounded-full bg-[var(--ok-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ok)]">
-                      {isEn ? "System Core" : "Khuyên giữ"}
+                    <span className="shrink-0 text-[11.5px] font-medium text-[var(--ok)]">
+                      ● {isEn ? "System Core" : "Khuyên giữ"}
                     </span>
                   )}
                 </div>
               }
               subtitle={
-                <span className="block truncate">
+                <span className="block truncate font-mono text-[11.5px] text-[var(--text-muted)]">
                   {entry.publisherHint || entry.command}
                 </span>
               }
               trailing={
-                <span className="rounded-full bg-[var(--fill-tertiary)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-secondary)]">
+                <span className="shrink-0 text-[12px] font-medium text-[var(--text-muted)]">
                   {entry.enabled
                     ? isEn
-                      ? "On · Read-only"
-                      : "Đang bật · Chỉ xem"
+                      ? "● On (Read-only)"
+                      : "● Đang bật (Chỉ xem)"
                     : isEn
-                      ? "Off · Read-only"
-                      : "Đang tắt · Chỉ xem"}
+                      ? "● Off (Read-only)"
+                      : "● Đang tắt (Chỉ xem)"}
                 </span>
               }
             />

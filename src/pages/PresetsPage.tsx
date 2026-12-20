@@ -14,8 +14,11 @@ import {
   RefreshCw,
   Server,
   Smartphone,
-  Sparkles,
 } from "lucide-react";
+import {
+  MascotEmptyState,
+  PageMascotHero,
+} from "../components/MascotHeroStage";
 import { cn, formatBytes, modeLabel } from "../lib/format";
 import {
   presetCategoryLabel,
@@ -151,163 +154,131 @@ export function PresetsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="max-w-2xl">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4.5 w-4.5 text-[var(--accent)]" />
-            <h2 className="text-[19px] font-bold tracking-tight text-[var(--text-primary)]">
-              {t.title}
-            </h2>
-          </div>
-          <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
-            {t.subtitle}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={minSizeMb}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              setMinSizeMb(v);
-              void loadPresets(v);
-            }}
-            className="surface-card rounded-xl px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:outline-none"
-          >
-            <option value={1}>{t.minSize}: 1 MB</option>
-            <option value={20}>{t.minSize}: 20 MB</option>
-            <option value={100}>{t.minSize}: 100 MB</option>
-            <option value={500}>{t.minSize}: 500 MB</option>
-          </select>
-
-          <button
-            type="button"
-            disabled={presetsLoading}
-            onClick={() => void loadPresets(minSizeMb)}
-            className="surface-card inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]   disabled:opacity-50 transition"
-          >
-            <RefreshCw className={cn("h-3.5 w-3.5", presetsLoading && "animate-spin")} />
-            {presetsLoading ? t.scanning : t.rescan}
-          </button>
-
-          {recommendedActionable.length > 0 && (
-            <button
-              type="button"
-              onClick={() => void handleQueueRecommended()}
-              className="btn-vermilion inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[12px]"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              {t.addRecommended} ({recommendedActionable.length})
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Compact Telemetry Ribbon — ZERO AI-slop KPI card bloat */}
-      <div className="surface-card flex flex-wrap items-center gap-6 rounded-xl px-4 py-3 font-mono tabular-nums">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            {t.totalFound}
-          </p>
-          <p className="text-[18px] font-bold text-[var(--accent)]">
-            {formatBytes(totalReclaimable)}
-          </p>
-        </div>
-        <div className="h-7 w-px bg-[var(--border-subtle)]" />
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            {t.detectedApps}
-          </p>
-          <p className="text-[18px] font-bold text-[var(--text-primary)]">
-            {actionable.length}
-          </p>
-        </div>
-        <div className="h-7 w-px bg-[var(--border-subtle)]" />
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            {t.alreadyProtected}
-          </p>
-          <p className="text-[18px] font-bold text-[var(--ok)]">
-            {alreadyRelocatedCount}
-          </p>
-        </div>
-      </div>
-
-      {/* Drive Scope & Category Filter Pills */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {ALL_CATEGORIES.map((cat) => {
-            const count =
-              cat === "ALL"
-                ? driveScoped.length
-                : driveScoped.filter((p) => p.category === cat).length;
-            if (cat !== "ALL" && count === 0) return null;
-            const active = category === cat;
-            return (
+      <PageMascotHero
+        variant="mover"
+        state={presetsLoading ? "scanning" : "idle"}
+        eyebrow={
+          lang === "en"
+            ? `${formatBytes(totalReclaimable)} Reclaimable · ${actionable.length} Apps · ${alreadyRelocatedCount} Protected`
+            : `Có thể giải phóng ${formatBytes(totalReclaimable)} · ${actionable.length} mục · ${alreadyRelocatedCount} đã chuyển`
+        }
+        title={t.title}
+        subtitle={t.subtitle}
+        actions={
+          <>
+            {recommendedActionable.length > 0 && (
               <button
-                key={cat}
                 type="button"
-                onClick={() => setCategory(cat)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition",
-                  active
-                    ? "bg-[var(--accent)] text-white shadow-xs"
-                    : "surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)]  dark:hover:text-white"
-                )}
+                onClick={() => void handleQueueRecommended()}
+                className="btn-ios-primary inline-flex items-center gap-1.5 px-4 py-2 text-[13px]"
               >
+                <Plus className="h-3.5 w-3.5" />
                 <span>
-                  {cat === "ALL"
-                    ? lang === "en"
-                      ? "All"
-                      : "Tất cả"
-                    : presetCategoryLabel(cat, lang)}
-                </span>
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 py-0.2 text-[10px] tabular-nums",
-                    active
-                      ? "bg-white/20 text-white"
-                      : "bg-[var(--fill-tertiary)] text-[var(--text-secondary)]  "
-                  )}
-                >
-                  {count}
+                  {t.addRecommended} ({recommendedActionable.length})
                 </span>
               </button>
-            );
-          })}
-        </div>
+            )}
+            <button
+              type="button"
+              disabled={presetsLoading}
+              onClick={() => void loadPresets(minSizeMb)}
+              className="btn-ios-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-[13px]"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", presetsLoading && "animate-spin")} />
+              <span>{presetsLoading ? t.scanning : t.rescan}</span>
+            </button>
+          </>
+        }
+        bottomBar={
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="inline-flex items-center rounded-xl bg-[var(--fill-tertiary)] p-0.5 text-[11.5px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setOnlySystemDrive(true)}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 transition",
+                  onlySystemDrive
+                    ? "bg-[var(--seg-active)] text-[var(--text-primary)] shadow-xs"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                )}
+              >
+                {lang === "en"
+                  ? `System Drive (${systemDriveLetter})`
+                  : `Chỉ ổ hệ thống (${systemDriveLetter})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOnlySystemDrive(false)}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 transition",
+                  !onlySystemDrive
+                    ? "bg-[var(--seg-active)] text-[var(--text-primary)] shadow-xs"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                )}
+              >
+                {lang === "en"
+                  ? `All Drives (${presets.length})`
+                  : `Tất cả ổ (${presets.length})`}
+              </button>
+            </div>
 
-        <div className="inline-flex items-center rounded-xl bg-[var(--bg-card)]/70 p-0.5 text-[11px] font-semibold  ">
-          <button
-            type="button"
-            onClick={() => setOnlySystemDrive(true)}
-            className={cn(
-              "rounded-lg px-2.5 py-1 transition",
-              onlySystemDrive
-                ? "bg-[var(--accent)] text-white shadow-xs"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]  dark:hover:text-white"
-            )}
-          >
-            {lang === "en"
-              ? `System Drive (${systemDriveLetter})`
-              : `Chỉ ổ hệ thống (${systemDriveLetter})`}
-          </button>
-          <button
-            type="button"
-            onClick={() => setOnlySystemDrive(false)}
-            className={cn(
-              "rounded-lg px-2.5 py-1 transition",
-              !onlySystemDrive
-                ? "bg-[var(--accent)] text-white shadow-xs"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]  dark:hover:text-white"
-            )}
-          >
-            {lang === "en"
-              ? `All Drives (${presets.length})`
-              : `Tất cả ổ (${presets.length})`}
-          </button>
-        </div>
+            <select
+              value={minSizeMb}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setMinSizeMb(v);
+                void loadPresets(v);
+              }}
+              className="rounded-xl bg-[var(--fill-tertiary)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] focus:outline-none"
+            >
+              <option value={1}>{t.minSize}: 1 MB</option>
+              <option value={20}>{t.minSize}: 20 MB</option>
+              <option value={100}>{t.minSize}: 100 MB</option>
+              <option value={500}>{t.minSize}: 500 MB</option>
+            </select>
+          </div>
+        }
+      />
+
+      {/* Category Filter Chips */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {ALL_CATEGORIES.map((cat) => {
+          const count =
+            cat === "ALL"
+              ? driveScoped.length
+              : driveScoped.filter((p) => p.category === cat).length;
+          if (cat !== "ALL" && count === 0) return null;
+          const active = category === cat;
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategory(cat)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition",
+                active
+                  ? "bg-[var(--accent)] text-white shadow-xs"
+                  : "surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              )}
+            >
+              <span>
+                {cat === "ALL"
+                  ? lang === "en"
+                    ? "All"
+                    : "Tất cả"
+                  : presetCategoryLabel(cat, lang)}
+              </span>
+              <span
+                className={cn(
+                  "text-[10.5px] tabular-nums",
+                  active ? "text-white/85" : "text-[var(--text-muted)]"
+                )}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Loading / Empty / List */}
@@ -319,12 +290,21 @@ export function PresetsPage() {
           </p>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="surface-card rounded-2xl p-10 text-center space-y-2">
-          <p className="text-sm font-bold text-[var(--text-primary)]">
-            {t.emptyTitle}
-          </p>
-          <p className="text-xs text-[var(--text-muted)]">{t.emptyHint}</p>
-        </div>
+        <MascotEmptyState
+          variant="mover"
+          title={t.emptyTitle}
+          description={t.emptyHint}
+          action={
+            <button
+              type="button"
+              onClick={() => void loadPresets(1)}
+              className="btn-ios-secondary inline-flex items-center gap-1.5 px-4 py-2 text-[13px]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>{lang === "en" ? "Scan from 1 MB" : "Quét từ 1 MB"}</span>
+            </button>
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 gap-3">
           {filtered.map((item) => {
@@ -340,47 +320,42 @@ export function PresetsPage() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex min-w-0 flex-1 items-start gap-3">
-                    <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--fill-tertiary)]/90">
+                    <div className="mt-1 shrink-0 text-[var(--text-secondary)]">
                       <CategoryIcon category={item.category} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                        <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
                           {item.name}
                         </h3>
-                        <span className="rounded-md bg-[var(--fill-tertiary)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]  ">
-                          {presetCategoryLabel(item.category, lang)}
-                        </span>
-                        <span className="rounded-md bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
-                          {modeLabel(item.recommendedMode, lang)}
-                        </span>
                         <span
                           className={cn(
-                            "rounded-md px-2 py-0.5 text-[10px] font-semibold",
-                            item.safety === "RECOMMENDED" &&
-                              "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
-                            item.safety === "SAFE" &&
-                              "bg-sky-500/12 text-sky-700 dark:text-sky-300",
-                            item.safety === "CAUTION" &&
-                              "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                            "text-[11px] font-semibold",
+                            item.safety === "RECOMMENDED" && "text-[var(--ok)]",
+                            item.safety === "SAFE" && "text-[var(--accent)]",
+                            item.safety === "CAUTION" && "text-[var(--warn)]"
                           )}
                         >
-                          {presetSafetyLabel(item.safety, lang)}
+                          ● {presetSafetyLabel(item.safety, lang)}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                      <p className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+                        {presetCategoryLabel(item.category, lang)} ·{" "}
+                        {modeLabel(item.recommendedMode, lang)}
+                      </p>
+                      <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
                         {desc}
                       </p>
                       <p className="mt-1 truncate font-mono text-[11px] text-[var(--text-muted)]">
                         {item.path}
                       </p>
                       {item.alreadyRelocated && item.junctionTarget && (
-                        <p className="mt-0.5 truncate font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
+                        <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--ok)]">
                           → {item.junctionTarget}
                         </p>
                       )}
                       {adv && !item.alreadyRelocated && !isOnTargetDrive(item) && (
-                        <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                        <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-[var(--warn-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--warn)]">
                           <AlertTriangle className="h-3 w-3 shrink-0" />
                           <span>{adv}</span>
                         </p>
@@ -388,27 +363,27 @@ export function PresetsPage() {
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-3">
+                  <div className="flex shrink-0 items-center gap-2.5">
                     <div className="text-right tabular-nums">
                       {item.alreadyRelocated ? (
                         <div className="flex flex-col items-end gap-0.5">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                          <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[var(--ok)]">
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             {t.relocated}
                           </span>
                           {item.sizeBytes > 0 && (
-                            <span className="text-[10px] text-[var(--text-muted)]">
+                            <span className="text-[10.5px] text-[var(--text-muted)]">
                               {formatBytes(item.sizeBytes)}
                             </span>
                           )}
                         </div>
                       ) : (
                         <>
-                          <p className="text-sm font-bold text-[var(--text-primary)]">
+                          <p className="text-[14px] font-bold text-[var(--text-primary)]">
                             {formatBytes(item.sizeBytes)}
                           </p>
-                          <p className="text-[10px] text-[var(--text-muted)]">
-                            {item.fileCount.toLocaleString()} {lang === "en" ? "files" : "tệp"} •{" "}
+                          <p className="text-[10.5px] text-[var(--text-muted)]">
+                            {item.fileCount.toLocaleString()} {lang === "en" ? "files" : "tệp"} ·{" "}
                             {item.driveLetter}
                           </p>
                         </>
@@ -418,17 +393,17 @@ export function PresetsPage() {
                     <button
                       type="button"
                       onClick={() => void api.openPathInExplorer(item.path)}
-                      className="rounded-xl border border-[var(--border-subtle)] p-2 text-[var(--text-muted)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--text-primary)]  dark:text-[var(--text-muted)]  "
+                      className="btn-ios-secondary p-2 text-[var(--text-secondary)]"
                       title={lang === "en" ? "Open in Explorer" : "Mở trong Explorer"}
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                     </button>
 
                     {!item.alreadyRelocated && isOnTargetDrive(item) && (
-                      <span className="rounded-xl border border-[var(--border-subtle)] bg-[var(--fill-tertiary)] px-3 py-2 text-[11px] font-semibold text-[var(--text-muted)]   dark:text-[var(--text-muted)]">
+                      <span className="text-[11.5px] font-medium text-[var(--text-muted)] px-2">
                         {lang === "en"
-                          ? `On target (${item.driveLetter})`
-                          : `Đang ở ổ đích (${item.driveLetter})`}
+                          ? `On ${item.driveLetter}`
+                          : `Đang ở ${item.driveLetter}`}
                       </span>
                     )}
 
@@ -436,10 +411,10 @@ export function PresetsPage() {
                       <button
                         type="button"
                         onClick={() => void handleQueueSingle(item)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[var(--accent-hover)] transition"
+                        className="btn-ios-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-[12px]"
                       >
                         <Plus className="h-3.5 w-3.5" />
-                        {t.addToQueue}
+                        <span>{t.addToQueue}</span>
                       </button>
                     )}
                   </div>

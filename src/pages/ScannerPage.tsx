@@ -30,6 +30,10 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { DriveOverviewBar } from "../components/DriveOverviewBar";
+import {
+  MascotEmptyState,
+  PageMascotHero,
+} from "../components/MascotHeroStage";
 import { StorageTreemap } from "../components/StorageTreemap";
 import { categoryLabel, cn, formatBytes, modeLabel } from "../lib/format";
 import { useLanguage, useT } from "../lib/i18n";
@@ -79,13 +83,13 @@ function DraggableCandidateRow({
       className={cn(
         "surface-card group relative overflow-hidden rounded-xl px-3.5 py-3 transition-all",
         isDragging
-          ? "opacity-40 ring-1 ring-blue-500/40"
+          ? "opacity-40 ring-1 ring-[var(--accent)]/40"
           : "hover:bg-[var(--bg-elevated)]"
       )}
     >
       {/* Subtle proportional size bar background */}
       <div
-        className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-blue-500/[0.065] via-cyan-500/[0.04] to-transparent dark:from-blue-400/[0.09] dark:via-cyan-400/[0.04]"
+        className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-[var(--accent)]/[0.08] via-[var(--accent)]/[0.03] to-transparent"
         style={{ width: `${barPct}%` }}
       />
 
@@ -94,7 +98,7 @@ function DraggableCandidateRow({
           type="button"
           {...listeners}
           {...attributes}
-          className="cursor-grab touch-none rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--text-primary)] active:cursor-grabbing  "
+          className="cursor-grab touch-none rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--text-primary)] active:cursor-grabbing"
           title={
             lang === "en"
               ? "Drag directly onto a target drive card above"
@@ -111,24 +115,24 @@ function DraggableCandidateRow({
           className="h-4 w-4 rounded accent-[var(--accent)]"
         />
 
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--fill-tertiary)] text-[var(--text-secondary)]  ">
+        <div className="shrink-0 text-[var(--text-secondary)]">
           {item.isDir ? (
-            <Folder className="h-4 w-4 text-[var(--accent)]" />
+            <Folder className="h-[18px] w-[18px] text-[var(--accent)]" />
           ) : (
-            <FileIcon className="h-4 w-4" />
+            <FileIcon className="h-[18px] w-[18px]" />
           )}
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
               {item.name}
             </span>
-            <span className="rounded-md bg-[var(--fill-tertiary)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]  ">
-              {categoryLabel(item.category, lang)}
-            </span>
-            <span className="rounded-md bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)] dark:bg-blue-400/15 ">
-              {modeLabel(item.recommendedMode, lang)}
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              · {categoryLabel(item.category, lang)} ·{" "}
+              <span className="text-[var(--accent)]">
+                {modeLabel(item.recommendedMode, lang)}
+              </span>
             </span>
           </div>
           <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--text-muted)]">
@@ -148,10 +152,10 @@ function DraggableCandidateRow({
         <button
           type="button"
           onClick={onAddSingle}
-          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]    dark:hover:border-blue-500 dark:hover:bg-blue-950/50 dark:hover:text-[var(--accent)] transition"
+          className="btn-ios-secondary inline-flex shrink-0 items-center gap-1 px-3 py-1.5 text-xs"
         >
-          <Plus className="h-3.5 w-3.5" />
-          {lang === "en" ? "Queue" : "Thêm"}
+          <Plus className="h-3.5 w-3.5 text-[var(--accent)]" />
+          <span>{lang === "en" ? "Queue" : "Thêm"}</span>
         </button>
       </div>
     </div>
@@ -355,32 +359,99 @@ export function ScannerPage() {
       onDragEnd={(e) => void handleDragEnd(e)}
     >
       <div className="space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-              {isEn ? "Storage Cockpit & Smart Scanner" : "Storage Cockpit & Quét thông minh"}
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              {isEn
-                ? "Native Win32 parallel scanner with interactive Treemap, Growth Timeline, and Zero-Data-Loss Safe Cache Cleaner."
-                : "Quét Win32 song song kèm bản đồ khối Treemap, theo dõi biến động dung lượng và dọn Cache tái tạo an toàn."}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void handleOpenAndScanCleaner()}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition",
-              showCleaner
-                ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/25"
-                : "surface-card text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/40"
-            )}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            {isEn ? "Safe Cache Cleaner" : "Dọn Cache an toàn"}
-          </button>
-        </div>
+        <PageMascotHero
+          variant="xray"
+          state={
+            isScanning || safeCachesLoading || safeCachesCleaning || growthCapturing
+              ? "scanning"
+              : "idle"
+          }
+          eyebrow={
+            isEn
+              ? "Win32 Parallel Scanner · Treemap & Growth Timeline"
+              : "Quét Win32 song song · Bản đồ khối Treemap & Biến động dung lượng"
+          }
+          title={
+            isEn
+              ? "Storage Cockpit & Smart Scanner"
+              : "Quét phân tích & Bản đồ khối Treemap"
+          }
+          subtitle={
+            isEn
+              ? "Visualize the largest folders, track what filled drive C:, drag items straight onto target drives, or clean safe caches."
+              : "Trực quan hóa thư mục nặng nhất, theo dõi nguyên nhân đầy ổ C:, kéo thả thẳng sang ổ đích hoặc dọn bộ đệm an toàn."
+          }
+          actions={
+            <>
+              {isScanning ? (
+                <button
+                  type="button"
+                  onClick={() => void cancelActiveScan()}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--danger)] px-4 py-2 text-[13px] font-semibold text-white hover:opacity-90 transition"
+                >
+                  <StopCircle className="h-4 w-4" />
+                  <span>{isEn ? "Stop Scan" : "Dừng quét"}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void startScan(customRoot, minMb)}
+                  className="btn-ios-primary inline-flex items-center gap-1.5 px-4 py-2 text-[13px]"
+                >
+                  <Search className="h-4 w-4" />
+                  <span>{isEn ? "Scan Now" : "Quét ngay"}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleOpenAndScanCleaner()}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-semibold transition",
+                  showCleaner
+                    ? "bg-[var(--ok)] text-white"
+                    : "btn-ios-secondary text-[var(--ok)]"
+                )}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>{isEn ? "Safe Cache Cleaner" : "Dọn Cache an toàn"}</span>
+              </button>
+            </>
+          }
+          bottomBar={
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-[200px] flex-1 items-center gap-2 rounded-xl bg-[var(--fill-tertiary)] px-3 py-1.5">
+                <FolderSearch className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                <input
+                  type="text"
+                  value={customRoot}
+                  onChange={(e) => setCustomRoot(e.target.value)}
+                  className="w-full bg-transparent font-mono text-xs text-[var(--text-primary)] focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={isScanning}
+                onClick={() => void handleBrowseRoot()}
+                className="btn-ios-secondary px-3 py-1.5 text-xs"
+              >
+                {isEn ? "Browse..." : "Chọn thư mục..."}
+              </button>
+              <div className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--fill-tertiary)] px-2.5 py-1.5">
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                <select
+                  value={minMb}
+                  onChange={(e) => setMinMb(Number(e.target.value))}
+                  className="bg-transparent text-xs font-semibold text-[var(--text-primary)] focus:outline-none"
+                >
+                  <option value={50}>{isEn ? "Min 50 MB" : "Từ 50 MB"}</option>
+                  <option value={200}>{isEn ? "Min 200 MB" : "Từ 200 MB"}</option>
+                  <option value={500}>{isEn ? "Min 500 MB" : "Từ 500 MB"}</option>
+                  <option value={1024}>{isEn ? "Min 1 GB" : "Từ 1 GB"}</option>
+                </select>
+              </div>
+            </div>
+          }
+        />
 
         {/* Safe Reconstructible Cache Cleaner Panel (Dual-Action: Relocate vs Safe Clean) */}
         {showCleaner && (
@@ -537,7 +608,7 @@ export function ScannerPage() {
               type="button"
               disabled={growthCapturing}
               onClick={() => void captureGrowthSnapshot(customRoot, Math.max(10, minMb))}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-blue-500/35 bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-bold text-[var(--accent)] hover:bg-[var(--accent-hover)]/15  disabled:opacity-50 transition"
+              className="btn-ios-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-[var(--accent)]"
             >
               {growthCapturing ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -548,20 +619,20 @@ export function ScannerPage() {
             </button>
           </div>
 
-          {!growthReport || growthReport.snapshotCount === 0 ? (
+          {!growthReport || (growthReport.snapshotCount ?? 0) === 0 ? (
             <p className="text-[11px] text-[var(--text-muted)]">{tGrowth.noSnapshots}</p>
-          ) : growthReport.snapshotCount < 2 ? (
-            <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+          ) : (growthReport.snapshotCount ?? 0) < 2 ? (
+            <p className="text-[11px] text-[var(--ok)]">
               {tGrowth.needTwo}
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <div className="rounded-xl bg-rose-500/[0.06] p-3 space-y-1.5">
-                <p className="flex items-center gap-1.5 text-[11px] font-bold text-rose-700 dark:text-rose-300">
+              <div className="rounded-xl bg-[var(--danger-soft)] p-3 space-y-1.5">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--danger)]">
                   <TrendingUp className="h-3.5 w-3.5" />
-                  {tGrowth.growers} ({growthReport.topGrowers.length})
+                  {tGrowth.growers} ({(growthReport.topGrowers ?? []).length})
                 </p>
-                {growthReport.topGrowers.slice(0, 4).map((g) => (
+                {(growthReport.topGrowers ?? []).slice(0, 4).map((g) => (
                   <div
                     key={g.folderPath}
                     className="flex items-center justify-between gap-2 text-[11px]"
@@ -569,8 +640,8 @@ export function ScannerPage() {
                     <span className="truncate font-medium text-[var(--text-primary)]">
                       {g.name}
                       {g.isNew && (
-                        <span className="ml-1.5 rounded bg-rose-500/20 px-1 py-0.2 text-[9px] font-bold text-rose-700 dark:text-rose-300">
-                          {tGrowth.newBadge}
+                        <span className="ml-1.5 font-semibold text-[var(--danger)]">
+                          ● {tGrowth.newBadge}
                         </span>
                       )}
                     </span>
@@ -581,7 +652,7 @@ export function ScannerPage() {
                         setCockpitSubTab("manual");
                         void addDroppedPaths([g.folderPath]);
                       }}
-                      className="shrink-0 font-mono font-bold text-rose-600 hover:underline dark:text-rose-400"
+                      className="shrink-0 font-mono font-bold text-[var(--danger)] hover:underline"
                     >
                       +{formatBytes(g.deltaBytes)}
                     </button>
@@ -589,12 +660,12 @@ export function ScannerPage() {
                 ))}
               </div>
 
-              <div className="rounded-xl bg-emerald-500/[0.06] p-3 space-y-1.5">
-                <p className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+              <div className="rounded-xl bg-[var(--ok-soft)] p-3 space-y-1.5">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--ok)]">
                   <TrendingDown className="h-3.5 w-3.5" />
-                  {tGrowth.shrinkers} ({growthReport.topShrinkers.length})
+                  {tGrowth.shrinkers} ({(growthReport.topShrinkers ?? []).length})
                 </p>
-                {growthReport.topShrinkers.slice(0, 4).map((s) => (
+                {(growthReport.topShrinkers ?? []).slice(0, 4).map((s) => (
                   <div
                     key={s.folderPath}
                     className="flex items-center justify-between gap-2 text-[11px]"
@@ -602,7 +673,7 @@ export function ScannerPage() {
                     <span className="truncate font-medium text-[var(--text-primary)]">
                       {s.name}
                     </span>
-                    <span className="shrink-0 font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                    <span className="shrink-0 font-mono font-bold text-[var(--ok)]">
                       -{formatBytes(Math.abs(s.deltaBytes))}
                     </span>
                   </div>
@@ -631,7 +702,7 @@ export function ScannerPage() {
                   className={cn(
                     "surface-card flex flex-col items-start gap-1 rounded-xl p-3 text-left transition-all hover:-translate-y-0.5",
                     active
-                      ? "!border-blue-500/70 ring-1 ring-blue-500/20"
+                      ? "!border-[var(--accent)] ring-1 ring-[var(--accent)]/25"
                       : "hover:bg-[var(--bg-elevated)]"
                   )}
                 >
@@ -661,10 +732,10 @@ export function ScannerPage() {
                     void startScan(d.rootPath, minMb);
                   }}
                   className={cn(
-                    "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition",
+                    "rounded-full px-3 py-1 text-[11.5px] font-semibold transition",
                     customRoot.toLowerCase() === d.rootPath.toLowerCase()
-                      ? "border-blue-500 bg-[var(--accent-soft)] text-[var(--accent)]"
-                      : "border-transparent bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-subtle)]  dark:bg-[#131823] "
+                      ? "bg-[var(--accent)] text-white shadow-xs"
+                      : "surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   )}
                 >
                   {isEn ? `Drive ${d.letter}:` : `Ổ ${d.letter}:`}{" "}
@@ -672,62 +743,6 @@ export function ScannerPage() {
                 </button>
               ))}
             </div>
-          )}
-        </div>
-
-        {/* Custom Path + Threshold Bar */}
-        <div className="surface-card flex flex-wrap items-center gap-2.5 rounded-2xl p-3">
-          <div className="flex min-w-60 flex-1 items-center gap-2 rounded-xl bg-[var(--bg-elevated)] px-3 py-2 ">
-            <FolderSearch className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-            <input
-              type="text"
-              value={customRoot}
-              onChange={(e) => setCustomRoot(e.target.value)}
-              className="w-full bg-transparent font-mono text-xs text-[var(--text-primary)] focus:outline-none "
-            />
-          </div>
-
-          <button
-            type="button"
-            disabled={isScanning}
-            onClick={() => void handleBrowseRoot()}
-            className="rounded-xl bg-[var(--bg-card)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]    transition"
-          >
-            {isEn ? "Browse..." : "Chọn thư mục..."}
-          </button>
-
-          <div className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-elevated)] px-2.5 py-1.5  ">
-            <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-            <select
-              value={minMb}
-              onChange={(e) => setMinMb(Number(e.target.value))}
-              className="bg-transparent text-xs font-semibold text-[var(--text-primary)] focus:outline-none "
-            >
-              <option value={50}>{isEn ? "Min 50 MB" : "Từ 50 MB"}</option>
-              <option value={200}>{isEn ? "Min 200 MB" : "Từ 200 MB"}</option>
-              <option value={500}>{isEn ? "Min 500 MB" : "Từ 500 MB"}</option>
-              <option value={1024}>{isEn ? "Min 1 GB" : "Từ 1 GB"}</option>
-            </select>
-          </div>
-
-          {isScanning ? (
-            <button
-              type="button"
-              onClick={() => void cancelActiveScan()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
-            >
-              <StopCircle className="h-4 w-4" />
-              {isEn ? "Stop Scan" : "Dừng quét"}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void startScan(customRoot, minMb)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-blue-600/25 hover:bg-[var(--accent-hover)]"
-            >
-              <Search className="h-4 w-4" />
-              {isEn ? "Scan Now" : "Quét ngay"}
-            </button>
           )}
         </div>
 
@@ -767,15 +782,15 @@ export function ScannerPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center rounded-xl bg-[var(--bg-card)] p-0.5  dark:bg-[#131823]">
+              <div className="inline-flex items-center rounded-xl bg-[var(--fill-tertiary)] p-0.5">
                 <button
                   type="button"
                   onClick={() => setShowTreemap(true)}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition",
+                    "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition",
                     showTreemap
-                      ? "bg-[var(--accent)] text-white"
-                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)] dark:text-[var(--text-muted)]"
+                      ? "bg-[var(--seg-active)] text-[var(--text-primary)] shadow-xs"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   )}
                   title="Treemap + List"
                 >
@@ -786,10 +801,10 @@ export function ScannerPage() {
                   type="button"
                   onClick={() => setShowTreemap(false)}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition",
+                    "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition",
                     !showTreemap
-                      ? "bg-[var(--accent)] text-white"
-                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)] dark:text-[var(--text-muted)]"
+                      ? "bg-[var(--seg-active)] text-[var(--text-primary)] shadow-xs"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   )}
                   title="List Only"
                 >
@@ -798,14 +813,14 @@ export function ScannerPage() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-2.5 py-1.5  dark:bg-[#131823]">
+              <div className="flex items-center gap-1.5 rounded-xl bg-[var(--fill-tertiary)] px-2.5 py-1.5">
                 <Search className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                 <input
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={isEn ? "Filter by name..." : "Lọc theo tên..."}
-                  className="w-32 bg-transparent text-xs text-[var(--text-primary)] focus:outline-none "
+                  className="w-32 bg-transparent text-xs text-[var(--text-primary)] focus:outline-none"
                 />
               </div>
 
@@ -849,16 +864,42 @@ export function ScannerPage() {
             <p className="font-mono text-xs text-[var(--text-muted)]">{customRoot}</p>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="surface-card rounded-2xl px-6 py-14 text-center space-y-1.5">
-            <p className="text-sm font-semibold text-[var(--text-primary)]">
-              {isEn ? "No items displayed yet" : "Chưa có mục nào hiển thị"}
-            </p>
-            <p className="text-xs text-[var(--text-muted)]">
-              {isEn
-                ? "Choose a Quick Scan card above or click Scan Now to visualize storage usage."
-                : "Chọn một thẻ Quét nhanh phía trên hoặc bấm Quét ngay để khám phá dung lượng chiếm dụng."}
-            </p>
-          </div>
+          <MascotEmptyState
+            variant="xray"
+            title={
+              isEn
+                ? "Ready to map your drive's heaviest folders"
+                : "Sẵn sàng vẽ bản đồ thư mục nặng nhất trên ổ"
+            }
+            description={
+              isEn
+                ? "Pick a Quick Scan preset above or click Scan Now to build an interactive squarified Treemap."
+                : "Chọn một nhóm Quét nhanh phía trên hoặc bấm Quét ngay để hiển thị bản đồ khối Treemap trực quan."
+            }
+            highlights={
+              isEn
+                ? [
+                    "Parallel Win32 native folder scanner",
+                    "Drag any heavy item directly onto drive D:",
+                    "Tracks folder growth snapshots over time",
+                  ]
+                : [
+                    "Động cơ Win32 song song siêu tốc",
+                    "Kéo thả mục nặng trực tiếp sang thẻ ổ đĩa đích",
+                    "Theo dõi lịch sử tăng dung lượng từng thư mục",
+                  ]
+            }
+            action={
+              <button
+                type="button"
+                onClick={() => void startScan(customRoot, minMb)}
+                className="btn-ios-primary inline-flex items-center gap-2 px-5 py-2.5 text-[13.5px]"
+              >
+                <Search className="h-4 w-4" />
+                <span>{isEn ? "Scan Now" : "Bắt đầu quét ngay"}</span>
+              </button>
+            }
+          />
         ) : (
           <div className="space-y-2">
             <div className="flex items-center justify-between px-1 text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
@@ -891,12 +932,12 @@ export function ScannerPage() {
       {/* Crisp Floating Ghost Pill while dragging via PointerSensor */}
       <DragOverlay dropAnimation={null}>
         {draggingItem ? (
-          <div className="inline-flex items-center gap-2.5 rounded-xl border border-blue-500 bg-white/95 px-3.5 py-2 shadow-2xl shadow-blue-600/20 backdrop-blur-md dark:bg-[#131823]/95">
+          <div className="surface-card inline-flex items-center gap-2.5 rounded-xl !border-[var(--accent)] px-3.5 py-2 shadow-2xl backdrop-blur-md">
             <Folder className="h-4 w-4 text-[var(--accent)]" />
             <span className="text-xs font-bold text-[var(--text-primary)]">
               {draggingItem.name}
             </span>
-            <span className="rounded-md bg-blue-500/12 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--accent)]">
+            <span className="font-mono text-[11px] font-semibold tabular-nums text-[var(--accent)]">
               {formatBytes(draggingItem.sizeBytes)}
             </span>
           </div>

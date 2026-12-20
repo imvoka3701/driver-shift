@@ -98,7 +98,7 @@ function DriveCard({
               <span className="tracking-tight">{drive.letter}:</span>
             )}
             {isSelectedTarget && (
-              <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-white ring-2 ring-white dark:ring-[#131823]">
+              <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--ok)] text-white ring-2 ring-[var(--bg-card)]">
                 <Check className="h-2.5 w-2.5 stroke-[3]" />
               </span>
             )}
@@ -106,7 +106,7 @@ function DriveCard({
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+              <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
                 {drive.label ||
                   (drive.isSystemDrive
                     ? isEn
@@ -117,12 +117,12 @@ function DriveCard({
                       : "Ổ Dữ liệu")}
               </span>
               {isSelectedTarget && (
-                <span className="shrink-0 rounded-full bg-blue-500/12 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-400/15 dark:text-blue-300">
-                  {isEn ? "Target" : "Ổ đích"}
+                <span className="shrink-0 text-[11px] font-semibold text-[var(--accent)]">
+                  ● {isEn ? "Target" : "Ổ đích"}
                 </span>
               )}
             </div>
-            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
               <span className="inline-flex items-center gap-1">
                 <HardDrive className="h-3 w-3 opacity-70" />
                 {kindBadge}
@@ -130,41 +130,41 @@ function DriveCard({
               <span className="opacity-40">•</span>
               <span className="font-medium">{drive.fileSystem}</span>
               {!drive.supportsJunction && (
-                <span className="text-amber-600 dark:text-amber-400">• Standard</span>
+                <span className="text-[var(--warn)]">• Standard</span>
               )}
             </div>
           </div>
         </div>
 
         <div className="shrink-0 text-right tabular-nums">
-          <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+          <p className="text-xs font-semibold text-[var(--text-primary)]">
             {usedPctNum}%
           </p>
-          <p className="text-[10px] text-slate-400">{formatBytes(drive.totalBytes)}</p>
+          <p className="text-[10px] text-[var(--text-muted)]">{formatBytes(drive.totalBytes)}</p>
         </div>
       </div>
 
       {/* Multi-segment animated capacity bar */}
-      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/85 dark:bg-slate-800/90 flex gap-[1px]">
+      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--fill-tertiary)] flex gap-[1px]">
         <div
           className={cn(
             "h-full rounded-l-full transition-all duration-500 ease-out",
             usedPctNum >= 88
-              ? "bg-amber-500"
-              : "bg-slate-600 dark:bg-slate-400"
+              ? "bg-[var(--warn)]"
+              : "bg-[var(--text-secondary)]/65"
           )}
           style={{ width: `${Math.max(0, Math.min(100, baseUsedPct))}%` }}
         />
         {freedPct > 0 && (
           <div
-            className="h-full bg-emerald-500 transition-all duration-500 ease-out"
+            className="h-full bg-[var(--ok)] transition-all duration-500 ease-out"
             style={{ width: `${freedPct}%` }}
             title={`${isEn ? "Will free" : "Sẽ giải phóng"}: ${formatBytes(immediateFreed)}`}
           />
         )}
         {deferredPct > 0 && (
           <div
-            className="h-full bg-amber-400 transition-all duration-500 ease-out"
+            className="h-full bg-[var(--warn)] transition-all duration-500 ease-out"
             style={{ width: `${deferredPct}%` }}
             title={`${isEn ? "Frees after purging 24h backup" : "Giải phóng sau khi dọn bản dự phòng 24h"}: ${formatBytes(deferredFreed)}`}
           />
@@ -173,7 +173,7 @@ function DriveCard({
           <div
             className={cn(
               "h-full transition-all duration-500 ease-out",
-              isOverflow ? "bg-rose-500" : "bg-blue-500"
+              isOverflow ? "bg-[var(--danger)]" : "bg-[var(--accent)]"
             )}
             style={{ width: `${addedPct}%` }}
             title={`${isEn ? "Will add" : "Sẽ tăng thêm"}: ${formatBytes(addedBytes)}`}
@@ -183,22 +183,22 @@ function DriveCard({
 
       {/* Bottom Before -> After readout */}
       <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-        <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+        <div className="flex items-center gap-1.5 text-[var(--text-secondary)]">
           <span>{isEn ? "Free" : "Trống"}</span>
-          <strong className="font-semibold text-slate-900 dark:text-slate-100">
+          <strong className="font-semibold text-[var(--text-primary)]">
             {formatBytes(drive.freeBytes)}
           </strong>
           {(immediateFreed > 0 || addedBytes > 0) && (
             <>
-              <span className="text-slate-400">→</span>
+              <span className="text-[var(--text-muted)]">→</span>
               <strong
                 className={cn(
                   "font-bold",
                   isOverflow
-                    ? "text-rose-600 dark:text-rose-400"
+                    ? "text-[var(--danger)]"
                     : immediateFreed > addedBytes
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-blue-600 dark:text-blue-400"
+                      ? "text-[var(--ok)]"
+                      : "text-[var(--accent)]"
                 )}
               >
                 {formatBytes(Math.max(0, projectedFree))}
@@ -209,29 +209,29 @@ function DriveCard({
 
         <div className="flex items-center gap-1.5">
           {immediateFreed > 0 && (
-            <span className="rounded-md bg-emerald-500/12 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+            <span className="text-[11px] font-semibold text-[var(--ok)]">
               +{formatBytes(immediateFreed)}
             </span>
           )}
           {deferredFreed > 0 && (
             <span
-              className="rounded-md bg-amber-500/12 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
+              className="text-[11px] font-semibold text-[var(--warn)]"
               title={
                 isEn
                   ? "Frees after purging 24h backup in Link Vault"
                   : "Giải phóng sau khi bấm Dọn dự phòng 24h trong Vault"
               }
             >
-              ⏳ +{formatBytes(deferredFreed)}
+              +{formatBytes(deferredFreed)}
             </span>
           )}
           {addedBytes > 0 && (
             <span
               className={cn(
-                "rounded-md px-1.5 py-0.5 text-[11px] font-semibold",
+                "text-[11px] font-semibold",
                 isOverflow
-                  ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                  : "bg-blue-500/12 text-blue-700 dark:text-blue-300"
+                  ? "text-[var(--danger)]"
+                  : "text-[var(--accent)]"
               )}
             >
               -{formatBytes(addedBytes)}
@@ -241,8 +241,8 @@ function DriveCard({
       </div>
 
       {isOver && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-2xl bg-blue-600/12 backdrop-blur-[1px]">
-          <span className="rounded-full bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg shadow-blue-600/30">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-2xl bg-[var(--accent-soft)] backdrop-blur-[1px]">
+          <span className="rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg">
             {isEn
               ? `Drop here to move to ${drive.letter}:`
               : `Thả vào đây để chuyển sang ổ ${drive.letter}:`}
@@ -284,23 +284,29 @@ export function DriveOverviewBar({ droppableEnabled = false }: { droppableEnable
     <section className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
-          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            {droppableEnabled
-              ? isEn
-                ? "Target Drive Cards (Drop scanned items here)"
-                : "Thẻ Ổ đĩa Đích (Kéo mục quét thả vào đây)"
-              : isEn
-                ? "Drive Status"
-                : "Trạng thái Ổ đĩa"}
-          </h2>
+          <div className="flex items-center gap-2">
+            <span
+              aria-hidden
+              className="h-[14px] w-[3px] shrink-0 rounded-full bg-[var(--accent)]"
+            />
+            <h2 className="text-[14px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+              {droppableEnabled
+                ? isEn
+                  ? "Target Drive Cards (Drop scanned items here)"
+                  : "Thẻ Ổ đĩa Đích (Kéo mục quét thả vào đây)"
+                : isEn
+                  ? "Drive Status"
+                  : "Trạng thái Ổ đĩa"}
+            </h2>
+          </div>
           {hasPreview && (
-            <div className="hidden sm:flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="hidden sm:flex items-center gap-3 text-[11px] text-[var(--text-secondary)]">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                <span className="h-2 w-2 rounded-full bg-[var(--ok)]" />
                 {isEn ? "Will free" : "Sẽ giải phóng"}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-blue-500" />
+                <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
                 {isEn ? "Incoming" : "Sẽ nhận thêm"}
               </span>
             </div>
@@ -310,7 +316,7 @@ export function DriveOverviewBar({ droppableEnabled = false }: { droppableEnable
         <button
           type="button"
           onClick={() => void refreshDrives()}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 transition"
+          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--text-primary)] transition"
           title={isEn ? "Refresh real free space" : "Cập nhật dung lượng trống thực tế"}
         >
           <RefreshCw className="h-3.5 w-3.5" />

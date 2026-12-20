@@ -14,7 +14,10 @@ import {
   XCircle,
 } from "lucide-react";
 import {
-  IosAppIcon,
+  MascotEmptyState,
+  PageMascotHero,
+} from "../components/MascotHeroStage";
+import {
   IosListRow,
   IosSection,
   IosSegmentedControl,
@@ -172,45 +175,46 @@ export function VaultPage() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header + Clean Segmented Switch */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[28px] font-bold tracking-tight text-[var(--text-primary)]">
-            {isEn ? "Moved Folders" : "Đã chuyển"}
-          </h1>
-          <p className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
-            {relocated.length > 0
-              ? isEn
-                ? `${relocated.length} folders · ${formatBytes(totalMovedBytes)} saved on C:`
-                : `${relocated.length} thư mục · tiết kiệm ${formatBytes(totalMovedBytes)} cho ổ C:`
-              : isEn
-                ? "Folders you move to another drive appear here for 1-tap restore."
-                : "Các thư mục đã chuyển sang ổ khác hiện ở đây để bạn quản lý hoặc hoàn tác."}
-          </p>
-        </div>
-
-        <IosSegmentedControl<VaultSubTab>
-          value={vaultSubTab}
-          onChange={setVaultSubTab}
-          options={[
-            { id: "links", label: isEn ? "Active" : "Đang quản lý" },
-            { id: "history", label: isEn ? "History" : "Lịch sử" },
-          ]}
-        />
-      </div>
+    <div className="space-y-5">
+      <PageMascotHero
+        variant="mover"
+        state={watchdogBusyId || portableBusy ? "running" : "idle"}
+        eyebrow={
+          isEn
+            ? "Protected Junctions · 1-Tap Restore"
+            : "Liên kết bảo vệ · Hoàn tác 1 chạm"
+        }
+        title={isEn ? "Moved Folders" : "Thư mục đã chuyển"}
+        subtitle={
+          relocated.length > 0
+            ? isEn
+              ? `${relocated.length} folders protected · ${formatBytes(totalMovedBytes)} saved on C: with live health & crash watchdog.`
+              : `${relocated.length} thư mục đang bảo vệ · tiết kiệm ${formatBytes(totalMovedBytes)} cho ổ C:, có thể kiểm tra chạy thử hoặc trả về ổ gốc bất kỳ lúc nào.`
+            : isEn
+              ? "Folders moved to another drive appear here for health checks, test launch, and 1-tap restore."
+              : "Các thư mục đã chuyển sang ổ khác xuất hiện ở đây để bạn kiểm tra tình trạng, chạy thử hoặc trả về ổ gốc."
+        }
+        actions={
+          <IosSegmentedControl<VaultSubTab>
+            value={vaultSubTab}
+            onChange={setVaultSubTab}
+            options={[
+              { id: "links", label: isEn ? "Active" : "Đang quản lý" },
+              { id: "history", label: isEn ? "History" : "Lịch sử" },
+            ]}
+          />
+        }
+      />
 
       {vaultSubTab === "history" ? (
         <HistoryPage />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* USB Drive Letter Reassignment Auto-Relink Banner */}
           {volumeRelinkCandidates.length > 0 && (
-            <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
+            <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-[12px] p-4">
               <div className="flex items-center gap-3">
-                <IosAppIcon color="orange">
-                  <Usb className="h-4 w-4" />
-                </IosAppIcon>
+                <Usb className="h-5 w-5 shrink-0 text-[var(--accent)]" />
                 <div>
                   <p className="text-[14px] font-semibold text-[var(--text-primary)]">
                     {isEn
@@ -244,11 +248,7 @@ export function VaultPage() {
               {safetyHoldJobs.map((job) => (
                 <IosListRow
                   key={job.id}
-                  icon={
-                    <IosAppIcon color="orange">
-                      <Trash2 className="h-4 w-4" />
-                    </IosAppIcon>
-                  }
+                  icon={<Trash2 className="h-[17px] w-[17px] text-[var(--accent)]" />}
                   title={baseName(job.sourcePath)}
                   subtitle={
                     isEn
@@ -271,24 +271,33 @@ export function VaultPage() {
           )}
 
           {/* Active Managed Folders — Tap Row to Reveal Calm Actions */}
+          {relocated.length === 0 ? (
+            <MascotEmptyState
+              variant="mover"
+              title={
+                isEn ? "No moved folders yet" : "Chưa có thư mục nào được chuyển"
+              }
+              description={
+                isEn
+                  ? "Move heavy apps, games, or project folders from C: to D: with BLAKE3 verification — they will show up here for 1-tap restore."
+                  : "Hãy chuyển các thư mục nặng (Game, Android SDK, AI Models, Downloads...) sang ổ D: có kiểm định BLAKE3 — mọi liên kết sẽ được quản lý an toàn tại đây."
+              }
+              highlights={
+                isEn
+                  ? ["BLAKE3 100% verified", "App paths unchanged", "1-tap undo anytime"]
+                  : ["Kiểm định BLAKE3 100%", "Ứng dụng mở bình thường", "Trả về ổ gốc 1 chạm"]
+              }
+            />
+          ) : (
           <IosSection
             title={isEn ? "Protected Links" : "Thư mục đang bảo vệ"}
             footer={
-              relocated.length > 0
-                ? isEn
-                  ? "Tap any folder to test launch, open in Explorer, or move back to C: anytime."
-                  : "Chạm vào bất kỳ mục nào để mở thư mục, kiểm tra chạy thử hoặc trả về ổ C:."
-                : undefined
+              isEn
+                ? "Tap any folder to test launch, open in Explorer, or move back to C: anytime."
+                : "Chạm vào bất kỳ mục nào để mở thư mục, kiểm tra chạy thử hoặc trả về ổ C:."
             }
           >
-            {relocated.length === 0 ? (
-              <div className="px-5 py-10 text-center text-[14px] text-[var(--text-secondary)]">
-                {isEn
-                  ? "No folders moved yet."
-                  : "Chưa có thư mục nào được chuyển."}
-              </div>
-            ) : (
-              relocated.map((item) => {
+            {relocated.map((item) => {
                 const isExpanded = expandedId === item.id;
                 const wd = watchdogResults[item.id];
                 const healthy = item.healthStatus === "HEALTHY";
@@ -298,17 +307,13 @@ export function VaultPage() {
                   <div key={item.id}>
                     <IosListRow
                       icon={
-                        <IosAppIcon
-                          color={healthy ? "green" : offline ? "orange" : "red"}
-                        >
-                          {healthy ? (
-                            <CheckCircle2 className="h-4 w-4" />
-                          ) : offline ? (
-                            <AlertTriangle className="h-4 w-4" />
-                          ) : (
-                            <XCircle className="h-4 w-4" />
-                          )}
-                        </IosAppIcon>
+                        healthy ? (
+                          <CheckCircle2 className="h-[18px] w-[18px] text-[var(--ok)]" />
+                        ) : offline ? (
+                          <AlertTriangle className="h-[18px] w-[18px] text-[var(--warn)]" />
+                        ) : (
+                          <XCircle className="h-[18px] w-[18px] text-[var(--danger)]" />
+                        )
                       }
                       title={baseName(item.originalPath)}
                       subtitle={`${item.originalPath} → ${item.currentTargetPath}`}
@@ -393,9 +398,9 @@ export function VaultPage() {
                     )}
                   </div>
                 );
-              })
-            )}
+              })}
           </IosSection>
+          )}
 
           {/* Reinstall Windows Survival Kit (Clean Collapsible iOS Row) */}
           <IosSection
@@ -406,11 +411,7 @@ export function VaultPage() {
             }
           >
             <IosListRow
-              icon={
-                <IosAppIcon color="blue">
-                  <HardDrive className="h-4 w-4" />
-                </IosAppIcon>
-              }
+              icon={<HardDrive className="h-[18px] w-[18px] text-[var(--accent)]" />}
               title={
                 isEn
                   ? "Reconnect Vault After Reinstalling Windows"

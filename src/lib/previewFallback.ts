@@ -16,23 +16,39 @@ import type {
   DetectedPreset,
   DevArtifactPurgeResult,
   DevArtifactScanReport,
+  DnsApplyResult,
+  DnsFlushResult,
+  DnsPreset,
+  DnsStatusReport,
+  DriveAndSecurityHealthReport,
   DriveInfo,
+  DriveOptimizeResult,
+  DriverBackupResult,
+  EcoQosToggleResult,
   GameDiscoveryReport,
+  HardwareDriverReport,
   InstallManifestRecord,
   InstalledAppInfo,
   InstalledAppsReport,
   LeftoverScanReport,
+  LiveSystemSnapshot,
   LockInspectionReport,
   MultiDriveDiagnosisReport,
   ParsedIntent,
+  PasswordStrengthReport,
   RecycleBinSummary,
+  RecycledItemSummary,
+  RecycledRestoreResult,
   RecyclePurgeResult,
   RegistryUndoSnapshot,
   RelocatedItem,
   RuleEvaluationReport,
   SafeCacheCandidate,
   SafeSystemTweak,
+  SafeVaultEntry,
+  SafeVaultStatus,
   ShellContextMenuEntry,
+  ShredResult,
   SignedAutopilotPlan,
   SignedBrowserCleanReport,
   SignedDevArtifactReport,
@@ -41,6 +57,7 @@ import type {
   SignedLockInspectionReport,
   SignedPhotoScanReport,
   SignedRecycleBinSummary,
+  SignedShredInspection,
   SignedSoftwareUpdateReport,
   SignedSurgicalRepairReport,
   SignedUninstallFollowupReport,
@@ -55,6 +72,9 @@ import type {
   UninstallLeftoverCleanResult,
   UnlockRequest,
   UnlockResult,
+  VaultDecryptResult,
+  VaultEncryptResult,
+  VaultInitResult,
   WindowsStartupDetails,
 } from "../types";
 
@@ -738,12 +758,31 @@ export async function invokePreviewFallback<T>(
     }
     case "get_growth_diff":
       return {
+        driveRoot: "C:\\",
         scanRoot: "C:\\Users\\Demo",
         snapshotCount: 2,
-        latestSnapshotAt: new Date().toISOString(),
-        previousSnapshotAt: new Date(Date.now() - 86_400_000 * 7).toISOString(),
-        totalDeltaBytes: 4.2 * GB,
-        entries: [],
+        previousTakenAt: new Date(Date.now() - 86_400_000 * 7).toISOString(),
+        latestTakenAt: new Date().toISOString(),
+        driveDeltaUsedBytes: 4.2 * GB,
+        topGrowers: [
+          {
+            folderPath: "C:\\Users\\Demo\\AppData\\Local\\Temp",
+            name: "Temp",
+            previousBytes: 1.2 * GB,
+            currentBytes: 3.1 * GB,
+            deltaBytes: 1.9 * GB,
+            isNew: false,
+          },
+          {
+            folderPath: "C:\\Users\\Demo\\Downloads",
+            name: "Downloads",
+            previousBytes: 8.4 * GB,
+            currentBytes: 10.7 * GB,
+            deltaBytes: 2.3 * GB,
+            isNew: false,
+          },
+        ],
+        topShrinkers: [],
       } as T;
     // Phase 5.1 preview adapters (never executed inside Tauri desktop runtime)
     case "diagnose_all_drives_fast":
@@ -1161,6 +1200,328 @@ export async function invokePreviewFallback<T>(
         })),
         durationMs: 420,
       } satisfies SoftwareUpdateExecution as T;
+    }
+    // Phase 5.4 preview adapters (never executed inside Tauri desktop runtime)
+    case "get_safe_vault_status":
+      return buildPreviewSafeVaultStatus() as T;
+    case "assess_vault_password_strength": {
+      const pw = String(args?.password ?? "");
+      const len = pw.length;
+      const classes = [
+        /[a-z]/.test(pw),
+        /[A-Z]/.test(pw),
+        /\d/.test(pw),
+        /[^a-zA-Z0-9]/.test(pw),
+      ].filter(Boolean).length;
+      const meetsMinimum = len >= 8 && classes >= 2;
+      const score =
+        len === 0
+          ? 0
+          : len < 8 || classes < 2
+            ? 1
+            : len >= 14 && classes >= 3
+              ? 4
+              : len >= 10 && classes >= 3
+                ? 3
+                : 2;
+      const labels: [string, string][] = [
+        ["Chưa nhập mật khẩu", "Empty"],
+        ["Quá yếu", "Too weak"],
+        ["Trung bình", "Fair"],
+        ["Mạnh", "Strong"],
+        ["Rất mạnh", "Very strong"],
+      ];
+      return {
+        score,
+        labelVi: labels[score][0],
+        labelEn: labels[score][1],
+        meetsMinimum,
+        hintsVi: meetsMinimum
+          ? []
+          : ["Tối thiểu 8 ký tự và kết hợp ít nhất 2 nhóm chữ/số/ký tự."],
+        hintsEn: meetsMinimum
+          ? []
+          : ["Minimum 8 characters with at least 2 character classes."],
+      } satisfies PasswordStrengthReport as T;
+    }
+    case "init_safe_vault_password": {
+      const pw = String(args?.password ?? "");
+      if (pw.length < 8) {
+        throw new Error("Mật khẩu phải dài ít nhất 8 ký tự.");
+      }
+      previewVaultInitialized = true;
+      previewVaultPassword = pw;
+      previewVaultRecoveryKey = "DRSH-7K4M-9X2P-W8QF-5N3V-H6CY";
+      return {
+        recoveryKey: previewVaultRecoveryKey,
+        createdAt: new Date().toISOString(),
+      } satisfies VaultInitResult as T;
+    }
+    case "reset_vault_password_with_recovery": {
+      const rk = String(args?.recoveryKey ?? "")
+        .replace(/[^a-zA-Z0-9]/g, "")
+        .toUpperCase();
+      const expected = previewVaultRecoveryKey
+        .replace(/[^a-zA-Z0-9]/g, "")
+        .toUpperCase();
+      if (rk !== expected) {
+        throw new Error(
+          "Mã cứu hộ không đúng (xác thực Poly1305 thất bại — AEAD_AUTH_FAILED)."
+        );
+      }
+      previewVaultPassword = String(args?.newPassword ?? "");
+      previewVaultRecoveryKey = "NEWK-3P8R-6T9W-X4VM-2H7Q-Y5CD";
+      return {
+        recoveryKey: previewVaultRecoveryKey,
+        createdAt: new Date().toISOString(),
+      } satisfies VaultInitResult as T;
+    }
+    case "quick_lock_folder": {
+      const pw = String(args?.password ?? "");
+      if (!previewVaultInitialized || pw !== previewVaultPassword) {
+        throw new Error("Mật khẩu Két bảo vệ không đúng (AEAD_AUTH_FAILED).");
+      }
+      const folderPath =
+        String(args?.folderPath ?? "").trim() || "D:\\PrivateDocs\\HopDong2026";
+      const entry: SafeVaultEntry = {
+        id: `ql-${Date.now()}`,
+        mode: "QUICK_LOCK",
+        originalPath: folderPath,
+        vaultPath: folderPath,
+        displayName: folderPath.split(/[\\/]/).pop() || folderPath,
+        sizeBytes: 312 * MB,
+        blake3Original: null,
+        status: "LOCKED",
+        lockedAt: new Date().toISOString(),
+        existsOnDisk: true,
+      };
+      previewVaultEntries = [entry, ...previewVaultEntries];
+      return { ...entry } as T;
+    }
+    case "quick_unlock_folder": {
+      const pw = String(args?.password ?? "");
+      const id = String(args?.entryId ?? "");
+      if (pw !== previewVaultPassword) {
+        throw new Error("Mật khẩu Két bảo vệ không đúng (AEAD_AUTH_FAILED).");
+      }
+      let updated: SafeVaultEntry | null = null;
+      previewVaultEntries = previewVaultEntries.map((e) => {
+        if (e.id === id) {
+          updated = { ...e, status: "UNLOCKED" };
+          return updated;
+        }
+        return e;
+      });
+      if (!updated) throw new Error("Không tìm thấy mục Két bảo vệ.");
+      return updated as T;
+    }
+    case "encrypt_file_to_vault": {
+      const pw = String(args?.password ?? "");
+      if (!previewVaultInitialized || pw !== previewVaultPassword) {
+        throw new Error("Mật khẩu Két bảo vệ không đúng (AEAD_AUTH_FAILED).");
+      }
+      const filePath =
+        String(args?.filePath ?? "").trim() ||
+        "C:\\Users\\Demo\\Documents\\KeHoachTaiChinh2026.pdf";
+      const id = `ev-${Date.now()}`;
+      const blake3Hex =
+        "9f84c2a1b7d3e056c18a2f4d9e0b1a7c3d5f8e2a4c6b9d1e0f2a3c4d5e6f7a8b";
+      const entry: SafeVaultEntry = {
+        id,
+        mode: "ENCRYPTED_VAULT",
+        originalPath: filePath,
+        vaultPath: `D:\\DriveShift_Vault\\SafeVault\\${id}.dsvault`,
+        displayName: filePath.split(/[\\/]/).pop() || filePath,
+        sizeBytes: 18 * MB,
+        blake3Original: blake3Hex,
+        status: "LOCKED",
+        lockedAt: new Date().toISOString(),
+        existsOnDisk: true,
+      };
+      previewVaultEntries = [entry, ...previewVaultEntries];
+      return {
+        entry,
+        chunksEncrypted: 288,
+        blake3Hex,
+        originalDeleted: Boolean(args?.deleteOriginal),
+      } satisfies VaultEncryptResult as T;
+    }
+    case "cancel_vault_operation":
+    case "cancel_shredder":
+      return true as T;
+    case "decrypt_file_from_vault": {
+      const pw = String(args?.password ?? "");
+      const id = String(args?.entryId ?? "");
+      if (pw !== previewVaultPassword) {
+        throw new Error("Mật khẩu Két bảo vệ không đúng (AEAD_AUTH_FAILED).");
+      }
+      const found = previewVaultEntries.find((e) => e.id === id);
+      if (!found) throw new Error("Không tìm thấy tệp mã hóa.");
+      previewVaultEntries = previewVaultEntries.map((e) =>
+        e.id === id ? { ...e, status: "UNLOCKED" } : e
+      );
+      return {
+        entryId: id,
+        restoredPath: found.originalPath,
+        bytesRestored: found.sizeBytes,
+        blake3Hex: found.blake3Original ?? "0000",
+        vaultFileRemoved: Boolean(args?.removeVaultFile),
+      } satisfies VaultDecryptResult as T;
+    }
+    case "delete_vault_entry_record": {
+      const id = String(args?.entryId ?? "");
+      previewVaultEntries = previewVaultEntries.filter((e) => e.id !== id);
+      return undefined as T;
+    }
+    case "inspect_shred_targets": {
+      const paths = (args?.paths as string[] | undefined) ?? [];
+      const targets = paths.map((p) => {
+        const lower = p.toLowerCase();
+        const blocked =
+          lower.startsWith("c:\\windows") ||
+          lower === "c:\\" ||
+          lower.startsWith("\\\\");
+        return {
+          path: p,
+          displayName: p.split(/[\\/]/).pop() || p,
+          isDir: !p.includes("."),
+          fileCount: blocked ? 0 : 1,
+          sizeBytes: blocked ? 0 : 14 * MB,
+          driveLetter: p.slice(0, 2).toUpperCase() || "C:",
+          driveKind: "SSD" as const,
+          isSsd: true,
+          blocked,
+          blockCode: blocked ? "SHRED_SYSTEM_BLOCKED" : null,
+          blockReason: blocked
+            ? "Đường dẫn hệ thống bị chặn cứng bởi Red-Block Shield."
+            : null,
+        };
+      });
+      const allowedPaths = targets.filter((t) => !t.blocked).map((t) => t.path);
+      return {
+        inspection: {
+          targets,
+          allowedPaths,
+          totalFiles: targets.reduce((a, t) => a + t.fileCount, 0),
+          totalBytes: targets.reduce((a, t) => a + t.sizeBytes, 0),
+          anyOnSsd: allowedPaths.length > 0,
+          recommendedPasses: 1,
+          ssdWarningVi:
+            allowedPaths.length > 0
+              ? "Cảnh báo trung thực về SSD/NVMe: Ổ SSD dùng cơ chế Wear-Leveling nên bộ điều khiển có thể giữ khối flash cũ cho tới khi TRIM chạy. Nên dùng 1 lượt CSPRNG + đổi tên để bảo vệ tuổi thọ SSD."
+              : null,
+          ssdWarningEn:
+            allowedPaths.length > 0
+              ? "Honest SSD/NVMe notice: Due to SSD Wear-Leveling, old blocks may persist until TRIM runs. Use 1-pass CSPRNG + Rename to preserve SSD endurance."
+              : null,
+        },
+        actionToken: "preview.shred",
+        tokenExpiresInSecs: 600,
+      } satisfies SignedShredInspection as T;
+    }
+    case "shred_files_secure": {
+      const paths = (args?.paths as string[] | undefined) ?? [];
+      const passes = Number(args?.passes ?? 1);
+      return {
+        shreddedFiles: paths.length,
+        shreddedDirs: 0,
+        shreddedBytes: paths.length * 14 * MB,
+        passesUsed: passes,
+        failedItems: [],
+        cancelled: false,
+      } satisfies ShredResult as T;
+    }
+    case "inspect_dns_status":
+      return PREVIEW_DNS_REPORT as T;
+    case "flush_dns_cache":
+      return {
+        flushed: true,
+        durationMs: 4,
+        messageVi:
+          "Đã xóa sạch bộ đệm DNS Windows tức thì (4 ms) qua Win32 dnsapi.dll.",
+        messageEn:
+          "Flushed Windows DNS resolver cache instantly (4 ms) via Win32 dnsapi.dll.",
+      } satisfies DnsFlushResult as T;
+    case "apply_clean_dns_preset": {
+      const adapterName = String(args?.adapterName ?? "Wi-Fi");
+      const preset = (args?.preset as DnsPreset | undefined) ?? "CLOUDFLARE";
+      return {
+        adapterName,
+        preset,
+        applied: false,
+        dohConfigured: false,
+        needsAdmin: true,
+        messageVi:
+          "Windows yêu cầu quyền Quản trị viên (Administrator) để đổi DNS & bật DoH trên card mạng. Bạn có thể sao chép lệnh chuẩn bên dưới.",
+        messageEn:
+          "Windows requires Administrator elevation to update adapter DNS & DoH. Copy the exact command below.",
+        manualCommand: `netsh interface ip set dns name="${adapterName}" static 1.1.1.1 && netsh dns add encryption server=1.1.1.1 dohtemplate=https://cloudflare-dns.com/dns-query autoupgrade=yes udpfallback=no`,
+      } satisfies DnsApplyResult as T;
+    }
+    case "inspect_drive_dirty_and_health":
+      return PREVIEW_DRIVE_HEALTH as T;
+    case "optimize_drive_smart": {
+      const letter = String(args?.driveLetter ?? "C:").toUpperCase();
+      return {
+        driveLetter: letter,
+        driveKind: "SSD",
+        action: "TRIM_SSD",
+        succeeded: true,
+        needsAdmin: false,
+        messageVi: `Đã hoàn tất Chạy TRIM (SSD) cho ổ ${letter} thành công (không chạy Defrag lên SSD).`,
+        messageEn: `Completed TRIM (SSD) on ${letter} successfully.`,
+        manualCommand: null,
+      } satisfies DriveOptimizeResult as T;
+    }
+    case "inspect_hardware_health":
+      return PREVIEW_HARDWARE_REPORT as T;
+    case "export_driver_backup": {
+      const dest =
+        String(args?.destDir ?? "").trim() ||
+        "D:\\DriveShift_Vault\\DriverBackup_20261217";
+      return {
+        destDir: dest,
+        exportedPackages: 24,
+        totalBytes: 486 * MB,
+        succeeded: true,
+        needsAdmin: false,
+        messageVi:
+          "Đã sao lưu 24 gói driver bên thứ 3 an toàn (sẵn sàng khôi phục khi cài lại Windows).",
+        messageEn: "Backed up 24 third-party driver packages safely.",
+        manualCommand: null,
+      } satisfies DriverBackupResult as T;
+    }
+    case "sample_live_system_metrics":
+      return buildPreviewLiveMetrics() as T;
+    case "throttle_process_ecoqos": {
+      const pid = Number(args?.pid ?? 0);
+      const enable = Boolean(args?.enable);
+      return {
+        pid,
+        processName: "chrome.exe",
+        ecoqosEnabled: enable,
+        messageVi: enable
+          ? `Đã bật EcoQoS tiết kiệm CPU/pin cho tiến trình PID ${pid}.`
+          : `Đã khôi phục ưu tiên bình thường cho tiến trình PID ${pid}.`,
+        messageEn: enable
+          ? `Enabled EcoQoS efficiency mode for PID ${pid}.`
+          : `Restored normal priority for PID ${pid}.`,
+      } satisfies EcoQosToggleResult as T;
+    }
+    case "list_recycle_bin_recent":
+      return previewRecycledItems.map((i) => ({ ...i })) as T;
+    case "restore_recycled_item": {
+      const iPath = String(args?.iFilePath ?? "");
+      const item = previewRecycledItems.find((i) => i.iFilePath === iPath);
+      previewRecycledItems = previewRecycledItems.filter(
+        (i) => i.iFilePath !== iPath
+      );
+      return {
+        originalPath: item?.originalPath ?? "",
+        restored: true,
+        messageVi: `Đã khôi phục thành công về '${item?.originalPath ?? ""}'.`,
+        messageEn: `Restored successfully to '${item?.originalPath ?? ""}'.`,
+      } satisfies RecycledRestoreResult as T;
     }
     default:
       return null as T;
@@ -1998,3 +2359,235 @@ let previewWingetReport: SoftwareUpdateReport = {
     },
   ],
 };
+
+// Phase 5.4 preview fixtures (never used inside Tauri desktop runtime)
+let previewVaultInitialized = false;
+let previewVaultPassword = "";
+let previewVaultRecoveryKey = "";
+let previewVaultEntries: SafeVaultEntry[] = [];
+
+function buildPreviewSafeVaultStatus(): SafeVaultStatus {
+  const lockedCount = previewVaultEntries.filter(
+    (e) => e.mode === "QUICK_LOCK" && e.status === "LOCKED"
+  ).length;
+  const encryptedCount = previewVaultEntries.filter(
+    (e) => e.mode === "ENCRYPTED_VAULT" && e.status === "LOCKED"
+  ).length;
+  const totalProtectedBytes = previewVaultEntries
+    .filter((e) => e.status === "LOCKED")
+    .reduce((a, e) => a + e.sizeBytes, 0);
+  return {
+    initialized: previewVaultInitialized,
+    defaultVaultDir: "D:\\DriveShift_Vault\\SafeVault",
+    entries: previewVaultEntries.map((e) => ({ ...e })),
+    lockedCount,
+    encryptedCount,
+    totalProtectedBytes,
+  };
+}
+
+const PREVIEW_DNS_REPORT: DnsStatusReport = {
+  adapters: [
+    {
+      friendlyName: "Wi-Fi",
+      description: "Intel(R) Wi-Fi 6E AX211 160MHz",
+      isUp: true,
+      dnsServers: [
+        {
+          address: "1.1.1.1",
+          trustLevel: "TRUSTED_PUBLIC",
+          providerLabel: "Cloudflare DNS",
+        },
+        {
+          address: "192.168.1.1",
+          trustLevel: "LOCAL_ROUTER",
+          providerLabel: "Router LAN / ISP nội bộ",
+        },
+      ],
+      hasSuspiciousDns: false,
+    },
+  ],
+  providers: [
+    {
+      preset: "CLOUDFLARE",
+      name: "Cloudflare 1.1.1.1",
+      primaryIp: "1.1.1.1",
+      secondaryIp: "1.0.0.1",
+      dohTemplate: "https://cloudflare-dns.com/dns-query",
+      latencyMs: 12,
+      reachable: true,
+      descriptionVi:
+        "Tốc độ phân giải nhanh nhất toàn cầu, mã hóa DNS-over-HTTPS chống nghe lén.",
+      descriptionEn:
+        "Fastest global resolver with encrypted DNS-over-HTTPS privacy.",
+    },
+    {
+      preset: "GOOGLE",
+      name: "Google 8.8.8.8",
+      primaryIp: "8.8.8.8",
+      secondaryIp: "8.8.4.4",
+      dohTemplate: "https://dns.google/dns-query",
+      latencyMs: 18,
+      reachable: true,
+      descriptionVi:
+        "Ổn định cao tại Việt Nam, tương thích tốt với mọi ISP và nền tảng game.",
+      descriptionEn:
+        "High uptime and broad ISP compatibility with native DoH support.",
+    },
+    {
+      preset: "QUAD9",
+      name: "Quad9 9.9.9.9",
+      primaryIp: "9.9.9.9",
+      secondaryIp: "149.112.112.112",
+      dohTemplate: "https://dns.quad9.net/dns-query",
+      latencyMs: 26,
+      reachable: true,
+      descriptionVi:
+        "Tự động chặn tên miền mã độc, lừa đảo (phishing) ngay ở tầng phân giải DNS.",
+      descriptionEn:
+        "Blocks known malware and phishing domains directly at DNS resolution.",
+    },
+  ],
+  anySuspiciousDns: false,
+  fastestPreset: "CLOUDFLARE",
+  checkedAt: new Date().toISOString(),
+};
+
+const PREVIEW_DRIVE_HEALTH: DriveAndSecurityHealthReport = {
+  drives: [
+    {
+      letter: "C:",
+      label: "Windows SSD",
+      fileSystem: "NTFS",
+      driveKind: "SSD",
+      totalBytes: 512 * GB,
+      freeBytes: 85 * GB,
+      dirtyState: "CLEAN",
+      recommendedAction: "TRIM_SSD",
+      actionLabelVi: "Chạy TRIM (SSD)",
+      actionLabelEn: "Run TRIM (SSD)",
+    },
+    {
+      letter: "D:",
+      label: "Data NVMe",
+      fileSystem: "NTFS",
+      driveKind: "SSD",
+      totalBytes: 1000 * GB,
+      freeBytes: 642 * GB,
+      dirtyState: "CLEAN",
+      recommendedAction: "TRIM_SSD",
+      actionLabelVi: "Chạy TRIM (SSD)",
+      actionLabelEn: "Run TRIM (SSD)",
+    },
+  ],
+  securityAudit: {
+    defenderRealtimeEnabled: true,
+    firewallPrivateEnabled: true,
+    firewallPublicEnabled: true,
+    summaryVi: "Windows Defender và Tường lửa đều đang hoạt động ổn định.",
+    summaryEn: "Windows Defender and Firewall are active and healthy.",
+  },
+  checkedAt: new Date().toISOString(),
+};
+
+const PREVIEW_HARDWARE_REPORT: HardwareDriverReport = {
+  totalPresentDevices: 148,
+  problemDevices: [],
+  healthy: true,
+  defaultBackupDir: "D:\\DriveShift_Vault\\DriverBackup_20261217",
+  checkedAt: new Date().toISOString(),
+};
+
+let previewRecycledItems: RecycledItemSummary[] = [
+  {
+    id: "C:$I9K4A1.docx",
+    driveLetter: "C:",
+    iFilePath: "C:\\$Recycle.Bin\\S-1-5-21-Demo\\$I9K4A1.docx",
+    rFilePath: "C:\\$Recycle.Bin\\S-1-5-21-Demo\\$R9K4A1.docx",
+    originalPath: "C:\\Users\\Demo\\Documents\\BaoCaoQuy4.docx",
+    displayName: "BaoCaoQuy4.docx",
+    sizeBytes: 3.4 * MB,
+    isDir: false,
+    deletedAt: new Date(Date.now() - 3600_000 * 2).toISOString(),
+    canRestore: true,
+  },
+  {
+    id: "D:$I7M2B8.zip",
+    driveLetter: "D:",
+    iFilePath: "D:\\$Recycle.Bin\\S-1-5-21-Demo\\$I7M2B8.zip",
+    rFilePath: "D:\\$Recycle.Bin\\S-1-5-21-Demo\\$R7M2B8.zip",
+    originalPath: "D:\\Downloads\\Assets_Backup_2026.zip",
+    displayName: "Assets_Backup_2026.zip",
+    sizeBytes: 420 * MB,
+    isDir: false,
+    deletedAt: new Date(Date.now() - 86_400_000).toISOString(),
+    canRestore: true,
+  },
+];
+
+function buildPreviewLiveMetrics(): LiveSystemSnapshot {
+  const jitter = Math.round(Math.random() * 6 - 3);
+  return {
+    cpuPercent: Math.max(4, Math.min(95, 18 + jitter)),
+    ramUsedBytes: 9.8 * GB,
+    ramTotalBytes: 16 * GB,
+    ramPercent: 61.2,
+    uptimeSecs: 14_820,
+    processCount: 162,
+    topProcesses: [
+      {
+        pid: 4820,
+        name: "chrome.exe",
+        exePath: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+        memoryBytes: 840 * MB,
+        isProtected: false,
+        canEcoqos: true,
+      },
+      {
+        pid: 6214,
+        name: "Code.exe",
+        exePath: "C:\\Users\\Demo\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe",
+        memoryBytes: 615 * MB,
+        isProtected: false,
+        canEcoqos: true,
+      },
+      {
+        pid: 3110,
+        name: "Discord.exe",
+        exePath: "C:\\Users\\Demo\\AppData\\Local\\Discord\\Discord.exe",
+        memoryBytes: 310 * MB,
+        isProtected: false,
+        canEcoqos: true,
+      },
+      {
+        pid: 1024,
+        name: "explorer.exe",
+        exePath: "C:\\Windows\\explorer.exe",
+        memoryBytes: 165 * MB,
+        isProtected: true,
+        canEcoqos: false,
+      },
+    ],
+    drives: [
+      {
+        letter: "C:",
+        label: "Windows SSD",
+        driveKind: "SSD",
+        totalBytes: 512 * GB,
+        freeBytes: 85 * GB,
+        usedBytes: 427 * GB,
+        usedPercent: 83.4,
+      },
+      {
+        letter: "D:",
+        label: "Data NVMe",
+        driveKind: "SSD",
+        totalBytes: 1000 * GB,
+        freeBytes: 642 * GB,
+        usedBytes: 358 * GB,
+        usedPercent: 35.8,
+      },
+    ],
+    sampledAt: new Date().toISOString(),
+  };
+}

@@ -446,7 +446,7 @@ export function AutopilotPage() {
   const isVisualDone = orbPhase === "done";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* 1. Sleek Concept Top Storage Bar with integrated Multi-Drive Switcher */}
       {inspectedDrive && (
         <IosStorageBar
@@ -537,11 +537,11 @@ export function AutopilotPage() {
               />
 
               <div className="min-w-0 space-y-1.5">
-                <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--text-muted)]">
+                <p className="flex items-center gap-1.5 text-[12px] font-semibold tracking-[0.005em] text-[var(--text-secondary)]">
                   {isVisualScanning ? (
                     <>
                       <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--accent)]" />
-                      <span>
+                      <span className="text-[var(--accent)]">
                         {isEn
                           ? `Scanning drive ${activeDriveLetter}:...`
                           : `Đang quét ổ ${activeDriveLetter}:...`}
@@ -566,14 +566,14 @@ export function AutopilotPage() {
                 </p>
 
                 <div className="flex flex-wrap items-baseline gap-2.5">
-                  <p className="text-[38px] font-bold leading-none tracking-[-0.03em] text-[var(--text-primary)] tabular-nums">
+                  <p className="font-display text-[38px] font-bold leading-none tracking-[-0.025em] text-[var(--text-primary)] tabular-nums">
                     <AnimatedBytesText
                       bytes={selectedBytes}
                       prefix={selectedBytes > 0 ? "~" : ""}
                     />
                   </p>
                   {plan && plan.steps.length > 0 && (
-                    <span className="text-[12px] font-medium tabular-nums text-[var(--text-muted)]">
+                    <span className="text-[12.5px] font-medium tabular-nums text-[var(--text-muted)]">
                       · {selectedIds.length}/{plan.steps.length}{" "}
                       {isEn ? "items" : "mục"}
                     </span>
@@ -581,7 +581,7 @@ export function AutopilotPage() {
                 </div>
 
                 {/* Customer Q5: Clear Before -> After Free-Space Improvement */}
-                <p className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[12.5px] tabular-nums text-[var(--text-secondary)]">
+                <p className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[13px] tabular-nums text-[var(--text-secondary)]">
                   {selectedBytes > 0 ? (
                     <>
                       <span>
@@ -595,7 +595,7 @@ export function AutopilotPage() {
                         {formatBytes(currentFree + selectedBytes)}
                       </strong>
                       {currentFree > 0 && (
-                        <span className="text-[11.5px] text-[var(--text-muted)]">
+                        <span className="text-[12px] text-[var(--text-muted)]">
                           (+{Math.round((selectedBytes / currentFree) * 100)}%)
                         </span>
                       )}
@@ -888,10 +888,11 @@ export function AutopilotPage() {
       {/* 3A. SECTION 1 — JUNK CLEANUP ONLY (Zero cross-drive moves!) */}
       {!plan && (solving || isVisualScanning) ? (
         <IosSection
+          stepNumber="01"
           title={
             isEn
-              ? `Junk Cleanup · Drive ${activeDriveLetter}:`
-              : `1. Dọn rác trên ổ ${activeDriveLetter}:`
+              ? `Junk Cleanup on Drive ${activeDriveLetter}:`
+              : `Dọn rác trên ổ ${activeDriveLetter}:`
           }
         >
           <div className="divide-y divide-[var(--border-subtle)]">
@@ -914,10 +915,11 @@ export function AutopilotPage() {
         </IosSection>
       ) : !plan || (junkSteps.length === 0 && moveSteps.length === 0) ? (
         <IosSection
+          stepNumber="01"
           title={
             isEn
-              ? `Junk Cleanup · Drive ${activeDriveLetter}:`
-              : `1. Dọn rác trên ổ ${activeDriveLetter}:`
+              ? `Junk Cleanup on Drive ${activeDriveLetter}:`
+              : `Dọn rác trên ổ ${activeDriveLetter}:`
           }
         >
           <div className="space-y-3 px-5 py-7 text-center text-[13.5px] text-[var(--text-secondary)]">
@@ -978,22 +980,56 @@ export function AutopilotPage() {
       ) : (
         <>
           <IosSection
+            stepNumber="01"
             title={
               isEn
-                ? `1. Junk Cleanup on Drive ${activeDriveLetter}: (${junkSteps.length})`
-                : `1. Dọn rác trên ổ ${activeDriveLetter}: (${junkSteps.length})`
+                ? `Junk Cleanup on Drive ${activeDriveLetter}:`
+                : `Dọn rác trên ổ ${activeDriveLetter}:`
+            }
+            count={junkSteps.length}
+            badge={
+              junkSteps.length > 0 ? (
+                <span
+                  className={cn(
+                    "text-[12px] font-semibold",
+                    permanentDeleteJunk
+                      ? "text-[var(--warn)]"
+                      : "text-[var(--ok)]"
+                  )}
+                >
+                  ●{" "}
+                  {permanentDeleteJunk
+                    ? isEn
+                      ? "Direct delete"
+                      : "Xóa thẳng"
+                    : isEn
+                      ? "Recycle Bin"
+                      : "Vào Thùng rác"}
+                </span>
+              ) : undefined
+            }
+            subtitle={
+              junkSteps.length === 0
+                ? undefined
+                : permanentDeleteJunk
+                  ? isEn
+                    ? "Temporary OS & browser caches are deleted directly to free space immediately; app leftovers still move to Recycle Bin. Never writes to another drive."
+                    : "Bộ đệm tạm (GPU, Temp, trình duyệt) sẽ xóa thẳng để trống ổ tức thì; tàn dư app cũ vẫn đưa vào Thùng rác. Tuyệt đối không ghi sang ổ khác."
+                  : isEn
+                    ? "Temporary caches & leftovers move safely to Windows Recycle Bin (recoverable anytime). Zero bytes written to another drive."
+                    : "Bộ đệm tạm và tàn dư được đưa an toàn vào Thùng rác Windows (khôi phục được bất kỳ lúc nào). Tuyệt đối không ghi dữ liệu sang ổ đĩa khác."
             }
             action={
               junkSteps.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
                   {/* Inline Trash vs Permanent Delete mode selector */}
-                  <div className="inline-flex items-center rounded-[7px] bg-[var(--fill-tertiary)] p-[2px] text-[11px] font-semibold">
+                  <div className="inline-flex items-center rounded-[8px] bg-[var(--fill-tertiary)] p-[2px] text-[12px] font-semibold">
                     <button
                       type="button"
                       disabled={executing}
                       onClick={() => setPermanentDeleteJunk(false)}
                       className={cn(
-                        "rounded-[5px] px-2 py-0.5 transition focus:outline-none",
+                        "rounded-[6px] px-2.5 py-1 transition focus:outline-none",
                         !permanentDeleteJunk
                           ? "bg-[var(--seg-active)] text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.1)]"
                           : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -1006,7 +1042,7 @@ export function AutopilotPage() {
                       disabled={executing}
                       onClick={() => setPermanentDeleteJunk(true)}
                       className={cn(
-                        "rounded-[5px] px-2 py-0.5 transition focus:outline-none",
+                        "rounded-[6px] px-2.5 py-1 transition focus:outline-none",
                         permanentDeleteJunk
                           ? "bg-[var(--seg-active)] text-[var(--warn)] shadow-[0_1px_2px_rgba(0,0,0,0.1)]"
                           : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -1026,7 +1062,7 @@ export function AutopilotPage() {
                           permanentDeleteJunk,
                         })
                       }
-                      className="btn-ios-secondary px-3 py-1 text-[11.5px] tabular-nums disabled:opacity-40"
+                      className="btn-ios-secondary px-3 py-1.5 text-[12px] tabular-nums disabled:opacity-40"
                     >
                       {isEn
                         ? `Clean junk (${formatBytes(selectedJunkBytes)})`
@@ -1035,17 +1071,6 @@ export function AutopilotPage() {
                   )}
                 </div>
               ) : undefined
-            }
-            footer={
-              junkSteps.length === 0
-                ? undefined
-                : permanentDeleteJunk
-                  ? isEn
-                    ? "Temporary OS & browser caches are deleted directly to free space immediately; uninstalled app leftovers still move to Recycle Bin for safety. Nothing is copied to another drive."
-                    : "Bộ đệm tạm (GPU, Temp, trình duyệt) sẽ xóa thẳng để trống ổ tức thì; tàn dư app cũ vẫn vào Thùng rác để an toàn. Không ghi dữ liệu sang ổ khác."
-                  : isEn
-                    ? "Temporary caches & leftovers move safely to Windows Recycle Bin (recoverable anytime). Zero bytes written to another drive."
-                    : "Bộ đệm tạm và tàn dư được chuyển vào Thùng rác Windows (khôi phục được). Tuyệt đối không ghi dữ liệu sang ổ đĩa khác."
             }
           >
             {junkSteps.length === 0 ? (
@@ -1096,28 +1121,51 @@ export function AutopilotPage() {
             );
             return (
               <IosSection
+                stepNumber="02"
                 title={
                   hasActualRelocate
                     ? isEn
-                      ? `2. Move Heavy Folders to ${shortVault} — Zero Deletion (${moveSteps.length})`
-                      : `2. Chuyển thư mục nặng sang ${shortVault} — Không xóa dữ liệu (${moveSteps.length})`
+                      ? `Move Heavy Folders to ${shortVault}`
+                      : `Chuyển thư mục nặng sang ${shortVault}`
                     : isEn
-                      ? `2. Lossless In-Place Optimization on Drive ${activeDriveLetter}: (${moveSteps.length})`
-                      : `2. Tối ưu tại chỗ trên ổ ${activeDriveLetter}: — Không mất file (${moveSteps.length})`
+                      ? `Lossless In-Place Optimization on Drive ${activeDriveLetter}:`
+                      : `Tối ưu tại chỗ trên ổ ${activeDriveLetter}:`
+                }
+                count={moveSteps.length}
+                badge={
+                  <span className="text-[12px] font-semibold text-[var(--ok)]">
+                    ●{" "}
+                    {hasActualRelocate
+                      ? isEn
+                        ? "Zero deletion"
+                        : "Không xóa dữ liệu"
+                      : isEn
+                        ? "Zero data loss"
+                        : "Không mất file"}
+                  </span>
+                }
+                subtitle={
+                  hasActualRelocate
+                    ? isEn
+                      ? `Folders relocate to ${activeVaultPath || "D:\\DriveShift_Vault"} (BLAKE3 byte-verified) with a transparent NTFS Junction — apps keep running and undo in 1 click under Moved.`
+                      : `Thư mục chuyển sang ${activeVaultPath || "D:\\DriveShift_Vault"} (xác minh từng byte BLAKE3) kèm liên kết NTFS Junction — app vẫn chạy bình thường và hoàn tác 1 chạm ở mục Đã chuyển.`
+                    : isEn
+                      ? "Lossless NTFS WOF compression & BLAKE3 hardlinks shrink disk usage right in place without moving or deleting files."
+                      : "Nén NTFS WOF trong suốt và gộp bản sao BLAKE3 giúp giảm dung lượng ngay tại chỗ mà không xóa hay di chuyển tệp."
                 }
                 action={
-                  <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     {hasActualRelocate && Boolean(activeVaultPath) && (
                       <button
                         type="button"
                         disabled={executing}
                         onClick={() => void handlePickVault()}
                         title={activeVaultPath}
-                        className="text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus:outline-none focus-visible:underline transition"
+                        className="rounded-[7px] px-2.5 py-1 text-[12px] font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 transition"
                       >
                         {isEn
-                          ? `Target: ${shortVault}`
-                          : `Đổi đích: ${shortVault}`}
+                          ? `Change target (${shortVault})`
+                          : `Đổi đích (${shortVault})`}
                       </button>
                     )}
                     {selectedMoveIds.length > 0 && (
@@ -1130,7 +1178,7 @@ export function AutopilotPage() {
                             permanentDeleteJunk: false,
                           })
                         }
-                        className="btn-ios-secondary px-3 py-1 text-[11.5px] tabular-nums disabled:opacity-40"
+                        className="btn-ios-secondary px-3 py-1.5 text-[12px] tabular-nums disabled:opacity-40"
                       >
                         {hasActualRelocate
                           ? isEn
@@ -1142,15 +1190,6 @@ export function AutopilotPage() {
                       </button>
                     )}
                   </div>
-                }
-                footer={
-                  hasActualRelocate
-                    ? isEn
-                      ? `Data is NOT deleted — folders relocate to ${activeVaultPath || "D:\\DriveShift_Vault"} (BLAKE3 byte-verified) with a transparent NTFS Junction so apps keep working and can be undone in 1 click under Moved.`
-                      : `Không xóa dữ liệu — thư mục được chuyển sang ${activeVaultPath || "D:\\DriveShift_Vault"} (xác minh từng byte bằng BLAKE3), giữ liên kết NTFS Junction nên app vẫn chạy bình thường và hoàn tác 1 chạm ở mục Đã chuyển.`
-                    : isEn
-                      ? "Lossless NTFS WOF compression & BLAKE3 hardlinks shrink disk usage right in place without moving or deleting your files."
-                      : "Nén NTFS WOF trong suốt và gộp bản sao BLAKE3 giúp giảm dung lượng ngay tại chỗ mà không xóa hay di chuyển tệp của bạn."
                 }
               >
                 {moveSteps.map((step) => {

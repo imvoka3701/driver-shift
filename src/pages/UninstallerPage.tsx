@@ -4,18 +4,20 @@ import {
   ArrowRight,
   CheckCircle2,
   Download,
-  Eye,
   FolderOpen,
   Package,
   PackageCheck,
+  RefreshCw,
   Search,
   ShieldAlert,
-  ShieldCheck,
   Square,
   Trash2,
 } from "lucide-react";
 import {
-  IosGlassIcon,
+  MascotEmptyState,
+  PageMascotHero,
+} from "../components/MascotHeroStage";
+import {
   IosListRow,
   IosSection,
   IosSegmentedControl,
@@ -169,79 +171,114 @@ export function UninstallerPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[26px] font-bold tracking-tight text-[var(--text-primary)]">
-            {isEn
-              ? "Clean Uninstaller, Monitor & Updates"
-              : "Gỡ sạch App, Giám sát Cài đặt & Cập nhật"}
-          </h1>
-          <p className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
-            {isEn
-              ? "Uninstall Classic & Store apps with leftover preview, monitor new setups with zero kernel driver, and update apps via official Microsoft winget."
-              : "Gỡ ứng dụng kèm xem trước tàn dư vào Thùng rác, giám sát cài đặt không cần driver và cập nhật chính hãng qua Microsoft winget."}
-          </p>
-        </div>
-
-        <div className="shrink-0 pt-1.5">
-          {tab === "installed" && (
-            <button
-              type="button"
-              disabled={appsLoading}
-              onClick={() => void loadInstalledApps()}
-              className="text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 disabled:opacity-40 transition"
-            >
-              {appsLoading
+      <PageMascotHero
+        variant="unlocker"
+        state={
+          appsLoading ||
+          Boolean(uninstallingId) ||
+          monitorRunning ||
+          wingetChecking ||
+          wingetUpgrading
+            ? "scanning"
+            : wingetLastExecution
+              ? "done"
+              : "idle"
+        }
+        eyebrow={
+          isEn
+            ? "Clean Uninstaller · Zero-Driver Monitor · Official winget"
+            : "Gỡ sạch tàn dư · Giám sát không Driver · Microsoft winget"
+        }
+        title={
+          isEn
+            ? "Clean Uninstaller & App Updates"
+            : "Gỡ sạch App, Giám sát & Cập nhật"
+        }
+        subtitle={
+          isEn
+            ? "Uninstall Classic & Store apps with Recycle Bin leftover preview, snapshot new installs safely, and update via official winget."
+            : "Gỡ ứng dụng kèm xem trước tàn dư vào Thùng rác, giám sát bộ cài không nạp driver kernel và cập nhật chính hãng."
+        }
+        actions={
+          <>
+            {tab === "installed" && (
+              <button
+                type="button"
+                disabled={appsLoading}
+                onClick={() => void loadInstalledApps()}
+                className="btn-ios-secondary inline-flex items-center gap-1.5 px-4 py-2 text-[13px]"
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5", appsLoading && "animate-spin")} />
+                <span>
+                  {appsLoading
+                    ? isEn
+                      ? "Scanning..."
+                      : "Đang tải..."
+                    : isEn
+                      ? "Refresh"
+                      : "Quét lại"}
+                </span>
+              </button>
+            )}
+            {tab === "monitor" && (
+              <button
+                type="button"
+                disabled={manifestsLoading}
+                onClick={() => void loadInstallManifests()}
+                className="btn-ios-secondary inline-flex items-center gap-1.5 px-4 py-2 text-[13px]"
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5", manifestsLoading && "animate-spin")} />
+                <span>{isEn ? "Refresh" : "Làm mới"}</span>
+              </button>
+            )}
+            {tab === "updates" &&
+              (wingetChecking || wingetUpgrading ? (
+                <button
+                  type="button"
+                  onClick={() => void cancelWingetOp()}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--danger-soft)] px-4 py-2 text-[13px] font-semibold text-[var(--danger)]"
+                >
+                  <Square className="h-3 w-3" />
+                  <span>{isEn ? "Stop" : "Dừng"}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void checkAppUpdates()}
+                  className="btn-ios-secondary inline-flex items-center gap-1.5 px-4 py-2 text-[13px]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>{isEn ? "Check Updates" : "Kiểm tra lại"}</span>
+                </button>
+              ))}
+          </>
+        }
+        bottomBar={
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <IosSegmentedControl<UninstallerTab>
+              value={tab}
+              onChange={setTab}
+              options={[
+                { id: "installed", label: isEn ? "Installed" : "Đã cài" },
+                { id: "monitor", label: isEn ? "Install Monitor" : "Cài đặt sạch" },
+                { id: "updates", label: isEn ? "Updates" : "Cập nhật" },
+              ]}
+            />
+            <span className="text-[12px] text-[var(--text-secondary)]">
+              {tab === "installed"
                 ? isEn
-                  ? "Scanning..."
-                  : "Đang tải..."
-                : isEn
-                  ? "Refresh"
-                  : "Quét lại"}
-            </button>
-          )}
-          {tab === "monitor" && (
-            <button
-              type="button"
-              disabled={manifestsLoading}
-              onClick={() => void loadInstallManifests()}
-              className="text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 disabled:opacity-40 transition"
-            >
-              {isEn ? "Refresh" : "Làm mới"}
-            </button>
-          )}
-          {tab === "updates" &&
-            (wingetChecking || wingetUpgrading ? (
-              <button
-                type="button"
-                onClick={() => void cancelWingetOp()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--danger-soft)] px-4 py-1.5 text-[13px] font-semibold text-[var(--danger)]"
-              >
-                <Square className="h-3 w-3" />
-                <span>{isEn ? "Stop" : "Dừng"}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void checkAppUpdates()}
-                className="text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 transition"
-              >
-                {isEn ? "Check Updates" : "Kiểm tra lại"}
-              </button>
-            ))}
-        </div>
-      </div>
-
-      {/* 3-Tab Single-Line Segmented Control */}
-      <IosSegmentedControl<UninstallerTab>
-        value={tab}
-        onChange={setTab}
-        className="w-full"
-        options={[
-          { id: "installed", label: isEn ? "Installed" : "Đã cài" },
-          { id: "monitor", label: isEn ? "Install Monitor" : "Cài đặt sạch" },
-          { id: "updates", label: isEn ? "Updates" : "Cập nhật" },
-        ]}
+                  ? `${appsReport?.apps.length ?? 0} apps detected · OS Store core locked`
+                  : `${appsReport?.apps.length ?? 0} ứng dụng · Khóa cứng gói lõi Windows`
+                : tab === "monitor"
+                  ? isEn
+                    ? "Snapshots AppData, Shortcuts & HKCU before/after setup"
+                    : "Chụp sai khác AppData, Lối tắt & HKCU trước/sau cài"
+                  : isEn
+                    ? "Official Microsoft winget · Zero 3rd-party mirrors"
+                    : "Nguồn chính hãng Microsoft winget · Không qua mirror ngoài"}
+            </span>
+          </div>
+        }
       />
 
       {/* TAB 1: INSTALLED APPS & POST-UNINSTALL LEFTOVER PREVIEW */}
@@ -306,9 +343,14 @@ export function UninstallerPage() {
                       <IosListRow
                         key={item.path}
                         icon={
-                          <IosGlassIcon active={item.fromInstallMonitor}>
-                            <FolderOpen className="h-4 w-4" />
-                          </IosGlassIcon>
+                          <FolderOpen
+                            className={cn(
+                              "h-[18px] w-[18px]",
+                              item.fromInstallMonitor
+                                ? "text-[var(--accent)]"
+                                : "text-[var(--text-secondary)]"
+                            )}
+                          />
                         }
                         title={
                           <div className="flex flex-wrap items-center gap-2">
@@ -316,8 +358,8 @@ export function UninstallerPage() {
                               {item.path}
                             </span>
                             {item.fromInstallMonitor && (
-                              <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--accent)]">
-                                Install Monitor
+                              <span className="text-[11px] font-semibold text-[var(--accent)]">
+                                ● Install Monitor
                               </span>
                             )}
                           </div>
@@ -424,13 +466,18 @@ export function UninstallerPage() {
                   <div key={app.id}>
                     <IosListRow
                       icon={
-                        <IosGlassIcon active={Boolean(app.monitoredManifestId)}>
-                          {app.isProtectedSystem ? (
-                            <ShieldAlert className="h-4 w-4 text-[var(--ok)]" />
-                          ) : (
-                            <Package className="h-4 w-4" />
-                          )}
-                        </IosGlassIcon>
+                        app.isProtectedSystem ? (
+                          <ShieldAlert className="h-[18px] w-[18px] text-[var(--ok)]" />
+                        ) : (
+                          <Package
+                            className={cn(
+                              "h-[18px] w-[18px]",
+                              app.monitoredManifestId
+                                ? "text-[var(--accent)]"
+                                : "text-[var(--text-secondary)]"
+                            )}
+                          />
+                        )
                       }
                       title={
                         <div className="flex flex-wrap items-center gap-2">
@@ -438,23 +485,29 @@ export function UninstallerPage() {
                             {app.name}
                           </span>
                           {app.version && (
-                            <span className="text-[11.5px] text-[var(--text-muted)]">
+                            <span className="font-mono text-[11.5px] text-[var(--text-muted)]">
                               v{app.version}
-                            </span>
-                          )}
-                          {app.monitoredManifestId && (
-                            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--accent)]">
-                              {isEn ? "Monitored" : "Đã giám sát"}
-                            </span>
-                          )}
-                          {app.isProtectedSystem && (
-                            <span className="rounded-full bg-[var(--ok-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ok)]">
-                              {isEn ? "Protected System" : "Lõi Windows · Khóa cứng"}
                             </span>
                           )}
                         </div>
                       }
-                      subtitle={`${app.publisher || sourceBadge(app.source)} · ${sourceBadge(app.source)}`}
+                      subtitle={
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          {app.monitoredManifestId && (
+                            <span className="font-semibold text-[var(--accent)]">
+                              ● {isEn ? "Monitored" : "Đã giám sát"}
+                            </span>
+                          )}
+                          {app.isProtectedSystem && (
+                            <span className="font-semibold text-[var(--ok)]">
+                              ● {isEn ? "Protected System" : "Lõi Windows · Khóa cứng"}
+                            </span>
+                          )}
+                          <span className="truncate">
+                            {app.publisher || sourceBadge(app.source)} · {sourceBadge(app.source)}
+                          </span>
+                        </div>
+                      }
                       value={
                         app.estimatedBytes > 0
                           ? formatBytes(app.estimatedBytes)
@@ -547,26 +600,21 @@ export function UninstallerPage() {
       {/* TAB 2: INSTALL MONITOR (`Pre/Post Snapshot Diff` — 0 Kernel Driver) */}
       {tab === "monitor" && (
         <div className="space-y-5">
-          <section className="surface-hero-glass rounded-2xl p-6 space-y-4">
-            <div className="relative z-10 flex items-start gap-3.5">
-              <IosGlassIcon active>
-                <Eye className="h-4 w-4" />
-              </IosGlassIcon>
-              <div className="space-y-1">
-                <h2 className="text-[16.5px] font-bold text-[var(--text-primary)]">
-                  {isEn
-                    ? "Zero-Driver Install Monitor (Pre/Post Snapshot)"
-                    : "Giám sát Cài đặt sạch (Chụp sai khác trước/sau)"}
-                </h2>
-                <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                  {isEn
-                    ? "DriveShift snapshots AppData, Shortcuts & HKCU Registry before and after running an installer — recording every created folder with zero risky kernel hooks."
-                    : "DriveShift chụp nhanh AppData, Lối tắt & Registry HKCU trước và sau khi chạy bộ cài .exe/.msi để ghi nhận chính xác từng thư mục sinh ra mà không cần nạp driver kernel."}
-                </p>
-              </div>
+          <section className="surface-card rounded-2xl p-5 space-y-3.5">
+            <div>
+              <h2 className="text-[15.5px] font-bold text-[var(--text-primary)]">
+                {isEn
+                  ? "Start a Monitored Installation"
+                  : "Bắt đầu Giám sát một bộ cài mới"}
+              </h2>
+              <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
+                {isEn
+                  ? "DriveShift snapshots AppData, Shortcuts & HKCU Registry before and after setup so you can remove 100% of leftovers later."
+                  : "DriveShift chụp nhanh AppData, Lối tắt & Registry HKCU trước và sau khi chạy bộ cài .exe/.msi để ghi nhận chính xác từng thư mục sinh ra."}
+              </p>
             </div>
 
-            <div className="relative z-10 flex flex-wrap items-center gap-2.5 pt-1">
+            <div className="flex flex-wrap items-center gap-2.5">
               <input
                 type="text"
                 value={monitorAppHint}
@@ -598,85 +646,121 @@ export function UninstallerPage() {
             </div>
           </section>
 
-          <IosSection
-            title={
-              isEn
-                ? `Monitored Installations (${manifests.length})`
-                : `Ứng dụng đã giám sát cài đặt (${manifests.length})`
-            }
-          >
-            {manifests.length === 0 ? (
-              <div className="px-5 py-8 text-center text-[14px] text-[var(--text-secondary)]">
-                {manifestsLoading
-                  ? isEn
+          {manifests.length === 0 && !manifestsLoading ? (
+            <MascotEmptyState
+              variant="unlocker"
+              title={
+                isEn
+                  ? "No monitored installations yet"
+                  : "Chưa có hồ sơ giám sát cài đặt nào"
+              }
+              description={
+                isEn
+                  ? "When installing a new Windows app, pick its .exe/.msi through ShiftBot to build a clean uninstall blueprint with zero kernel driver overhead."
+                  : "Khi cài phần mềm mới, hãy chọn tệp .exe/.msi qua ShiftBot để lập bản đồ thư mục sinh ra và sau này gỡ sạch không để sót rác."
+              }
+              highlights={
+                isEn
+                  ? [
+                      "Zero kernel driver required",
+                      "Tracks AppData, Shortcuts & HKCU",
+                      "1-click Recycle Bin cleanup later",
+                    ]
+                  : [
+                      "Không cần nạp driver kernel rủi ro",
+                      "Theo dõi AppData, Lối tắt & Registry HKCU",
+                      "Gỡ sạch tàn dư vào Thùng rác 1 chạm",
+                    ]
+              }
+              action={
+                <button
+                  type="button"
+                  disabled={monitorRunning}
+                  onClick={() => void handlePickAndMonitorInstaller()}
+                  className="btn-ios-primary inline-flex items-center gap-2 px-5 py-2.5 text-[13.5px]"
+                >
+                  <PackageCheck className="h-4 w-4" />
+                  <span>
+                    {isEn ? "Monitor an Installer" : "Chọn bộ cài để giám sát"}
+                  </span>
+                </button>
+              }
+            />
+          ) : (
+            <IosSection
+              title={
+                isEn
+                  ? `Monitored Installations (${manifests.length})`
+                  : `Ứng dụng đã giám sát cài đặt (${manifests.length})`
+              }
+            >
+              {manifestsLoading ? (
+                <div className="px-5 py-8 text-center text-[14px] text-[var(--text-secondary)]">
+                  {isEn
                     ? "Loading Install Monitor records..."
-                    : "Đang tải hồ sơ giám sát cài đặt..."
-                  : isEn
-                    ? "No installations monitored yet. Pick an installer above to record a clean uninstall blueprint."
-                    : "Chưa có hồ sơ giám sát nào. Hãy chọn một tệp .exe/.msi phía trên khi cài phần mềm mới để sau này gỡ sạch 100%."}
-              </div>
-            ) : (
-              manifests.map((m) => {
-                const expanded = expandedManifestId === m.id;
-                return (
-                  <div key={m.id}>
-                    <IosListRow
-                      icon={
-                        <IosGlassIcon active>
-                          <PackageCheck className="h-4 w-4" />
-                        </IosGlassIcon>
-                      }
-                      title={m.appName}
-                      subtitle={`${m.createdDirs.length} ${isEn ? "folder(s)" : "thư mục"} · ${m.createdShortcuts.length} ${isEn ? "shortcut(s)" : "lối tắt"} · ${m.createdRegKeys.length} Registry`}
-                      chevron
-                      onClick={() =>
-                        setExpandedManifestId(expanded ? null : m.id)
-                      }
-                    />
-                    <AnimatePresence initial={false}>
-                      {expanded && (
-                        <motion.div
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: "auto", opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.18 }}
-                          className="overflow-hidden bg-[var(--bg-elevated)]/65 px-5 py-3.5 space-y-2.5 text-[12px]"
-                        >
-                          <p className="truncate text-[var(--text-muted)]">
-                            {isEn ? "Installer:" : "Bộ cài:"} {m.installerPath}
-                          </p>
-                          {m.createdDirs.length > 0 && (
-                            <div className="space-y-1">
-                              <p className="font-semibold text-[var(--text-primary)]">
-                                {isEn ? "Created Directories:" : "Thư mục đã tạo:"}
-                              </p>
-                              {m.createdDirs.map((d) => (
-                                <p
-                                  key={d}
-                                  className="truncate text-[var(--text-secondary)]"
-                                >
-                                  · {d}
+                    : "Đang tải hồ sơ giám sát cài đặt..."}
+                </div>
+              ) : (
+                manifests.map((m) => {
+                  const expanded = expandedManifestId === m.id;
+                  return (
+                    <div key={m.id}>
+                      <IosListRow
+                        icon={
+                          <PackageCheck className="h-[18px] w-[18px] text-[var(--accent)]" />
+                        }
+                        title={m.appName}
+                        subtitle={`${m.createdDirs.length} ${isEn ? "folder(s)" : "thư mục"} · ${m.createdShortcuts.length} ${isEn ? "shortcut(s)" : "lối tắt"} · ${m.createdRegKeys.length} Registry`}
+                        chevron
+                        onClick={() =>
+                          setExpandedManifestId(expanded ? null : m.id)
+                        }
+                      />
+                      <AnimatePresence initial={false}>
+                        {expanded && (
+                          <motion.div
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: "auto", opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{ duration: 0.18 }}
+                            className="overflow-hidden bg-[var(--bg-elevated)]/65 px-5 py-3.5 space-y-2.5 text-[12px]"
+                          >
+                            <p className="truncate text-[var(--text-muted)]">
+                              {isEn ? "Installer:" : "Bộ cài:"} {m.installerPath}
+                            </p>
+                            {m.createdDirs.length > 0 && (
+                              <div className="space-y-1">
+                                <p className="font-semibold text-[var(--text-primary)]">
+                                  {isEn ? "Created Directories:" : "Thư mục đã tạo:"}
                                 </p>
-                              ))}
+                                {m.createdDirs.map((d) => (
+                                  <p
+                                    key={d}
+                                    className="truncate text-[var(--text-secondary)]"
+                                  >
+                                    · {d}
+                                  </p>
+                                ))}
+                              </div>
+                            )}
+                            <div className="flex justify-end pt-1">
+                              <button
+                                type="button"
+                                onClick={() => void removeInstallManifest(m.id)}
+                                className="text-[12px] font-medium text-[var(--danger)] hover:underline"
+                              >
+                                {isEn ? "Remove Record" : "Xóa hồ sơ ghi nhớ"}
+                              </button>
                             </div>
-                          )}
-                          <div className="flex justify-end pt-1">
-                            <button
-                              type="button"
-                              onClick={() => void removeInstallManifest(m.id)}
-                              className="text-[12px] font-medium text-[var(--danger)] hover:underline"
-                            >
-                              {isEn ? "Remove Record" : "Xóa hồ sơ ghi nhớ"}
-                            </button>
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                );
-              })
-            )}
-          </IosSection>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  );
+                })
+              )}
+            </IosSection>
+          )}
         </div>
       )}
 
@@ -684,38 +768,29 @@ export function UninstallerPage() {
       {tab === "updates" && (
         <div className="space-y-5">
           {wingetReport && !wingetReport.wingetAvailable ? (
-            <div className="surface-card rounded-2xl p-6 text-center space-y-3">
-              <IosGlassIcon>
-                <Download className="h-4 w-4" />
-              </IosGlassIcon>
-              <h3 className="text-[16px] font-bold text-[var(--text-primary)]">
-                {isEn
+            <MascotEmptyState
+              variant="unlocker"
+              title={
+                isEn
                   ? "Windows App Installer (winget) Not Found"
-                  : "Máy chưa cài Windows App Installer (winget)"}
-              </h3>
-              <p className="mx-auto max-w-md text-[13px] text-[var(--text-secondary)]">
-                {isEn ? wingetReport.noteEn : wingetReport.noteVi}
-              </p>
-            </div>
+                  : "Máy chưa cài Windows App Installer (winget)"
+              }
+              description={isEn ? wingetReport.noteEn : wingetReport.noteVi}
+            />
           ) : (
             <>
-              <section className="surface-hero-glass rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-                <div className="relative z-10 space-y-1">
-                  <p className="text-[12.5px] font-medium text-[var(--text-muted)]">
+              <section className="surface-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-[12px] font-medium text-[var(--text-muted)]">
                     {isEn
                       ? "Official Microsoft winget updates"
                       : "Cập nhật phần mềm chính hãng qua Microsoft winget"}
                   </p>
-                  <p className="text-[28px] font-bold leading-none tracking-tight text-[var(--text-primary)] tabular-nums">
+                  <p className="text-[26px] font-bold leading-none tracking-tight text-[var(--text-primary)] tabular-nums">
                     {selectedWingetIds.length}{" "}
-                    <span className="text-[16px] font-semibold text-[var(--text-secondary)]">
+                    <span className="text-[15px] font-semibold text-[var(--text-secondary)]">
                       {isEn ? "app(s) selected" : "ứng dụng đã chọn"}
                     </span>
-                  </p>
-                  <p className="text-[12px] text-[var(--text-secondary)]">
-                    {isEn
-                      ? "Direct official packages — zero 3rd-party mirror servers, command-injection protected."
-                      : "Tải trực tiếp từ nguồn chính hãng Microsoft — không qua máy chủ trung gian."}
                   </p>
                 </div>
 
@@ -728,7 +803,7 @@ export function UninstallerPage() {
                     selectedWingetIds.length === 0
                   }
                   onClick={() => void upgradeSelectedApps(selectedWingetIds)}
-                  className="btn-ios-primary relative z-10 inline-flex items-center gap-2 px-5 py-3 text-[14px]"
+                  className="btn-ios-primary inline-flex items-center gap-2 px-5 py-2.5 text-[13.5px]"
                 >
                   <Download className="h-4 w-4" />
                   <span>
@@ -745,9 +820,7 @@ export function UninstallerPage() {
 
               {wingetLastExecution && (
                 <div className="surface-card flex items-center gap-3 rounded-2xl px-4 py-3.5">
-                  <IosGlassIcon active>
-                    <CheckCircle2 className="h-4 w-4 text-[var(--ok)]" />
-                  </IosGlassIcon>
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--ok)]" />
                   <div className="min-w-0 flex-1">
                     <p className="text-[14px] font-semibold text-[var(--text-primary)]">
                       {isEn
@@ -766,78 +839,92 @@ export function UninstallerPage() {
                 </div>
               )}
 
-              <IosSection
-                title={
-                  isEn
-                    ? `Available App Updates (${wingetReport?.packages.length ?? 0})`
-                    : `Ứng dụng có bản mới (${wingetReport?.packages.length ?? 0})`
-                }
-              >
-                {(wingetReport?.packages ?? []).length === 0 ? (
-                  <div className="flex flex-col items-center gap-2 px-5 py-8 text-center">
-                    <ShieldCheck className="h-6 w-6 text-[var(--ok)]" />
-                    <p className="text-[14px] text-[var(--text-secondary)]">
-                      {wingetChecking
-                        ? isEn
-                          ? "Checking Microsoft winget catalog..."
-                          : "Đang kiểm tra bản cập nhật mới qua Microsoft winget..."
-                        : isEn
-                          ? "All supported apps are already up to date!"
-                          : "Tất cả ứng dụng hỗ trợ winget đều đang ở phiên bản mới nhất!"}
-                    </p>
-                  </div>
-                ) : (
-                  (wingetReport?.packages ?? []).map((pkg) => {
-                    const checked = selectedWingetSet.has(pkg.id);
-                    return (
-                      <IosListRow
-                        key={pkg.id}
-                        icon={
-                          <IosGlassIcon active={checked}>
-                            <Download className="h-4 w-4" />
-                          </IosGlassIcon>
-                        }
-                        title={
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="truncate font-semibold">
-                              {pkg.name}
-                            </span>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--fill-tertiary)] px-2 py-0.5 text-[11px] tabular-nums text-[var(--text-secondary)]">
-                              <span>{pkg.currentVersion}</span>
-                              <ArrowRight className="h-3 w-3 text-[var(--accent)]" />
-                              <span className="font-semibold text-[var(--accent)]">
-                                {pkg.availableVersion}
+              {(wingetReport?.packages ?? []).length === 0 && !wingetChecking ? (
+                <MascotEmptyState
+                  variant="unlocker"
+                  title={
+                    isEn
+                      ? "All supported apps are up to date!"
+                      : "Mọi ứng dụng đều đang ở bản mới nhất!"
+                  }
+                  description={
+                    isEn
+                      ? "Microsoft winget reported zero pending updates across your installed apps."
+                      : "Microsoft winget không phát hiện bản cập nhật nào đang chờ trên máy bạn."
+                  }
+                />
+              ) : (
+                <IosSection
+                  title={
+                    isEn
+                      ? `Available App Updates (${wingetReport?.packages.length ?? 0})`
+                      : `Ứng dụng có bản mới (${wingetReport?.packages.length ?? 0})`
+                  }
+                >
+                  {wingetChecking ? (
+                    <div className="px-5 py-8 text-center text-[14px] text-[var(--text-secondary)]">
+                      {isEn
+                        ? "Checking Microsoft winget catalog..."
+                        : "Đang kiểm tra bản cập nhật mới qua Microsoft winget..."}
+                    </div>
+                  ) : (
+                    (wingetReport?.packages ?? []).map((pkg) => {
+                      const checked = selectedWingetSet.has(pkg.id);
+                      return (
+                        <IosListRow
+                          key={pkg.id}
+                          icon={
+                            <Download
+                              className={cn(
+                                "h-[18px] w-[18px]",
+                                checked
+                                  ? "text-[var(--accent)]"
+                                  : "text-[var(--text-muted)]"
+                              )}
+                            />
+                          }
+                          title={
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="truncate font-semibold">
+                                {pkg.name}
                               </span>
-                            </span>
-                          </div>
-                        }
-                        subtitle={`${pkg.id} · ${pkg.source}`}
-                        onClick={() =>
-                          setSelectedWingetIds((prev) =>
-                            prev.includes(pkg.id)
-                              ? prev.filter((id) => id !== pkg.id)
-                              : [...prev, pkg.id]
-                          )
-                        }
-                        trailing={
-                          <IosSwitch
-                            checked={checked}
-                            disabled={wingetUpgrading}
-                            onChange={() =>
-                              setSelectedWingetIds((prev) =>
-                                prev.includes(pkg.id)
-                                  ? prev.filter((id) => id !== pkg.id)
-                                  : [...prev, pkg.id]
-                              )
-                            }
-                            ariaLabel={pkg.name}
-                          />
-                        }
-                      />
-                    );
-                  })
-                )}
-              </IosSection>
+                              <span className="inline-flex items-center gap-1 font-mono text-[11.5px] tabular-nums text-[var(--text-secondary)]">
+                                <span>{pkg.currentVersion}</span>
+                                <ArrowRight className="h-3 w-3 text-[var(--accent)]" />
+                                <span className="font-semibold text-[var(--accent)]">
+                                  {pkg.availableVersion}
+                                </span>
+                              </span>
+                            </div>
+                          }
+                          subtitle={`${pkg.id} · ${pkg.source}`}
+                          onClick={() =>
+                            setSelectedWingetIds((prev) =>
+                              prev.includes(pkg.id)
+                                ? prev.filter((id) => id !== pkg.id)
+                                : [...prev, pkg.id]
+                            )
+                          }
+                          trailing={
+                            <IosSwitch
+                              checked={checked}
+                              disabled={wingetUpgrading}
+                              onChange={() =>
+                                setSelectedWingetIds((prev) =>
+                                  prev.includes(pkg.id)
+                                    ? prev.filter((id) => id !== pkg.id)
+                                    : [...prev, pkg.id]
+                                )
+                              }
+                              ariaLabel={pkg.name}
+                            />
+                          }
+                        />
+                      );
+                    })
+                  )}
+                </IosSection>
+              )}
             </>
           )}
         </div>

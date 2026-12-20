@@ -10,6 +10,7 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
+import { PageMascotHero } from "../components/MascotHeroStage";
 import {
   IosAppIcon,
   IosListRow,
@@ -159,86 +160,94 @@ export function SpaceDiagnosisPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[26px] font-bold tracking-tight text-[var(--text-primary)]">
-            {isEn
-              ? "Drive Diagnosis & Dev Cleanup"
-              : "Chẩn đoán đa ổ & Rác biên dịch"}
-          </h1>
-          <p className="mt-0.5 text-[14px] text-[var(--text-secondary)]">
-            {isEn
-              ? "Find out why any drive is filling up, clear heavy compiler builds, and empty per-drive Recycle Bins."
-              : "Tìm chính xác nguyên nhân ổ đĩa đầy đỏ, dọn siêu tốc rác biên dịch và quản lý Thùng rác từng ổ."}
-          </p>
-        </div>
+    <div className="space-y-5">
+      <PageMascotHero
+        variant="xray"
+        state={
+          spaceDiagnosisBusy || devBusy || devPurging || recycleBusy
+            ? "scanning"
+            : "idle"
+        }
+        eyebrow={
+          isEn
+            ? "Multi-Drive Audit · Dev Artifacts · Native Recycle Bin"
+            : "Chẩn đoán đa ổ · Rác biên dịch Dev · Thùng rác Win32"
+        }
+        title={
+          isEn
+            ? "Drive Diagnosis & Dev Cleanup"
+            : "Chẩn đoán đa ổ & Rác biên dịch"
+        }
+        subtitle={
+          isEn
+            ? "Find out exactly why any drive is filling up, purge heavy target/debug & node_modules builds, and manage per-drive Recycle Bins."
+            : "Tìm chính xác nguyên nhân ổ đĩa đầy đỏ, dọn siêu tốc rác biên dịch target/debug, node_modules và dọn Thùng rác từng ổ."
+        }
+        actions={
+          <>
+            {tab === "causes" &&
+              (spaceDiagnosisBusy ? (
+                <button
+                  type="button"
+                  onClick={() => void cancelSpaceDiagnosis()}
+                  className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--danger-soft)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--danger)]"
+                >
+                  <Square className="h-3.5 w-3.5" />
+                  <span>{isEn ? "Stop" : "Dừng"}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void runSpaceDiagnosis()}
+                  className="btn-ios-secondary rounded-[8px] px-3.5 py-2 text-[12.5px] font-medium"
+                >
+                  {isEn ? "Rescan" : "Quét lại"}
+                </button>
+              ))}
 
-        <div className="shrink-0 pt-1.5">
-          {tab === "causes" &&
-            (spaceDiagnosisBusy ? (
+            {tab === "dev" &&
+              (devBusy ? (
+                <button
+                  type="button"
+                  onClick={() => void cancelDevArtifactsScan()}
+                  className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--danger-soft)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--danger)]"
+                >
+                  <Square className="h-3.5 w-3.5" />
+                  <span>{isEn ? "Stop" : "Dừng"}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void scanDevArtifacts()}
+                  className="btn-ios-secondary rounded-[8px] px-3.5 py-2 text-[12.5px] font-medium"
+                >
+                  {isEn ? "Rescan" : "Quét lại"}
+                </button>
+              ))}
+
+            {tab === "recycle" && (
               <button
                 type="button"
-                onClick={() => void cancelSpaceDiagnosis()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--danger-soft)] px-4 py-1.5 text-[13px] font-semibold text-[var(--danger)]"
+                disabled={recycleBusy}
+                onClick={() => void loadRecycleBins()}
+                className="btn-ios-secondary rounded-[8px] px-3.5 py-2 text-[12.5px] font-medium"
               >
-                <Square className="h-3 w-3" />
-                <span>{isEn ? "Stop" : "Dừng"}</span>
+                {isEn ? "Refresh" : "Làm mới"}
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void runSpaceDiagnosis()}
-                className="text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 transition"
-              >
-                {isEn ? "Rescan" : "Quét lại"}
-              </button>
-            ))}
-
-          {tab === "dev" &&
-            (devBusy ? (
-              <button
-                type="button"
-                onClick={() => void cancelDevArtifactsScan()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--danger-soft)] px-4 py-1.5 text-[13px] font-semibold text-[var(--danger)]"
-              >
-                <Square className="h-3 w-3" />
-                <span>{isEn ? "Stop" : "Dừng"}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void scanDevArtifacts()}
-                className="text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 transition"
-              >
-                {isEn ? "Rescan" : "Quét lại"}
-              </button>
-            ))}
-
-          {tab === "recycle" && (
-            <button
-              type="button"
-              disabled={recycleBusy}
-              onClick={() => void loadRecycleBins()}
-              className="text-[13.5px] font-medium text-[var(--accent)] hover:opacity-75 disabled:opacity-40 transition"
-            >
-              {isEn ? "Refresh" : "Làm mới"}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 3-Tab Single-Line Segmented Control */}
-      <IosSegmentedControl<SpaceTab>
-        value={tab}
-        onChange={setTab}
-        className="w-full"
-        options={[
-          { id: "causes", label: isEn ? "Top Usage" : "Nguyên nhân đầy" },
-          { id: "dev", label: isEn ? "Dev Artifacts" : "Rác biên dịch" },
-          { id: "recycle", label: isEn ? "Recycle Bin" : "Thùng rác" },
-        ]}
-      />
+            )}
+          </>
+        }
+      >
+        <IosSegmentedControl<SpaceTab>
+          value={tab}
+          onChange={setTab}
+          options={[
+            { id: "causes", label: isEn ? "Top Usage" : "Nguyên nhân đầy" },
+            { id: "dev", label: isEn ? "Dev Artifacts" : "Rác biên dịch" },
+            { id: "recycle", label: isEn ? "Recycle Bin" : "Thùng rác" },
+          ]}
+        />
+      </PageMascotHero>
 
       {/* TAB 1: MULTI-DRIVE CAUSES */}
       {tab === "causes" && (

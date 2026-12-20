@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  CopyCheck,
   FolderSearch,
   Link2,
   Loader2,
@@ -8,6 +7,10 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
+import {
+  MascotEmptyState,
+  PageMascotHero,
+} from "../components/MascotHeroStage";
 import { cn, formatBytes } from "../lib/format";
 import { useLanguage, useT } from "../lib/i18n";
 import { api, pickSingleFolder } from "../lib/tauri";
@@ -82,100 +85,109 @@ export function DedupPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="flex items-center gap-2">
-          <CopyCheck className="h-5 w-5 text-[var(--accent)]" />
-          <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-            {t.title}
-          </h2>
-        </div>
-        <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
-          {t.subtitle}
-        </p>
-      </div>
-
-      {/* Scan Controls */}
-      <div className="surface-card rounded-2xl p-4 space-y-3">
-        <div className="flex flex-wrap gap-2">
-          <input
-            type="text"
-            value={rootPath}
-            onChange={(e) => setRootPath(e.target.value)}
-            className="flex-1 min-w-[220px] rounded-xl bg-[var(--bg-elevated)] px-3.5 py-2 font-mono text-xs text-[var(--text-primary)] focus:border-blue-500 focus:outline-none   "
-          />
-          <button
-            type="button"
-            onClick={() => void handleBrowse()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]   "
-          >
-            <FolderSearch className="h-3.5 w-3.5 text-[var(--accent)]" />
-            {lang === "en" ? "Browse..." : "Chọn..."}
-          </button>
-          <select
-            value={minSizeMb}
-            onChange={(e) => setMinSizeMb(Number(e.target.value))}
-            className="rounded-xl bg-[var(--bg-card)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)]   "
-          >
-            <option value={1}>≥ 1 MB</option>
-            <option value={5}>≥ 5 MB</option>
-            <option value={25}>≥ 25 MB</option>
-            <option value={100}>≥ 100 MB</option>
-          </select>
+    <div className="space-y-5">
+      <PageMascotHero
+        variant="photos"
+        state={dedupScanning ? "scanning" : dedupReport ? "done" : "idle"}
+        eyebrow={
+          lang === "en"
+            ? "3-Stage BLAKE3 Dedup · Zero-TOCTOU NTFS Hardlinks"
+            : "Lọc trùng 3 tầng BLAKE3 · Gộp Hardlink không mất đường dẫn"
+        }
+        title={t.title}
+        subtitle={t.subtitle}
+        actions={
           <button
             type="button"
             disabled={dedupScanning || !rootPath.trim()}
             onClick={() => void runDuplicateScan(rootPath, minSizeMb)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-bold text-white shadow-sm shadow-blue-600/25 hover:bg-[var(--accent-hover)] disabled:opacity-50 transition"
+            className="btn-ios-primary inline-flex items-center gap-1.5 rounded-[9px] px-4 py-2 text-[13px] font-semibold"
           >
             {dedupScanning ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Search className="h-3.5 w-3.5" />
+              <Search className="h-4 w-4" />
             )}
             {dedupScanning ? t.scanning : t.scanBtn}
           </button>
-        </div>
-
-        {/* Quick-pick root chips */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-semibold text-[var(--text-muted)]">
-            {lang === "en" ? "Quick select:" : "Chọn nhanh:"}
-          </span>
-          {bootstrap?.userProfilePath && (
+        }
+      >
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={rootPath}
+              onChange={(e) => setRootPath(e.target.value)}
+              className="min-w-[220px] flex-1 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 font-mono text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+            />
             <button
               type="button"
-              onClick={() => setRootPath(bootstrap.userProfilePath)}
-              className="rounded-lg bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]    transition"
+              onClick={() => void handleBrowse()}
+              className="btn-ios-secondary inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[12.5px] font-medium"
             >
-              {lang === "en" ? "User Profile" : "Hồ sơ cá nhân"}
+              <FolderSearch className="h-3.5 w-3.5" />
+              {lang === "en" ? "Browse..." : "Chọn..."}
             </button>
-          )}
-          {drives.map((d) => (
-            <button
-              key={d.letter}
-              type="button"
-              onClick={() => setRootPath(d.rootPath)}
-              className="rounded-lg bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]    transition"
+            <select
+              value={minSizeMb}
+              onChange={(e) => setMinSizeMb(Number(e.target.value))}
+              className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-[12.5px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
             >
-              {lang === "en" ? `Drive ${d.letter}:` : `Ổ ${d.letter}:`}{" "}
-              {d.label ? `(${d.label})` : ""}
-            </button>
-          ))}
-        </div>
+              <option value={1}>≥ 1 MB</option>
+              <option value={5}>≥ 5 MB</option>
+              <option value={25}>≥ 25 MB</option>
+              <option value={100}>≥ 100 MB</option>
+            </select>
+          </div>
 
-        <p className="flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400">
-          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-          {lang === "en"
-            ? "Zero-TOCTOU protection: re-verifies full BLAKE3 hash immediately before hardlinking or recycling."
-            : "Bảo vệ Zero-TOCTOU: luôn đối chiếu lại toàn bộ mã băm BLAKE3 ngay trước khi gộp Hardlink hoặc đưa vào Thùng rác."}
-        </p>
-      </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {bootstrap?.userProfilePath && (
+                <button
+                  type="button"
+                  onClick={() => setRootPath(bootstrap.userProfilePath)}
+                  className={cn(
+                    "rounded-[7px] px-2.5 py-1 text-[11.5px] font-semibold transition",
+                    rootPath === bootstrap.userProfilePath
+                      ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                      : "bg-[var(--fill-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  )}
+                >
+                  {lang === "en" ? "User Profile" : "Hồ sơ cá nhân"}
+                </button>
+              )}
+              {drives.map((d) => (
+                <button
+                  key={d.letter}
+                  type="button"
+                  onClick={() => setRootPath(d.rootPath)}
+                  className={cn(
+                    "rounded-[7px] px-2.5 py-1 font-mono text-[11.5px] font-semibold transition",
+                    rootPath === d.rootPath
+                      ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                      : "bg-[var(--fill-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  )}
+                >
+                  {lang === "en" ? `Drive ${d.letter}:` : `Ổ ${d.letter}:`}{" "}
+                  {d.label ? `(${d.label})` : ""}
+                </button>
+              ))}
+            </div>
+
+            <p className="flex items-center gap-1.5 text-[11.5px] text-[var(--ok)]">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              {lang === "en"
+                ? "Zero-TOCTOU BLAKE3 re-verify before hardlinking"
+                : "Đối chiếu lại BLAKE3 trước khi gộp Hardlink"}
+            </p>
+          </div>
+        </div>
+      </PageMascotHero>
 
       {/* Results Summary */}
       {dedupReport && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="surface-card rounded-2xl p-4 tabular-nums">
+          <div className="surface-card rounded-[12px] p-4 tabular-nums">
             <p className="text-[11px] font-medium text-[var(--text-muted)]">
               {t.scannedFiles} ({dedupReport.durationMs} ms)
             </p>
@@ -183,7 +195,7 @@ export function DedupPage() {
               {dedupReport.scannedFiles.toLocaleString()}
             </p>
           </div>
-          <div className="surface-card rounded-2xl p-4 tabular-nums">
+          <div className="surface-card rounded-[12px] p-4 tabular-nums">
             <p className="text-[11px] font-medium text-[var(--text-muted)]">
               {t.dupGroups}
             </p>
@@ -191,11 +203,11 @@ export function DedupPage() {
               {dedupReport.groups.length}
             </p>
           </div>
-          <div className="surface-card rounded-2xl p-4 tabular-nums">
+          <div className="surface-card rounded-[12px] p-4 tabular-nums">
             <p className="text-[11px] font-medium text-[var(--text-muted)]">
               {t.reclaimable}
             </p>
-            <p className="mt-1 text-xl font-bold text-emerald-600 dark:text-emerald-400">
+            <p className="mt-1 text-xl font-bold text-[var(--ok)]">
               {formatBytes(dedupReport.totalReclaimableBytes)}
             </p>
           </div>
@@ -204,12 +216,17 @@ export function DedupPage() {
 
       {/* Duplicate Groups */}
       {!dedupReport || dedupReport.groups.length === 0 ? (
-        <div className="surface-card rounded-2xl p-10 text-center space-y-2">
-          <p className="text-sm font-bold text-[var(--text-primary)]">
-            {t.emptyTitle}
-          </p>
-          <p className="text-xs text-[var(--text-muted)]">{t.emptyHint}</p>
-        </div>
+        <MascotEmptyState
+          variant="photos"
+          state={dedupScanning ? "scanning" : "idle"}
+          title={t.emptyTitle}
+          description={t.emptyHint}
+          highlights={
+            lang === "en"
+              ? ["3-stage Size → Sample → BLAKE3", "NTFS Hardlinks keep all paths valid", "100% offline"]
+              : ["Lọc 3 tầng Kích thước → Mẫu → BLAKE3", "NTFS Hardlink giữ nguyên mọi đường dẫn", "100% ngoại tuyến"]
+          }
+        />
       ) : (
         <div className="space-y-3">
           {dedupReport.groups.map((group) => {
