@@ -31,7 +31,9 @@ use std::time::Instant;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::db::Database;
 use crate::error::{DriveShiftError, Result};
+use crate::models::{JobRequest, JobStatus, MoveMode, VerifyLevel};
 use crate::scanner::calculate_path_size;
 use crate::security::{probe_relocation_write_acl, validate_path_security, verify_handle_path_unchanged};
 use crate::win_api::drives::{get_drive_info_for_path, list_drives};
@@ -371,6 +373,7 @@ pub fn relocate_game_native(
         &src,
         &dest,
         &target_root,
+        bytes_copied,
     ) {
         Ok(res) => res,
         Err(e) => {
@@ -407,6 +410,75 @@ pub fn relocate_game_native(
         kept_backup_path,
         duration_ms: started.elapsed().as_millis() as u64,
     })
+}
+
+/// Persists every native game relocation (success, safety-hold backup, or failure/block)
+/// into SQLite `transfer_jobs` & `job_events` so History (`Lịch sử`) and Vault (`Bản dự phòng 24h`)
+/// always reflect real game moves and support 1-click backup cleanup via `purge_safety_backup`.
+pub fn record_game_relocation_audit(
+    db: &Database,
+    req: &GameRelocateRequest,
+    outcome: &Result<GameRelocateResult>,
+) -> Result<String> {
+    match outcome {
+        Ok(res) => {
+            let job = db.create_job(&JobRequest {
+                source_path: res.old_path.clone(),
+                target_path: res.new_path.clone(),
+                mode: MoveMode::Standard,
+                verify_level: VerifyLevel::Blake3,
+                keep_safety_backup: res.kept_backup_path.is_some(),
+                known_folder_guid: None,
+            })?;
+            let _ = db.set_job_totals(&job.id, res.files_verified_blake3, res.bytes_moved);
+            let _ = db.update_job_progress(
+                &job.id,
+                res.files_verified_blake3,
+                res.bytes_moved,
+                res.files_verified_blake3,
+                res.bytes_moved,
+            );
+            if let Some(ref bak) = res.kept_backup_path {
+                let _ = db.set_backup_temp_path(&job.id, Some(bak));
+                db.update_job_status(&job.id, JobStatus::SafetyHold, None, None)?;
+            } else {
+                db.update_job_status(&job.id, JobStatus::Completed, None, None)?;
+            }
+            let _ = db.record_event(
+                &job.id,
+                "INFO",
+                "GAME_RELOCATE",
+                &format!(
+                    "{:?}: {} -> {} ({} files BLAKE3 verified)",
+                    res.platform, res.old_path, res.new_path, res.files_verified_blake3
+                ),
+            );
+            Ok(job.id)
+        }
+        Err(err) => {
+            let job = db.create_job(&JobRequest {
+                source_path: req.install_path.clone(),
+                target_path: req.target_root.clone(),
+                mode: MoveMode::Standard,
+                verify_level: VerifyLevel::Blake3,
+                keep_safety_backup: req.keep_source_backup,
+                known_folder_guid: None,
+            })?;
+            let status = match err {
+                DriveShiftError::Cancelled => JobStatus::Cancelled,
+                DriveShiftError::Blocked { .. }
+                | DriveShiftError::LockedByProcesses { .. }
+                | DriveShiftError::TargetExists { .. }
+                | DriveShiftError::InsufficientSpace { .. } => JobStatus::Blocked,
+                DriveShiftError::VerificationFailed { .. } => JobStatus::FailedVerify,
+                _ => JobStatus::FailedCopy,
+            };
+            let msg = err.to_string();
+            db.update_job_status(&job.id, status, Some(err.code()), Some(&msg))?;
+            let _ = db.record_event(&job.id, "ERROR", "GAME_RELOCATE", &msg);
+            Ok(job.id)
+        }
+    }
 }
 
 // ============================================================================
@@ -623,6 +695,7 @@ fn update_launcher_manifest_atomic(
     old_install_path: &Path,
     new_install_path: &Path,
     target_root: &Path,
+    bytes_moved: u64,
 ) -> Result<(Option<PathBuf>, Option<PathBuf>)> {
     let Some(ref manifest_str) = req.manifest_path else {
         return Ok((None, None));
@@ -648,6 +721,8 @@ fn update_launcher_manifest_atomic(
                 &new_acf,
                 target_root,
                 req.launcher_registry_path.as_deref().map(Path::new),
+                &req.app_id,
+                bytes_moved,
             )?;
             Ok((Some(new_acf), Some(bak)))
         }
@@ -727,13 +802,48 @@ pub fn update_riot_product_settings_yaml(
     write_file_atomic_with_backup(yaml_path, next_body.as_bytes())
 }
 
+/// Resolves the primary Steam `libraryfolders.vdf` even when relocating a game from a
+/// secondary library (`C:\SteamLibrary`, `D:\Games`, etc.) where no local `libraryfolders.vdf` exists.
+fn locate_primary_steam_vdf(old_acf: &Path, explicit_vdf: Option<&Path>) -> Option<PathBuf> {
+    if let Some(p) = explicit_vdf {
+        if p.is_file() {
+            return Some(p.to_path_buf());
+        }
+    }
+    if let Some(local) = old_acf.parent().map(|sa| sa.join("libraryfolders.vdf")) {
+        if local.is_file() {
+            return Some(local);
+        }
+    }
+    if let Some(steam_path) = read_hkcu_string(r"Software\Valve\Steam", Some("SteamPath")) {
+        let candidate = PathBuf::from(steam_path.replace('/', "\\"))
+            .join("steamapps")
+            .join("libraryfolders.vdf");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    for std_root in [r"C:\Program Files (x86)\Steam", r"C:\Program Files\Steam"] {
+        let candidate = PathBuf::from(std_root)
+            .join("steamapps")
+            .join("libraryfolders.vdf");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
 /// Copies `appmanifest_*.acf` to the target Steam library, backs up the old `.acf`, removes the old
-/// `.acf`, and ensures `target_library_root` is registered in `libraryfolders.vdf`.
+/// `.acf`, registers `target_library_root` in Steam's primary `libraryfolders.vdf`, and moves
+/// `"<app_id>"` into the target library's `"apps"` block.
 pub fn migrate_steam_acf_and_vdf(
     old_acf: &Path,
     new_acf: &Path,
     target_library_root: &Path,
     explicit_vdf: Option<&Path>,
+    app_id: &str,
+    size_bytes: u64,
 ) -> Result<PathBuf> {
     let acf_bytes = fs::read(to_extended_path(old_acf))
         .map_err(|e| DriveShiftError::io(old_acf, e))?;
@@ -749,14 +859,9 @@ pub fn migrate_steam_acf_and_vdf(
         .map_err(|e| DriveShiftError::io(&bak_path, e))?;
     fs::remove_file(to_extended_path(old_acf)).map_err(|e| DriveShiftError::io(old_acf, e))?;
 
-    // Register target_library_root in libraryfolders.vdf if located
-    let vdf_path = explicit_vdf
-        .map(PathBuf::from)
-        .or_else(|| old_acf.parent().map(|sa| sa.join("libraryfolders.vdf")));
-    if let Some(vdf) = vdf_path {
-        if vdf.is_file() {
-            let _ = register_steam_library_in_vdf(&vdf, target_library_root);
-        }
+    // Register target_library_root and migrate `"apps"` entry in Steam's primary libraryfolders.vdf
+    if let Some(vdf) = locate_primary_steam_vdf(old_acf, explicit_vdf) {
+        let _ = sync_steam_library_vdf_for_move(&vdf, target_library_root, app_id, size_bytes);
     }
 
     Ok(bak_path)
@@ -767,33 +872,162 @@ pub fn register_steam_library_in_vdf(
     vdf_path: &Path,
     target_library_root: &Path,
 ) -> Result<Option<PathBuf>> {
+    sync_steam_library_vdf_for_move(vdf_path, target_library_root, "", 0)
+}
+
+/// Atomically updates Steam's `libraryfolders.vdf`:
+/// 1. Ensures `target_library_root` has a library block (creating one if absent).
+/// 2. If `app_id` is non-empty, removes `app_id` from every OTHER library's `"apps"` block
+///    and inserts `app_id` into `target_library_root`'s `"apps"` block so Steam recognizes
+///    the relocated game immediately without re-downloading.
+pub fn sync_steam_library_vdf_for_move(
+    vdf_path: &Path,
+    target_library_root: &Path,
+    app_id: &str,
+    size_bytes: u64,
+) -> Result<Option<PathBuf>> {
     let text = fs::read_to_string(to_extended_path(vdf_path))
         .map_err(|e| DriveShiftError::io(vdf_path, e))?;
-    let existing = extract_vdf_library_paths(&text);
     let target_norm = normalize_for_compare(target_library_root);
-    if existing
-        .iter()
-        .any(|p| normalize_for_compare(p) == target_norm)
-    {
+
+    // Pass 1: Identify every library entry block (depth 2 inside `"libraryfolders"`) and locate
+    // whether target_library_root already exists, plus any existing `"apps"` block for it.
+    let raw_lines: Vec<String> = text.lines().map(|l| l.to_string()).collect();
+    let mut depth: usize = 0;
+    let mut cur_lib_is_target = false;
+    let mut cur_lib_start: Option<usize> = None;
+    let mut target_lib_close_line: Option<usize> = None;
+    let mut target_apps_close_line: Option<usize> = None;
+    let mut in_apps_block = false;
+    let mut pending_apps_header = false;
+    let mut lib_count: usize = 0;
+    let mut target_exists = false;
+    let mut target_already_has_app = false;
+    let mut lines_to_drop: HashSet<usize> = HashSet::new();
+
+    for (idx, line) in raw_lines.iter().enumerate() {
+        let trimmed = line.trim();
+        if trimmed == "{" {
+            depth += 1;
+            if depth == 2 {
+                cur_lib_start = Some(idx);
+                cur_lib_is_target = false;
+                lib_count += 1;
+            } else if depth == 3 && pending_apps_header {
+                in_apps_block = true;
+                pending_apps_header = false;
+            }
+            continue;
+        }
+        if trimmed == "}" {
+            if depth == 3 && in_apps_block {
+                if cur_lib_is_target {
+                    target_apps_close_line = Some(idx);
+                }
+                in_apps_block = false;
+            } else if depth == 2 {
+                if cur_lib_is_target {
+                    target_lib_close_line = Some(idx);
+                }
+                cur_lib_start = None;
+                cur_lib_is_target = false;
+            }
+            depth = depth.saturating_sub(1);
+            continue;
+        }
+
+        if depth == 2 && cur_lib_start.is_some() {
+            if trimmed.eq_ignore_ascii_case("\"apps\"") {
+                pending_apps_header = true;
+            } else if let Some((k, v)) = parse_vdf_kv_line(line) {
+                if k.eq_ignore_ascii_case("path") {
+                    let lib_path = PathBuf::from(v.replace("\\\\", "\\"));
+                    if normalize_for_compare(&lib_path) == target_norm {
+                        cur_lib_is_target = true;
+                        target_exists = true;
+                    }
+                }
+            }
+        } else if depth == 3 && in_apps_block && !app_id.is_empty() {
+            if let Some((k, _)) = parse_vdf_kv_line(line) {
+                if k == app_id {
+                    if cur_lib_is_target {
+                        target_already_has_app = true;
+                    } else {
+                        // Remove stale app_id entry from old library block!
+                        lines_to_drop.insert(idx);
+                    }
+                }
+            }
+        }
+    }
+
+    // Nothing to change at all? Return Ok(None) (idempotent!).
+    if target_exists && lines_to_drop.is_empty() && (app_id.is_empty() || target_already_has_app) {
         return Ok(None);
     }
 
-    let next_index = existing.len();
-    let escaped = target_library_root
-        .to_string_lossy()
-        .replace('\\', "\\\\");
-    let insertion = format!(
-        "\n\t\"{next_index}\"\n\t{{\n\t\t\"path\"\t\t\"{escaped}\"\n\t\t\"label\"\t\t\"DriveShift\"\n\t}}\n"
-    );
+    let app_size_str = size_bytes.to_string();
+    let mut out_lines: Vec<String> = Vec::with_capacity(raw_lines.len() + 12);
 
-    let Some(last_brace) = text.rfind('}') else {
-        return Ok(None);
-    };
-    let mut next_vdf = String::with_capacity(text.len() + insertion.len());
-    next_vdf.push_str(&text[..last_brace]);
-    next_vdf.push_str(&insertion);
-    next_vdf.push_str(&text[last_brace..]);
+    if target_exists {
+        for (idx, line) in raw_lines.iter().enumerate() {
+            if lines_to_drop.contains(&idx) {
+                continue;
+            }
+            if !app_id.is_empty() && !target_already_has_app {
+                if Some(idx) == target_apps_close_line {
+                    out_lines.push(format!("\t\t\t\"{app_id}\"\t\t\"{app_size_str}\""));
+                } else if target_apps_close_line.is_none() && Some(idx) == target_lib_close_line {
+                    out_lines.push("\t\t\"apps\"".to_string());
+                    out_lines.push("\t\t{".to_string());
+                    out_lines.push(format!("\t\t\t\"{app_id}\"\t\t\"{app_size_str}\""));
+                    out_lines.push("\t\t}".to_string());
+                }
+            }
+            out_lines.push(line.clone());
+        }
+    } else {
+        // Drop stale app_id lines first, then insert new library block right before final `}`
+        let mut filtered: Vec<String> = raw_lines
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !lines_to_drop.contains(i))
+            .map(|(_, l)| l.clone())
+            .collect();
+        let last_brace_idx = filtered.iter().rposition(|l| l.trim() == "}");
+        let Some(insert_at) = last_brace_idx else {
+            return Ok(None);
+        };
+        let escaped = target_library_root
+            .to_string_lossy()
+            .replace('\\', "\\\\");
+        let mut block = vec![
+            format!("\t\"{lib_count}\""),
+            "\t{".to_string(),
+            format!("\t\t\"path\"\t\t\"{escaped}\""),
+            "\t\t\"label\"\t\t\"DriveShift\"".to_string(),
+            "\t\t\"apps\"".to_string(),
+            "\t\t{".to_string(),
+        ];
+        if !app_id.is_empty() {
+            block.push(format!("\t\t\t\"{app_id}\"\t\t\"{app_size_str}\""));
+        }
+        block.push("\t\t}".to_string());
+        block.push("\t}".to_string());
 
+        for (i, line) in filtered.drain(..).enumerate() {
+            if i == insert_at {
+                out_lines.append(&mut block);
+            }
+            out_lines.push(line);
+        }
+    }
+
+    let mut next_vdf = out_lines.join("\n");
+    if text.ends_with('\n') {
+        next_vdf.push('\n');
+    }
     let bak = write_file_atomic_with_backup(vdf_path, next_vdf.as_bytes())?;
     Ok(Some(bak))
 }

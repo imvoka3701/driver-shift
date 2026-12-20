@@ -18,15 +18,16 @@ use drive_core::autopilot::{
     is_rule_cooldown_elapsed, mark_rule_notified, NOTIFICATION_COOLDOWN_SECS,
 };
 use drive_core::db::Database;
+use drive_core::engine::TransferEngine;
 use drive_core::error::DriveShiftError;
 use drive_core::game_relocator::{
     discover_epic_games_from_dat, discover_hoyo_games_in, discover_riot_games_in,
-    discover_steam_games_from_vdf, is_anticheat_protected_game_path, relocate_game_native,
-    GamePlatform, GameRelocateRequest,
+    discover_steam_games_from_vdf, is_anticheat_protected_game_path, record_game_relocation_audit,
+    relocate_game_native, sync_steam_library_vdf_for_move, GamePlatform, GameRelocateRequest,
 };
 use drive_core::intent::{fold_vietnamese_ascii, parse_command_intent, ParsedIntent};
 use drive_core::models::{
-    HealthStatus, JobRequest, LinkType, MoveMode, RelocatedItem, VerifyLevel,
+    HealthStatus, JobRequest, JobStatus, LinkType, MoveMode, RelocatedItem, VerifyLevel,
 };
 use drive_core::security::{
     dpapi_seal, dpapi_unseal, DpapiIntegrityKey, ExecutionTokenManager,
@@ -833,4 +834,114 @@ fn test_intent_v4_unknown_suggests_new_v4_commands() {
         }
         other => panic!("Expected Unknown, got {other:?}"),
     }
+}
+
+#[test]
+fn test_steam_vdf_apps_migration_and_sqlite_audit_history_with_purge() {
+    let tmp = TempDir::new().expect("tempdir");
+    let db = Database::open(tmp.path().join("state.db")).expect("db");
+
+    let old_lib = tmp.path().join("OldSteam");
+    let old_sa = old_lib.join("steamapps");
+    let src_game = old_sa.join("common").join("Texas Hold'em Poker Pokerist");
+    let (_pak, expected_hash) = create_sample_game_tree(&src_game, "poker");
+
+    let existing_dst_lib = tmp.path().join("ExistingGamesLib");
+    let vdf_path = old_sa.join("libraryfolders.vdf");
+    let old_lib_esc = old_lib.to_string_lossy().replace('\\', "\\\\");
+    let dst_lib_esc = existing_dst_lib.to_string_lossy().replace('\\', "\\\\");
+    fs::write(
+        &vdf_path,
+        format!(
+            "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{old_lib_esc}\"\n\t\t\"apps\"\n\t\t{{\n\t\t\t\"228980\"\t\t\"25674515\"\n\t\t\t\"3174070\"\t\t\"481770390\"\n\t\t}}\n\t}}\n\t\"1\"\n\t{{\n\t\t\"path\"\t\t\"{dst_lib_esc}\"\n\t\t\"label\"\t\t\"DriveShift\"\n\t}}\n}}\n"
+        ),
+    )
+    .unwrap();
+
+    let acf_path = old_sa.join("appmanifest_3174070.acf");
+    fs::write(
+        &acf_path,
+        "\"AppState\"\n{\n\t\"appid\"\t\t\"3174070\"\n\t\"name\"\t\t\"Texas Hold'em Poker: Pokerist\"\n\t\"installdir\"\t\t\"Texas Hold'em Poker Pokerist\"\n}\n",
+    )
+    .unwrap();
+
+    // 1. Relocate with keep_source_backup = true (matches default GameRelocatorPage UI!)
+    let cancel = Arc::new(AtomicBool::new(false));
+    let req = GameRelocateRequest {
+        game_id: "steam-3174070".into(),
+        platform: GamePlatform::Steam,
+        install_path: src_game.to_string_lossy().into_owned(),
+        manifest_path: Some(acf_path.to_string_lossy().into_owned()),
+        app_id: "3174070".into(),
+        target_root: existing_dst_lib.to_string_lossy().into_owned(),
+        launcher_registry_path: Some(vdf_path.to_string_lossy().into_owned()),
+        keep_source_backup: true,
+    };
+    let outcome = relocate_game_native(&req, &cancel);
+    let job_id = record_game_relocation_audit(&db, &req, &outcome).expect("record audit");
+    let res = outcome.expect("relocate steam game");
+
+    // 2. Verify BLAKE3 target integrity & backup folder created
+    let moved_pak = Path::new(&res.new_path)
+        .join("Content")
+        .join("Paks")
+        .join("poker.pak");
+    assert_eq!(hash_file(&moved_pak), expected_hash);
+    let bak_dir = Path::new(res.kept_backup_path.as_deref().expect("backup path"));
+    assert!(bak_dir.is_dir(), "Backup folder must exist when keep_source_backup=true");
+
+    // 3. Verify libraryfolders.vdf removed 3174070 from library "0" and added it under library "1"!
+    let vdf_after = fs::read_to_string(&vdf_path).unwrap();
+    assert_eq!(
+        vdf_after.matches("\"3174070\"").count(),
+        1,
+        "AppID 3174070 must appear exactly once (only in destination library): {vdf_after}"
+    );
+    let pos_dst = vdf_after.find("ExistingGamesLib").expect("dst lib present");
+    let pos_app = vdf_after.find("\"3174070\"").expect("appid present");
+    assert!(
+        pos_app > pos_dst,
+        "AppID 3174070 must now live inside ExistingGamesLib block: {vdf_after}"
+    );
+    assert!(
+        vdf_after.contains("\"228980\""),
+        "Unrelated apps in old library must be preserved"
+    );
+
+    // Idempotency check: re-running VDF sync makes zero duplicate changes
+    assert!(
+        sync_steam_library_vdf_for_move(&vdf_path, &existing_dst_lib, "3174070", res.bytes_moved)
+            .expect("idempotent sync")
+            .is_none()
+    );
+
+    // 4. Verify SQLite history recorded SAFETY_HOLD with backup_temp_path, and 1-click purge cleans it!
+    let job = db.get_job(&job_id).expect("job exists");
+    assert_eq!(job.status, JobStatus::SafetyHold);
+    assert_eq!(job.verify_level, VerifyLevel::Blake3);
+    assert_eq!(job.total_files, 2);
+    assert_eq!(job.total_bytes, res.bytes_moved);
+    assert_eq!(job.backup_temp_path.as_deref(), res.kept_backup_path.as_deref());
+
+    let engine = TransferEngine::new(db.clone());
+    let freed = engine
+        .purge_safety_backup(&job_id)
+        .expect("purge game backup");
+    assert_eq!(freed, res.bytes_moved);
+    assert!(!bak_dir.exists(), "Purge must cleanly remove ._driveshift_game_bak");
+    assert_eq!(db.get_job(&job_id).unwrap().status, JobStatus::Completed);
+
+    // 5. Attempting overlapping move onto itself must be blocked AND logged as BLOCKED in history
+    let overlap_req = GameRelocateRequest {
+        install_path: res.new_path.clone(),
+        manifest_path: res.manifest_updated_path.clone(),
+        ..req
+    };
+    let overlap_outcome = relocate_game_native(&overlap_req, &cancel);
+    assert!(overlap_outcome.is_err());
+    let blocked_job_id =
+        record_game_relocation_audit(&db, &overlap_req, &overlap_outcome).expect("audit blocked");
+    let blocked_job = db.get_job(&blocked_job_id).unwrap();
+    assert_eq!(blocked_job.status, JobStatus::Blocked);
+    assert!(blocked_job.error_message.is_some());
 }

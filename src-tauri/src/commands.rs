@@ -29,6 +29,7 @@ use drive_core::error::DriveShiftError;
 use drive_core::game_relocator::{
     collect_game_catalog_paths as core_collect_game_catalog_paths,
     discover_installed_games as core_discover_installed_games,
+    record_game_relocation_audit as core_record_game_relocation_audit,
     relocate_game_native as core_relocate_game_native, GameDiscoveryReport, GameRelocateRequest,
     GameRelocateResult,
 };
@@ -1586,11 +1587,17 @@ pub async fn relocate_game_native(
 
     let cancel = Arc::new(AtomicBool::new(false));
     state.set_game_cancel(Some(cancel.clone()));
+    let db = state.db.clone();
+    let req_for_audit = request.clone();
 
-    let res = tokio::task::spawn_blocking(move || core_relocate_game_native(&request, &cancel))
-        .await
-        .map_err(|e| CommandError::from(e.to_string()))
-        .and_then(|r| r.map_err(CommandError::from));
+    let res = tokio::task::spawn_blocking(move || {
+        let outcome = core_relocate_game_native(&request, &cancel);
+        let _ = core_record_game_relocation_audit(&db, &req_for_audit, &outcome);
+        outcome
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
 
     state.set_game_cancel(None);
     res
@@ -2360,6 +2367,346 @@ pub async fn run_winget_upgrades(
     .and_then(|r| r.map_err(CommandError::from));
     state.set_winget_cancel(None);
     res
+}
+
+// ============================================================================
+// DriveShift v5.0 Phase 5.4: Safe Vault, File Shredder, DNS Guard,
+// Smart Drive Optimize, Hardware/Driver Health & Live System Monitor
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedShredInspection {
+    pub inspection: drive_core::shredder::ShredInspection,
+    pub action_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[tauri::command]
+pub async fn get_safe_vault_status(
+    state: State<'_, AppState>,
+) -> Result<drive_core::safe_vault::SafeVaultStatus, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || drive_core::safe_vault::get_safe_vault_status(&db))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn assess_vault_password_strength(
+    password: String,
+) -> Result<drive_core::safe_vault::PasswordStrengthReport, CommandError> {
+    Ok(drive_core::safe_vault::assess_password_strength(&password))
+}
+
+#[tauri::command]
+pub async fn init_safe_vault_password(
+    state: State<'_, AppState>,
+    password: String,
+) -> Result<drive_core::safe_vault::VaultInitResult, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        drive_core::safe_vault::init_safe_vault_master_password(&db, &password)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn reset_vault_password_with_recovery(
+    state: State<'_, AppState>,
+    recovery_key: String,
+    new_password: String,
+) -> Result<drive_core::safe_vault::VaultInitResult, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        drive_core::safe_vault::reset_vault_password_with_recovery_key(
+            &db,
+            &recovery_key,
+            &new_password,
+        )
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn quick_lock_folder(
+    state: State<'_, AppState>,
+    folder_path: String,
+    password: String,
+) -> Result<drive_core::safe_vault::SafeVaultEntry, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        drive_core::safe_vault::quick_lock_folder(&db, Path::new(&folder_path), &password)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn quick_unlock_folder(
+    state: State<'_, AppState>,
+    entry_id: String,
+    password: String,
+) -> Result<drive_core::safe_vault::SafeVaultEntry, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        drive_core::safe_vault::quick_unlock_folder(&db, &entry_id, &password)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn encrypt_file_to_vault(
+    state: State<'_, AppState>,
+    file_path: String,
+    vault_dir: Option<String>,
+    password: String,
+    delete_original: bool,
+) -> Result<drive_core::safe_vault::VaultEncryptResult, CommandError> {
+    let db = state.db.clone();
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_vault_cancel(Some(cancel.clone()));
+    let res = tokio::task::spawn_blocking(move || {
+        drive_core::safe_vault::encrypt_file_to_vault(
+            &db,
+            Path::new(&file_path),
+            vault_dir.as_deref().map(Path::new),
+            &password,
+            delete_original,
+            Some(&cancel),
+        )
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+    state.set_vault_cancel(None);
+    res
+}
+
+#[tauri::command]
+pub async fn cancel_vault_operation(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    Ok(state.trigger_vault_cancel())
+}
+
+#[tauri::command]
+pub async fn decrypt_file_from_vault(
+    state: State<'_, AppState>,
+    entry_id: String,
+    password: String,
+    dest_override: Option<String>,
+    remove_vault_file: bool,
+) -> Result<drive_core::safe_vault::VaultDecryptResult, CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        drive_core::safe_vault::decrypt_file_from_vault(
+            &db,
+            &entry_id,
+            &password,
+            dest_override.as_deref().map(Path::new),
+            remove_vault_file,
+        )
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn delete_vault_entry_record(
+    state: State<'_, AppState>,
+    entry_id: String,
+    force: bool,
+) -> Result<(), CommandError> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        drive_core::safe_vault::delete_vault_entry_record(&db, &entry_id, force)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn inspect_shred_targets(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Result<SignedShredInspection, CommandError> {
+    let inspection =
+        tokio::task::spawn_blocking(move || drive_core::shredder::inspect_shred_targets(&paths))
+            .await
+            .map_err(|e| CommandError::from(e.to_string()))?
+            .map_err(CommandError::from)?;
+
+    let issued = state
+        .token_manager
+        .issue_catalog_token("SHRED_FILES", &inspection.allowed_paths);
+
+    Ok(SignedShredInspection {
+        inspection,
+        action_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
+}
+
+#[tauri::command]
+pub async fn shred_files_secure(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    passes: u8,
+    action_token: String,
+) -> Result<drive_core::shredder::ShredResult, CommandError> {
+    if paths.is_empty() {
+        return Err(CommandError::from(DriveShiftError::Blocked {
+            code: "EMPTY_SELECTION".into(),
+            reason: "Chưa chọn tệp hoặc thư mục nào để hủy.".into(),
+        }));
+    }
+    state
+        .token_manager
+        .verify_catalog_subset_token(&action_token, "SHRED_FILES", &paths)
+        .map_err(CommandError::from)?;
+
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_shredder_cancel(Some(cancel.clone()));
+    let res = tokio::task::spawn_blocking(move || {
+        drive_core::shredder::shred_files_secure(&paths, passes, Some(&cancel))
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+    state.set_shredder_cancel(None);
+    res
+}
+
+#[tauri::command]
+pub async fn cancel_shredder(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    Ok(state.trigger_shredder_cancel())
+}
+
+#[tauri::command]
+pub async fn inspect_dns_status(
+) -> Result<drive_core::network_dns::DnsStatusReport, CommandError> {
+    tokio::task::spawn_blocking(drive_core::network_dns::inspect_dns_status)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn flush_dns_cache() -> Result<drive_core::network_dns::DnsFlushResult, CommandError> {
+    tokio::task::spawn_blocking(drive_core::network_dns::flush_dns_cache)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn apply_clean_dns_preset(
+    adapter_name: String,
+    preset: drive_core::network_dns::DnsPreset,
+) -> Result<drive_core::network_dns::DnsApplyResult, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        drive_core::network_dns::apply_clean_dns_preset(&adapter_name, preset)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn inspect_drive_dirty_and_health(
+) -> Result<drive_core::disk_driver::DriveAndSecurityHealthReport, CommandError> {
+    tokio::task::spawn_blocking(drive_core::disk_driver::inspect_drive_dirty_and_health)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn optimize_drive_smart(
+    drive_letter: String,
+) -> Result<drive_core::disk_driver::DriveOptimizeResult, CommandError> {
+    let ch = drive_letter
+        .trim()
+        .chars()
+        .next()
+        .ok_or_else(|| CommandError::from("Thiếu ký tự ổ đĩa.".to_string()))?;
+    tokio::task::spawn_blocking(move || drive_core::disk_driver::optimize_drive_smart(ch))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn inspect_hardware_health(
+) -> Result<drive_core::disk_driver::HardwareDriverReport, CommandError> {
+    tokio::task::spawn_blocking(drive_core::disk_driver::inspect_hardware_health)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn export_driver_backup(
+    dest_dir: Option<String>,
+) -> Result<drive_core::disk_driver::DriverBackupResult, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        drive_core::disk_driver::export_driver_backup(dest_dir.as_deref().map(Path::new))
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn sample_live_system_metrics(
+) -> Result<drive_core::sys_monitor::LiveSystemSnapshot, CommandError> {
+    tokio::task::spawn_blocking(drive_core::sys_monitor::sample_live_system_metrics)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn throttle_process_ecoqos(
+    pid: u32,
+    enable: bool,
+) -> Result<drive_core::sys_monitor::EcoQosToggleResult, CommandError> {
+    tokio::task::spawn_blocking(move || drive_core::sys_monitor::throttle_process_ecoqos(pid, enable))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn list_recycle_bin_recent(
+    limit: Option<usize>,
+) -> Result<Vec<drive_core::sys_monitor::RecycledItemSummary>, CommandError> {
+    let lim = limit.unwrap_or(40);
+    tokio::task::spawn_blocking(move || drive_core::sys_monitor::list_recycle_bin_recent(lim))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn restore_recycled_item(
+    i_file_path: String,
+) -> Result<drive_core::sys_monitor::RecycledRestoreResult, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        drive_core::sys_monitor::restore_recycled_item(&i_file_path)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
 }
 
 fn emit_job_outcome(

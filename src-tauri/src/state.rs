@@ -23,14 +23,20 @@ pub struct AppState {
     pub dev_artifact_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub browser_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub winget_cancel: Mutex<Option<Arc<AtomicBool>>>,
+    pub shredder_cancel: Mutex<Option<Arc<AtomicBool>>>,
+    pub vault_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub token_manager: ExecutionTokenManager,
     pub scan_cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
     pub queue_running: Arc<AtomicBool>,
     pub pending_shift_paths: Mutex<Vec<String>>,
+    pub antiads: Arc<crate::antiads::AntiAdsManager>,
 }
 
 impl AppState {
-    pub fn init(initial_shift_paths: Vec<String>) -> Result<Self, String> {
+    pub fn init(
+        initial_shift_paths: Vec<String>,
+        bench_list_dir: Option<PathBuf>,
+    ) -> Result<Self, String> {
         let db_path = resolve_db_path();
         let db = Database::open(&db_path).map_err(|e| e.to_string())?;
         // Phase 5.2 Crash Safety: automatically restore any orphaned ACTIVE boost session
@@ -43,6 +49,11 @@ impl AppState {
                 );
             }
         }
+        // Phase G (D2c / G4) + P0.6 (D6.1 / Lỗ 1): Run Anti-Ads DNS WAL crash recovery BEFORE
+        // any UI renders status. Strictly obeys L13 (never auto-enables Layer B at startup).
+        let antiads = Arc::new(crate::antiads::AntiAdsManager::init_with_startup_recovery(
+            bench_list_dir,
+        ));
         Ok(Self {
             db,
             db_path,
@@ -58,10 +69,13 @@ impl AppState {
             dev_artifact_cancel: Mutex::new(None),
             browser_cancel: Mutex::new(None),
             winget_cancel: Mutex::new(None),
+            shredder_cancel: Mutex::new(None),
+            vault_cancel: Mutex::new(None),
             token_manager: ExecutionTokenManager::default(),
             scan_cancels: Mutex::new(HashMap::new()),
             queue_running: Arc::new(AtomicBool::new(false)),
             pending_shift_paths: Mutex::new(initial_shift_paths),
+            antiads,
         })
     }
 
@@ -232,6 +246,48 @@ impl AppState {
     pub fn trigger_winget_cancel(&self) -> bool {
         let guard = self
             .winget_cancel
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(ref flag) = *guard {
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_shredder_cancel(&self, cancel: Option<Arc<AtomicBool>>) {
+        let mut guard = self
+            .shredder_cancel
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        *guard = cancel;
+    }
+
+    pub fn trigger_shredder_cancel(&self) -> bool {
+        let guard = self
+            .shredder_cancel
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(ref flag) = *guard {
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_vault_cancel(&self, cancel: Option<Arc<AtomicBool>>) {
+        let mut guard = self
+            .vault_cancel
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        *guard = cancel;
+    }
+
+    pub fn trigger_vault_cancel(&self) -> bool {
+        let guard = self
+            .vault_cancel
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         if let Some(ref flag) = *guard {

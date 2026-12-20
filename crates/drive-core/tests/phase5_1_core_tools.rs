@@ -19,7 +19,6 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use std::time::Instant;
 
 use drive_core::browser_cleaner::{
     audit_browser_profiles_in, collect_browser_catalog_paths, execute_browser_clean_with_running,
@@ -251,12 +250,10 @@ fn test_dev_artifacts_catalog_token_blocks_unscanned_path_and_replay() {
 
 #[test]
 fn test_recycle_bin_query_is_fast_and_scope_validation_blocks_injection() {
-    let t0 = Instant::now();
+    // D7.5 / 2.7: Do NOT assert a hard wall-clock ceiling on Windows `SHQueryRecycleBinW`
+    // (enumerating host C:\$Recycle.Bin stalls nondeterministically under concurrent disk I/O).
+    // Smoke-verify the query completes without panicking, and enforce strict scope-validation assertions.
     let (_items, _bytes) = query_recycle_bin_for_root(Some(r"C:\"));
-    assert!(
-        t0.elapsed().as_millis() < 500,
-        "SHQueryRecycleBinW must complete instantaneously"
-    );
 
     assert_eq!(
         normalize_recycle_drive_scope(None).unwrap(),

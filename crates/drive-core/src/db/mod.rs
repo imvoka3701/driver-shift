@@ -168,6 +168,29 @@ CREATE TABLE IF NOT EXISTS install_manifests (
     created_reg_keys_json   TEXT NOT NULL,
     installed_at            TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS safe_vault_config (
+    id                  TEXT PRIMARY KEY NOT NULL,
+    pw_salt_b64         TEXT NOT NULL,
+    pw_nonce_b64        TEXT NOT NULL,
+    pw_wrapped_mvk_b64  TEXT NOT NULL,
+    rk_salt_b64         TEXT NOT NULL,
+    rk_nonce_b64        TEXT NOT NULL,
+    rk_wrapped_mvk_b64  TEXT NOT NULL,
+    created_at          TEXT NOT NULL,
+    updated_at          TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS safe_vault_entries (
+    id               TEXT PRIMARY KEY NOT NULL,
+    mode             TEXT NOT NULL,
+    original_path    TEXT NOT NULL,
+    vault_path       TEXT NOT NULL,
+    size_bytes       INTEGER NOT NULL,
+    blake3_original  TEXT,
+    status           TEXT NOT NULL,
+    locked_at        TEXT NOT NULL
+);
 "#;
 
 #[derive(Clone)]
@@ -1371,12 +1394,193 @@ impl Database {
         conn.execute("DELETE FROM install_manifests WHERE id = ?1", params![id])?;
         Ok(())
     }
+
+    // -------------------------------------------------------------------------
+    // Phase 5.4: Safe Vault (Master Key Wrapping & Locked/Encrypted Entries)
+    // -------------------------------------------------------------------------
+
+    pub fn get_safe_vault_config(&self) -> Result<Option<SafeVaultConfigRow>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, pw_salt_b64, pw_nonce_b64, pw_wrapped_mvk_b64,
+                    rk_salt_b64, rk_nonce_b64, rk_wrapped_mvk_b64, created_at, updated_at
+             FROM safe_vault_config
+             WHERE id = 'primary'
+             LIMIT 1",
+        )?;
+        let row = stmt
+            .query_row([], |r| {
+                Ok(SafeVaultConfigRow {
+                    id: r.get(0)?,
+                    pw_salt_b64: r.get(1)?,
+                    pw_nonce_b64: r.get(2)?,
+                    pw_wrapped_mvk_b64: r.get(3)?,
+                    rk_salt_b64: r.get(4)?,
+                    rk_nonce_b64: r.get(5)?,
+                    rk_wrapped_mvk_b64: r.get(6)?,
+                    created_at: r.get(7)?,
+                    updated_at: r.get(8)?,
+                })
+            })
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn upsert_safe_vault_config(&self, cfg: &SafeVaultConfigRow) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO safe_vault_config
+                (id, pw_salt_b64, pw_nonce_b64, pw_wrapped_mvk_b64,
+                 rk_salt_b64, rk_nonce_b64, rk_wrapped_mvk_b64, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT(id) DO UPDATE SET
+                pw_salt_b64 = excluded.pw_salt_b64,
+                pw_nonce_b64 = excluded.pw_nonce_b64,
+                pw_wrapped_mvk_b64 = excluded.pw_wrapped_mvk_b64,
+                rk_salt_b64 = excluded.rk_salt_b64,
+                rk_nonce_b64 = excluded.rk_nonce_b64,
+                rk_wrapped_mvk_b64 = excluded.rk_wrapped_mvk_b64,
+                updated_at = excluded.updated_at",
+            params![
+                cfg.id,
+                cfg.pw_salt_b64,
+                cfg.pw_nonce_b64,
+                cfg.pw_wrapped_mvk_b64,
+                cfg.rk_salt_b64,
+                cfg.rk_nonce_b64,
+                cfg.rk_wrapped_mvk_b64,
+                cfg.created_at,
+                cfg.updated_at
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn insert_safe_vault_entry(&self, rec: &NewSafeVaultEntry<'_>) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO safe_vault_entries
+                (id, mode, original_path, vault_path, size_bytes, blake3_original, status, locked_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                rec.id,
+                rec.mode,
+                rec.original_path,
+                rec.vault_path,
+                rec.size_bytes as i64,
+                rec.blake3_original,
+                rec.status,
+                rec.locked_at
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_safe_vault_entries(&self) -> Result<Vec<SafeVaultEntryRow>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, mode, original_path, vault_path, size_bytes, blake3_original, status, locked_at
+             FROM safe_vault_entries
+             ORDER BY locked_at DESC",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(SafeVaultEntryRow {
+                    id: r.get(0)?,
+                    mode: r.get(1)?,
+                    original_path: r.get(2)?,
+                    vault_path: r.get(3)?,
+                    size_bytes: r.get::<_, i64>(4)?.max(0) as u64,
+                    blake3_original: r.get(5)?,
+                    status: r.get(6)?,
+                    locked_at: r.get(7)?,
+                })
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn get_safe_vault_entry(&self, id: &str) -> Result<Option<SafeVaultEntryRow>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, mode, original_path, vault_path, size_bytes, blake3_original, status, locked_at
+             FROM safe_vault_entries
+             WHERE id = ?1
+             LIMIT 1",
+        )?;
+        let row = stmt
+            .query_row(params![id], |r| {
+                Ok(SafeVaultEntryRow {
+                    id: r.get(0)?,
+                    mode: r.get(1)?,
+                    original_path: r.get(2)?,
+                    vault_path: r.get(3)?,
+                    size_bytes: r.get::<_, i64>(4)?.max(0) as u64,
+                    blake3_original: r.get(5)?,
+                    status: r.get(6)?,
+                    locked_at: r.get(7)?,
+                })
+            })
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn update_safe_vault_entry_status(&self, id: &str, status: &str) -> Result<()> {
+        let conn = self.lock();
+        conn.execute(
+            "UPDATE safe_vault_entries SET status = ?1 WHERE id = ?2",
+            params![status, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_safe_vault_entry(&self, id: &str) -> Result<()> {
+        let conn = self.lock();
+        conn.execute("DELETE FROM safe_vault_entries WHERE id = ?1", params![id])?;
+        Ok(())
+    }
 }
 
 pub type ActiveBoostSessionRow = (String, String, Option<String>, String, String);
 pub type BoostSessionDbRow = (String, String, Option<String>, String, String, String);
 pub type RegistrySnapshotDbRow = (String, String, String, usize, String, Option<String>);
 pub type InstallManifestDbRow = (String, String, String, String, String, String, String);
+
+#[derive(Debug, Clone)]
+pub struct SafeVaultConfigRow {
+    pub id: String,
+    pub pw_salt_b64: String,
+    pub pw_nonce_b64: String,
+    pub pw_wrapped_mvk_b64: String,
+    pub rk_salt_b64: String,
+    pub rk_nonce_b64: String,
+    pub rk_wrapped_mvk_b64: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct SafeVaultEntryRow {
+    pub id: String,
+    pub mode: String,
+    pub original_path: String,
+    pub vault_path: String,
+    pub size_bytes: u64,
+    pub blake3_original: Option<String>,
+    pub status: String,
+    pub locked_at: String,
+}
+
+pub struct NewSafeVaultEntry<'a> {
+    pub id: &'a str,
+    pub mode: &'a str,
+    pub original_path: &'a str,
+    pub vault_path: &'a str,
+    pub size_bytes: u64,
+    pub blake3_original: Option<&'a str>,
+    pub status: &'a str,
+    pub locked_at: &'a str,
+}
 
 pub struct NewInstallManifest<'a> {
     pub id: &'a str,
