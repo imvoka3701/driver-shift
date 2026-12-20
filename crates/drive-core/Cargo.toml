@@ -7,19 +7,41 @@ license.workspace = true
 description = "Core zero-data-loss file/folder relocation engine for DriveShift (Windows 10/11)"
 
 [dependencies]
+adblock.workspace = true
+argon2.workspace = true
+async-trait.workspace = true
 base64.workspace = true
 blake3.workspace = true
+bytes.workspace = true
+chacha20poly1305.workspace = true
 chrono.workspace = true
+flate2.workspace = true
+hickory-proto.workspace = true
+hickory-resolver.workspace = true
+hickory-server.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
 image.workspace = true
 junction.workspace = true
 kamadak-exif.workspace = true
+once_cell.workspace = true
 rayon.workspace = true
+rcgen.workspace = true
 rusqlite.workspace = true
+rustls.workspace = true
+rustls-pki-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+webpki-roots.workspace = true
+zeroize.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true

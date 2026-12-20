@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "description": "Default DriveShift Anti-Ads never-block / MITM-bypass domains (Vietnamese banks, e-wallets, payment gateways, OS updates, game launchers with certificate pinning).",
+  "domains": [
+    "*.bank",
+    "*.gov",
+    "*.gov.vn",
+    "*.vietcombank.com.vn",
+    "*.techcombank.com.vn",
+    "*.bidv.com.vn",
+    "*.vietinbank.vn",
+    "*.mbbank.com.vn",
+    "*.acb.com.vn",
+    "*.vpbank.com.vn",
+    "*.tpb.vn",
+    "*.sacombank.com.vn",
+    "*.momo.vn",
+    "*.zalopay.vn",
+    "*.vnpay.vn",
+    "*.napas.com.vn",
+    "*.paypal.com",
+    "*.stripe.com",
+    "*.windowsupdate.com",
+    "*.update.microsoft.com",
+    "*.steampowered.com",
+    "*.steamcontent.com",
+    "*.riotgames.com"
+  ]
+}

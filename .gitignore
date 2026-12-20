@@ -33,3 +33,8 @@ Thumbs.db
 # Private local security specs & red-team attack tests (never publish)
 docs/security-private/
 crates/drive-core/tests/phase0_security_and_autopilot.rs
+
+# Anti-Ads Extension signing private keys & Chromium unpacked runtime index cache (NEVER commit)
+extensions/antiads-chromium/keys/private-key.pem
+extensions/antiads-chromium/keys/*.pem
+extensions/antiads-chromium/_metadata/

@@ -1,0 +1,41 @@
+[Adblock Plus 2.0]
+! Title: DriveShift Anti-Ads Baseline Filter List (Offline / Self-Test)
+! Version: 4.1.0
+! License: MIT (self-authored minimal baseline rules for DriveShift; full third-party lists such as EasyList/EasyPrivacy/uAssets are downloaded at runtime per D6)
+! Note: NEVER block shared playback/asset domains (googlevideo.com, ytimg.com, gstatic.com, fonts.googleapis.com).
+
+! --- Web Ads ---
+||doubleclick.net^
+||googlesyndication.com^
+||adservice.google.com^
+||taboola.com^
+||outbrain.com^
+||admicro.vn^
+||popads.net^
+
+! --- YouTube Ad Telemetry & Ad Unit Endpoints (never touches googlevideo.com) ---
+||youtube.com/pagead/
+||youtube.com/api/stats/ads
+||youtube.com/ptracking
+
+! --- Trackers ---
+||google-analytics.com^
+||connect.facebook.net/*/fbevents.js
+||hotjar.com^
+||mixpanel.com^
+||scorecardresearch.com^
+||analytics.tiktok.com^
+
+! --- Neutral Redirect Rules (prevent page breakage when ad SDK is expected) ---
+||imasdk.googleapis.com/js/sdkloader/ima3.js$script,redirect=noopjs
+||pixel.adsafeprotected.com^$image,redirect=1x1.gif
+
+! --- Explicit Exception (`@@`) Examples ---
+@@||securepubads.g.doubleclick.net/allowed-healthcheck.js
+@@||trusted-consent.example.com^
+
+! --- Cosmetic Element Hiding Examples ---
+youtube.com##ytd-ad-slot-renderer
+youtube.com##ytd-banner-promo-renderer
+youtube.com###masthead-ad
+##.adsbygoogle

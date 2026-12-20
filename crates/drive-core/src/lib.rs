@@ -13,6 +13,7 @@
 //! - Drive Growth Timeline (SQLite folder snapshots & signed growth delta reports)
 //! - Per-user (`HKCU`) Windows Explorer right-click Context Menu integration (`asInvoker`)
 
+pub mod antiads;
 pub mod autopilot;
 pub mod boost;
 pub mod browser_cleaner;
@@ -21,6 +22,7 @@ pub mod compactor;
 pub mod db;
 pub mod dedup;
 pub mod dev_artifacts;
+pub mod disk_driver;
 pub mod engine;
 pub mod error;
 pub mod game_relocator;
@@ -29,14 +31,18 @@ pub mod intent;
 pub mod leftovers;
 pub mod media_dedup;
 pub mod models;
+pub mod network_dns;
 pub mod presets;
 pub mod recycle_mgr;
+pub mod safe_vault;
 pub mod safety;
 pub mod scanner;
 pub mod security;
+pub mod shredder;
 pub mod solver;
 pub mod space_audit;
 pub mod startup_mgr;
+pub mod sys_monitor;
 pub mod system_repair;
 pub mod uninstaller;
 pub mod unlocker;
