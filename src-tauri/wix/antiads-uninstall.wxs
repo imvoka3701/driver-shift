@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <!-- P5.2 / D6.3: Clean uninstall hook for DriveShift Anti-Ads -->
+    <ComponentGroup Id="AntiAdsUninstallCleanupGroup" Directory="INSTALLDIR">
+      <Component Id="AntiAdsUninstallRegistryCleanup" Guid="7C5A8F1E-4B9D-46E2-A1C3-9E04D2F7B81A">
+        <!-- Pure HKCU component (passes ICE38/ICE57 in perMachine MSI) -->
+        <RegistryValue
+          Root="HKCU"
+          Key="Software\DriveShift\AntiAds"
+          Name="UninstallHooksRegistered"
+          Type="integer"
+          Value="1"
+          KeyPath="yes" />
+        <RemoveRegistryKey
+          Id="RemoveDriveShiftAntiAdsKey"
+          Root="HKCU"
+          Key="Software\DriveShift\AntiAds"
+          Action="removeOnUninstall" />
+        <!-- Declarative removal of Chrome / Edge / Firefox HKCU Native Messaging Host keys -->
+        <RemoveRegistryKey
+          Id="RemoveChromeNativeHostKey"
+          Root="HKCU"
+          Key="Software\Google\Chrome\NativeMessagingHosts\com.driveshift.antiads"
+          Action="removeOnUninstall" />
+        <RemoveRegistryKey
+          Id="RemoveEdgeNativeHostKey"
+          Root="HKCU"
+          Key="Software\Microsoft\Edge\NativeMessagingHosts\com.driveshift.antiads"
+          Action="removeOnUninstall" />
+        <RemoveRegistryKey
+          Id="RemoveFirefoxNativeHostKey"
+          Root="HKCU"
+          Key="Software\Mozilla\NativeMessagingHosts\com.driveshift.antiads"
+          Action="removeOnUninstall" />
+        <RemoveRegistryValue
+          Id="RemoveWatchdogBootCheckRunValue"
+          Root="HKCU"
+          Key="Software\Microsoft\Windows\CurrentVersion\Run"
+          Name="DriveShiftProxyWatchdog" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- P5.2: Explicit notice that browser extensions cannot be auto-removed by MSI -->
+    <Property
+      Id="ANTIADS_EXTENSION_UNINSTALL_NOTICE"
+      Value="DriveShift Anti-Ads browser extensions cannot be removed automatically by MSI. Please remove 'DriveShift Anti-Ads' manually in chrome://extensions, edge://extensions, or about:addons." />
+
+    <!-- P5.2: Invoke driveshift-app.exe -\-antiads-uninstall-cleanup before RemoveFiles on full uninstall
+         to clean HKCU native host keys, nm manifests, ruleset caches, leftover WAL, and startup shortcuts. -->
+    <CustomAction
+      Id="AntiAdsUninstallCleanup"
+      FileKey="Path"
+      ExeCommand="--antiads-uninstall-cleanup"
+      Execute="deferred"
+      Impersonate="yes"
+      Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="AntiAdsUninstallCleanup" Before="RemoveFiles">
+        <![CDATA[(REMOVE="ALL") AND NOT UPGRADINGPRODUCTCODE]]>
+      </Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

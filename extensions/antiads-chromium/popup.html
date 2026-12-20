@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DriveShift Anti-Ads</title>
+    <style>
+      body {
+        width: 340px;
+        margin: 0;
+        padding: 14px;
+        font-family: "Segoe UI", system-ui, sans-serif;
+        background: #f6f4ef;
+        color: #1c1917;
+      }
+      .hdr {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+      h1 {
+        font-size: 15px;
+        margin: 0;
+      }
+      .ver {
+        font-size: 12px;
+        color: #78716c;
+      }
+      .card {
+        background: #ffffff;
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+      }
+      .toggle-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+      }
+      .toggle-btn {
+        border: 0;
+        border-radius: 8px;
+        padding: 7px 14px;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        color: #ffffff;
+        background: #ea580c;
+      }
+      .toggle-btn.off {
+        background: #78716c;
+      }
+      .toggle-btn:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+      .err-box {
+        display: none;
+        margin-top: 8px;
+        padding: 6px 8px;
+        border-radius: 6px;
+        background: #fef2f2;
+        color: #b91c1c;
+        font-size: 11.5px;
+      }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        padding: 3.5px 0;
+      }
+      .val {
+        font-weight: 600;
+        text-align: right;
+      }
+      .tag {
+        font-weight: 600;
+        color: #ea580c;
+      }
+      .tag.muted {
+        color: #78716c;
+      }
+      .mono {
+        font-family: Consolas, monospace;
+        font-size: 10.5px;
+        word-break: break-all;
+        color: #57534e;
+      }
+      .note {
+        font-size: 11px;
+        color: #78716c;
+        margin-top: 4px;
+        line-height: 1.35;
+      }
+      .mini-btn {
+        border: 0;
+        border-radius: 6px;
+        padding: 3px 8px;
+        font-size: 11px;
+        background: #e7e5e4;
+        color: #1c1917;
+        cursor: pointer;
+      }
+      #dev-card {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="hdr">
+      <h1>DriveShift Anti-Ads</h1>
+      <span class="ver" id="ext-ver">v0.1.0</span>
+    </div>
+
+    <div class="card">
+      <div class="toggle-row">
+        <div>
+          <div style="font-size: 13px; font-weight: 600">Lớp D (Extension MV3)</div>
+          <div class="note" id="layer-d-state" style="margin-top: 2px">Đang đọc trạng thái…</div>
+        </div>
+        <button id="master-toggle" class="toggle-btn" type="button" disabled>…</button>
+      </div>
+      <div class="err-box" id="toggle-error"></div>
+    </div>
+
+    <div class="card">
+      <div class="row"><span>Lớp A (Core Engine)</span><span class="tag muted">Chưa nối (B5)</span></div>
+      <div class="row"><span>Lớp B (DNS Loopback)</span><span class="tag muted">Chưa nối (B5)</span></div>
+    </div>
+
+    <div class="card">
+      <div class="row"><span>Rules đã nạp / kế hoạch</span><span class="val" id="rules-loaded">—</span></div>
+      <div class="row"><span>Rulesets đang bật</span><span class="val" id="rulesets-count">—</span></div>
+      <div class="row"><span>Cosmetic (CSS + :has())</span><span class="val" id="cosmetic-stats">—</span></div>
+      <div class="row"><span>Scriptlets / YT JSON Hook</span><span class="val" id="scriptlet-stats">—</span></div>
+      <div class="row"><span>Quota trống / thiếu hụt</span><span class="val" id="quota-info">—</span></div>
+      <div class="row"><span>Chế độ build</span><span class="val" id="build-mode">—</span></div>
+      <div class="note" id="prod-honesty-note">
+        Production không đếm số request DNR (chỉ dev unpacked có onRuleMatchedDebug). YouTube: không phủ SABR.
+      </div>
+    </div>
+
+    <div class="card" id="dev-card">
+      <div class="row">
+        <span>Dev matched_rules_count</span>
+        <span>
+          <strong id="dev-matched-count">0</strong>
+          <button id="dev-reset-btn" class="mini-btn" type="button">Reset</button>
+        </span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row"><span>Extension ID</span></div>
+      <div class="mono" id="ext-id">—</div>
+      <div class="row" style="margin-top: 6px"><span>Runtime limits</span></div>
+      <div class="mono" id="runtime-limits">—</div>
+    </div>
+
+    <script src="popup.js" type="module"></script>
+  </body>
+</html>

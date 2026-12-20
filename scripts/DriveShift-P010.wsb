@@ -1,0 +1,24 @@
+<Configuration>
+  <VGpu>Disable</VGpu>
+  <Networking>Enable</Networking>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>D:\DriverShift\target\release</HostFolder>
+      <SandboxFolder>C:\DriveShiftTest\bin</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>D:\DriverShift\scripts</HostFolder>
+      <SandboxFolder>C:\DriveShiftTest\scripts</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>D:\DriverShift\dist\p010-sandbox-logs</HostFolder>
+      <SandboxFolder>C:\DriveShiftTest\logs</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\DriveShiftTest\scripts\verify-p010-sandbox.ps1 -MsiPath C:\DriveShiftTest\bin\bundle\msi\DriveShift_4.1.0_x64_en-US.msi -LogOut C:\DriveShiftTest\logs\p010_sandbox_report.txt</Command>
+  </LogonCommand>
+</Configuration>

@@ -1,0 +1,80 @@
+{
+  "manifest_version": 3,
+  "name": "DriveShift Anti-Ads",
+  "version": "0.1.0",
+  "description": "DriveShift Anti-Ads — Chromium MV3 declarative network blocker (Layer D).",
+  "minimum_chrome_version": "111",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwT4lXcQzAFlFipwCY6yQRyX9d71RvbWKANmUmDosjzmgm3M+gzkXbZzuFILdXrVhJYJKxLFrAHbXHX4sL4CjjeQJnAoJXVbN2U1ORxd9NbXkI9YQz2fWgZLfcOWlr4Uu/HlGlYAI9vzyzf+YX2CDGDtSbgnwRpOoWaX/p2mYFFCXsSDwSlyOIWObnkF/NVA43p6GjeZSXSQUKtPZI9YrENDoD5qt5+F2F/nEVbgnRmjlJ9UBq3yt07Tpntx5k4RWYydPdU0Nlj7ENSH0aXywHyiAM0iUnrFqHDAWGmFIbVqGBhgh3OGBGhi5wwJUejRq8S86zuS9WlOZcn5sW0VUdwIDAQAB",
+  "permissions": [
+    "declarativeNetRequest",
+    "storage",
+    "scripting",
+    "alarms",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "DriveShift Anti-Ads",
+    "default_popup": "popup.html"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "ruleset_01_ads",
+        "enabled": true,
+        "path": "rules/01-ads.json"
+      },
+      {
+        "id": "ruleset_02a_privacy",
+        "enabled": true,
+        "path": "rules/02a-privacy.json"
+      },
+      {
+        "id": "ruleset_02b_privacy",
+        "enabled": true,
+        "path": "rules/02b-privacy.json"
+      },
+      {
+        "id": "ruleset_03_annoyances",
+        "enabled": true,
+        "path": "rules/03-annoyances.json"
+      },
+      {
+        "id": "ruleset_04_regional_vn",
+        "enabled": true,
+        "path": "rules/04-regional-vn.json"
+      },
+      {
+        "id": "ruleset_05_popups",
+        "enabled": false,
+        "path": "rules/05-popups.json"
+      },
+      {
+        "id": "ruleset_06_social",
+        "enabled": true,
+        "path": "rules/06-social.json"
+      },
+      {
+        "id": "ruleset_07_exceptions",
+        "enabled": true,
+        "path": "rules/07-exceptions.json"
+      },
+      {
+        "id": "ruleset_08_misc",
+        "enabled": true,
+        "path": "rules/08-misc.json"
+      },
+      {
+        "id": "ruleset_06_ecommerce_allow",
+        "enabled": true,
+        "path": "rules/06-ecommerce-allow.json"
+      }
+    ]
+  }
+}

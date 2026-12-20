@@ -10,6 +10,14 @@ description = "DriveShift desktop application (Tauri v2)"
 name = "driveshift_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[[bin]]
+name = "driveshift-app"
+path = "src/main.rs"
+
+[[bin]]
+name = "driveshift-watchdog"
+path = "src/bin/driveshift-watchdog.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -25,6 +33,9 @@ tauri-plugin-opener = "2"
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
-tracing.workspace = true
+tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

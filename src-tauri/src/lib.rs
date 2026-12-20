@@ -1,8 +1,9 @@
+pub mod antiads;
 mod commands;
 mod state;
 
 use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use drive_core::autopilot::{
@@ -16,10 +17,85 @@ use drive_core::win_api::single_instance::{
     acquire_single_instance, sanitize_ipc_shift_paths, InstanceAcquisition,
 };
 use state::AppState;
-use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::menu::{MenuBuilder, MenuItem, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tracing_subscriber::EnvFilter;
+
+/// Live System Tray menu handles synchronized with `AntiAdsStatus` (P3.3).
+pub struct AntiAdsTrayState {
+    handles: Mutex<Option<AntiAdsTrayHandles>>,
+}
+
+struct AntiAdsTrayHandles {
+    status_item: MenuItem<tauri::Wry>,
+    toggle_item: MenuItem<tauri::Wry>,
+}
+
+/// Formats short truthful tray status label + toggle action text from live `AntiAdsStatus`.
+pub fn format_antiads_tray_labels(status: &antiads::AntiAdsStatus) -> (String, String, String) {
+    use antiads::AntiAdsLayerState as L;
+    let ext_on = status.layer_c == L::On && status.layer_d == L::On;
+    let proxy_on = status.proxy_state == L::On && status.proxy_system_applied;
+    let short_state = match status.master {
+        L::On => {
+            if ext_on {
+                "ON (4 lớp)"
+            } else if proxy_on && status.youtube_mitm_active {
+                "ON (Web + YouTube)"
+            } else if proxy_on {
+                "ON (Web Proxy)"
+            } else {
+                "ON (Lớp A+B)"
+            }
+        }
+        L::Starting => "STARTING...",
+        L::Degraded => {
+            if ext_on {
+                "DEGRADED (Extension ON)"
+            } else {
+                "DEGRADED"
+            }
+        }
+        L::BlockedUac => "BLOCKED (UAC)",
+        L::Overridden => "OVERRIDDEN",
+        L::Error => "ERROR",
+        L::NotInstalled => "NOT_INSTALLED",
+        L::Off => {
+            if ext_on {
+                "OFF (Extension ON)"
+            } else {
+                "OFF"
+            }
+        }
+    };
+    let status_label = format!("Anti-Ads: {short_state}");
+    let toggle_label = match status.master {
+        L::On | L::Starting | L::Degraded | L::Overridden => "Tắt Anti-Ads".to_string(),
+        L::Off | L::BlockedUac | L::NotInstalled | L::Error => "Bật Anti-Ads".to_string(),
+    };
+    let tooltip = format!(
+        "DriveShift v{} — Anti-Ads: {short_state}",
+        env!("CARGO_PKG_VERSION")
+    );
+    (status_label, toggle_label, tooltip)
+}
+
+/// Pushes the latest live `AntiAdsStatus` into the Windows System Tray menu & tooltip (P3.3).
+pub fn sync_antiads_tray(app: &AppHandle, status: &antiads::AntiAdsStatus) {
+    let (status_label, toggle_label, tooltip) = format_antiads_tray_labels(status);
+    if let Some(tray_state) = app.try_state::<AntiAdsTrayState>() {
+        if let Ok(guard) = tray_state.handles.lock() {
+            if let Some(h) = guard.as_ref() {
+                let _ = h.status_item.set_text(&status_label);
+                let _ = h.toggle_item.set_text(&toggle_label);
+            }
+        }
+    }
+    if let Some(tray) = app.tray_by_id("driveshift-guardian") {
+        let _ = tray.set_tooltip(Some(&tooltip));
+    }
+}
 
 fn parse_cli_shift_paths() -> Vec<String> {
     let mut args = std::env::args().skip(1);
@@ -40,6 +116,28 @@ fn has_minimized_cli_flag() -> bool {
     std::env::args().skip(1).any(|a| a.eq_ignore_ascii_case("--minimized"))
 }
 
+/// P0.6 Lỗ 1 (2.1): Explicit `--bench-list-path <dir>` opt-in flag.
+/// Without this flag, Anti-Ads NEVER reads lists from `%TEMP%`.
+fn parse_cli_bench_list_path() -> Option<std::path::PathBuf> {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--bench-list-path" {
+            if let Some(dir) = args.next() {
+                let trimmed = dir.trim();
+                if !trimmed.is_empty() {
+                    return Some(std::path::PathBuf::from(trimmed));
+                }
+            }
+        } else if let Some(rest) = arg.strip_prefix("--bench-list-path=") {
+            let trimmed = rest.trim();
+            if !trimmed.is_empty() {
+                return Some(std::path::PathBuf::from(trimmed));
+            }
+        }
+    }
+    None
+}
+
 fn reveal_main_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
@@ -51,6 +149,11 @@ fn reveal_main_window(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     harden_process_startup();
+    // Phase G (G3): Early elevated helper dispatch (`--antiads-dns-apply`) BEFORE single-instance
+    // mutex, SQLite state open, or Tauri WebView creation.
+    if let Some(exit_code) = antiads::maybe_handle_cli_mode() {
+        std::process::exit(exit_code);
+    }
     let _ = tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
@@ -70,7 +173,8 @@ pub fn run() {
         }
     };
 
-    let app_state = match AppState::init(initial_shift_paths) {
+    let bench_list_dir = parse_cli_bench_list_path();
+    let app_state = match AppState::init(initial_shift_paths, bench_list_dir) {
         Ok(state) => state,
         Err(err) => {
             tracing::error!("Failed to initialize DriveShift SQLite state: {err}");
@@ -107,6 +211,23 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            // Phase G (G4 / D2c): Emit startup WAL recovery result (already executed in AppState::init).
+            if let Some(recovery_info) = app.state::<AppState>().antiads.startup_recovery_snapshot() {
+                let _ = app.handle().emit("antiads://recovered", &recovery_info);
+            }
+            // Phase G & P1: Start authenticated loopback IPC bridge inside live driveshift-app.exe.
+            antiads::ipc_bridge::start_ipc_bridge(app.handle().clone());
+
+            // Phase 2 (1a): Auto-register HKCU Native Messaging Host on GUI launch (zero admin,
+            // idempotent, preserves extra Store IDs) so MSI users never need any CLI step.
+            tauri::async_runtime::spawn_blocking(|| {
+                match antiads::nm_host::ensure_native_messaging_registered_for_current_exe() {
+                    Ok(true) => tracing::info!("antiads: auto-registered HKCU native messaging host"),
+                    Ok(false) => {}
+                    Err(e) => tracing::warn!("antiads: auto-register native messaging skipped: {e}"),
+                }
+            });
+
             // 0. Start silently in Windows System Tray when launched with `--minimized` (HKCU Run)
             if has_minimized_cli_flag() {
                 if let Some(win) = app.get_webview_window("main") {
@@ -126,9 +247,20 @@ pub fn run() {
                 });
             }
 
-            // 2. System Tray Guardian (always available; close-to-tray controlled by setting)
-            let show_item =
-                MenuItemBuilder::with_id("tray_show", "Open DriveShift v5.0").build(app)?;
+            // 2. System Tray Guardian + Live Anti-Ads Status/Toggle (P3.3)
+            let show_item = MenuItemBuilder::with_id(
+                "tray_show",
+                format!("Open DriveShift v{}", env!("CARGO_PKG_VERSION")),
+            )
+            .build(app)?;
+            let antiads_status_item =
+                MenuItemBuilder::with_id("tray_antiads_status", "Anti-Ads: OFF")
+                    .enabled(false)
+                    .build(app)?;
+            let antiads_toggle_item =
+                MenuItemBuilder::with_id("tray_antiads_toggle", "Bật Anti-Ads").build(app)?;
+            let antiads_open_item =
+                MenuItemBuilder::with_id("tray_open_antiads", "Mở Anti-Ads").build(app)?;
             let quick_plan = MenuItemBuilder::with_id(
                 "tray_quick_plan",
                 "Autopilot: Solve +25 GB Plan",
@@ -142,15 +274,81 @@ pub fn run() {
             let quit_item = MenuItemBuilder::with_id("tray_quit", "Quit DriveShift").build(app)?;
 
             let tray_menu = MenuBuilder::new(app)
-                .items(&[&show_item, &quick_plan, &eval_rules, &quit_item])
+                .item(&show_item)
+                .separator()
+                .item(&antiads_status_item)
+                .item(&antiads_toggle_item)
+                .item(&antiads_open_item)
+                .separator()
+                .item(&quick_plan)
+                .item(&eval_rules)
+                .separator()
+                .item(&quit_item)
                 .build()?;
 
+            app.manage(AntiAdsTrayState {
+                handles: Mutex::new(Some(AntiAdsTrayHandles {
+                    status_item: antiads_status_item,
+                    toggle_item: antiads_toggle_item,
+                })),
+            });
+
             let mut tray_builder = TrayIconBuilder::with_id("driveshift-guardian")
-                .tooltip("DriveShift v5.0 — Storage & System Optimization")
+                .tooltip(format!(
+                    "DriveShift v{} — Anti-Ads: OFF",
+                    env!("CARGO_PKG_VERSION")
+                ))
                 .menu(&tray_menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app_handle, event| match event.id().as_ref() {
                     "tray_show" => reveal_main_window(app_handle),
+                    "tray_open_antiads" => {
+                        reveal_main_window(app_handle);
+                        let _ = app_handle.emit("tray:open_antiads", ());
+                    }
+                    "tray_antiads_toggle" => {
+                        let handle = app_handle.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let state = handle.state::<AppState>();
+                            let cur = state.antiads.status().await;
+                            let is_active = matches!(
+                                cur.master,
+                                antiads::AntiAdsLayerState::On
+                                    | antiads::AntiAdsLayerState::Starting
+                                    | antiads::AntiAdsLayerState::Degraded
+                                    | antiads::AntiAdsLayerState::Overridden
+                            );
+                            if is_active {
+                                let _ = state
+                                    .antiads
+                                    .disable(
+                                        antiads::AntiAdsDisableOptions {
+                                            allow_uac: Some(false),
+                                        },
+                                        Some(&handle),
+                                    )
+                                    .await;
+                            } else {
+                                let _ = state
+                                    .antiads
+                                    .enable(
+                                        antiads::AntiAdsEnableOptions {
+                                            enable_layer_a: Some(true),
+                                            enable_layer_b: Some(false),
+                                            apply_system_dns: Some(false),
+                                            allow_uac: Some(false),
+                                            enable_local_proxy: Some(true),
+                                            apply_system_proxy: Some(true),
+                                            enable_youtube_mitm: Some(true),
+                                            install_youtube_ca: Some(true),
+                                            ..Default::default()
+                                        },
+                                        Some(&handle),
+                                    )
+                                    .await;
+                            }
+                        });
+                    }
                     "tray_quick_plan" => {
                         reveal_main_window(app_handle);
                         let _ = app_handle.emit("tray:quick_plan", 25u64);
@@ -160,6 +358,7 @@ pub fn run() {
                         let _ = app_handle.emit("tray:open_guardian", ());
                     }
                     "tray_quit" => {
+                        app_handle.state::<AppState>().antiads.emergency_restore_proxy_sync();
                         app_handle.exit(0);
                     }
                     _ => {}
@@ -179,6 +378,13 @@ pub fn run() {
                 tray_builder = tray_builder.icon(icon.clone());
             }
             let _ = tray_builder.build(app);
+
+            // Sync initial truthful Anti-Ads status (e.g., DEGRADED if unrecovered WAL needed UAC) into Tray.
+            let tray_init_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let st = tray_init_handle.state::<AppState>().antiads.status().await;
+                sync_antiads_tray(&tray_init_handle, &st);
+            });
 
             // 3. Lightweight Offline Background Guardian Thread (100% read-only, zero CPU idle)
             let bg_handle = app.handle().clone();
@@ -229,7 +435,11 @@ pub fn run() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
+            let Some(invoke) = antiads::maybe_reject_network_dns_ipc(invoke) else {
+                return true;
+            };
+            let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
             commands::get_app_info,
             commands::get_drives,
             commands::inspect_drop_fast,
@@ -352,7 +562,50 @@ pub fn run() {
             commands::check_winget_updates,
             commands::cancel_winget_operation,
             commands::run_winget_upgrades,
-        ])
+            // DriveShift v5.0 Phase 5.4: Safe Vault, File Shredder, DNS Guard,
+            // Smart Drive Optimize, Hardware/Driver Health & Live System Monitor
+            commands::get_safe_vault_status,
+            commands::assess_vault_password_strength,
+            commands::init_safe_vault_password,
+            commands::reset_vault_password_with_recovery,
+            commands::quick_lock_folder,
+            commands::quick_unlock_folder,
+            commands::encrypt_file_to_vault,
+            commands::cancel_vault_operation,
+            commands::decrypt_file_from_vault,
+            commands::delete_vault_entry_record,
+            commands::inspect_shred_targets,
+            commands::shred_files_secure,
+            commands::cancel_shredder,
+            commands::inspect_dns_status,
+            commands::flush_dns_cache,
+            commands::apply_clean_dns_preset,
+            // DriveShift Anti-Ads Phase G (P0.5) + Local Proxy / YouTube CA / Store Commands
+            antiads::antiads_status,
+            antiads::antiads_enable,
+            antiads::antiads_disable,
+            antiads::antiads_inventory,
+            antiads::antiads_diag,
+            antiads::antiads_recover_dns,
+            antiads::antiads_install_youtube_ca,
+            antiads::antiads_remove_youtube_ca,
+            antiads::antiads_proxy_self_test,
+            antiads::antiads_sync_store_extension,
+            antiads::antiads_emergency_rescue,
+            antiads::antiads_get_lists_meta,
+            antiads::antiads_update_lists_now,
+            antiads::antiads_launch_clean_media,
+            commands::inspect_drive_dirty_and_health,
+            commands::optimize_drive_smart,
+            commands::inspect_hardware_health,
+            commands::export_driver_backup,
+            commands::sample_live_system_metrics,
+            commands::throttle_process_ecoqos,
+            commands::list_recycle_bin_recent,
+            commands::restore_recycled_item,
+            ];
+            handler(invoke)
+        })
         .run(tauri::generate_context!())
         .unwrap_or_else(|err| {
             tracing::error!("Fatal Tauri runtime error: {err}");
@@ -361,4 +614,99 @@ pub fn run() {
                 &format!("DriveShift gặp lỗi khởi tạo giao diện:\n\n{err}"),
             );
         });
+    let _ = antiads::win_proxy::restore_proxy_from_wal(
+        &drive_core::antiads::config::resolve_antiads_dir(),
+    );
+}
+
+#[cfg(test)]
+mod tray_tests {
+    use super::*;
+    use crate::antiads::dns_control::DnsOwner;
+    use crate::antiads::{AntiAdsLayerState, AntiAdsStatus};
+
+    fn dummy_status(
+        master: AntiAdsLayerState,
+        layer_c: AntiAdsLayerState,
+        layer_d: AntiAdsLayerState,
+    ) -> AntiAdsStatus {
+        AntiAdsStatus {
+            master,
+            layer_a: master,
+            layer_b: master,
+            layer_c,
+            layer_d,
+            dns_owner: DnsOwner::System,
+            reason_code: None,
+            detail: String::new(),
+            pid: 1,
+            exe_path: String::new(),
+            timestamp: String::new(),
+            is_elevated: false,
+            blocking_modal: false,
+            warnings: Vec::new(),
+            port_53_shared_with: Vec::new(),
+            port_53_probe: None,
+            layer_b_bind_v4: None,
+            layer_b_bind_v6: None,
+            warp_detected: false,
+            doh_bypass_detected: false,
+            doh_warning_vi: None,
+            extension_status: None,
+            active_adapters: Vec::new(),
+            skipped_adapters: Vec::new(),
+            recovered_on_startup: None,
+            proxy_state: AntiAdsLayerState::Off,
+            proxy_addr: None,
+            proxy_system_applied: false,
+            proxy_stats: Default::default(),
+            proxy_self_test: None,
+            youtube_mitm_active: false,
+            ca_trusted: false,
+            ca_thumbprint: None,
+            ca_declined: false,
+            browsers_detected: Vec::new(),
+            store_registry_sync: Default::default(),
+            pipeline_steps: Vec::new(),
+            watchdog_active: false,
+            watchdog_pid: None,
+            tier1_enforceable_rules: 0,
+        }
+    }
+
+    #[test]
+    fn tray_labels_reflect_truthful_antiads_and_extension_states() {
+        let (s_off, t_off, tip_off) = format_antiads_tray_labels(&dummy_status(
+            AntiAdsLayerState::Off,
+            AntiAdsLayerState::NotInstalled,
+            AntiAdsLayerState::NotInstalled,
+        ));
+        assert_eq!(s_off, "Anti-Ads: OFF");
+        assert_eq!(t_off, "Bật Anti-Ads");
+        assert!(tip_off.contains("4.1.0"));
+
+        let (s_on4, t_on4, _) = format_antiads_tray_labels(&dummy_status(
+            AntiAdsLayerState::On,
+            AntiAdsLayerState::On,
+            AntiAdsLayerState::On,
+        ));
+        assert_eq!(s_on4, "Anti-Ads: ON (4 lớp)");
+        assert_eq!(t_on4, "Tắt Anti-Ads");
+
+        let (s_deg, t_deg, _) = format_antiads_tray_labels(&dummy_status(
+            AntiAdsLayerState::Degraded,
+            AntiAdsLayerState::On,
+            AntiAdsLayerState::On,
+        ));
+        assert_eq!(s_deg, "Anti-Ads: DEGRADED (Extension ON)");
+        assert_eq!(t_deg, "Tắt Anti-Ads");
+
+        let (s_uac, t_uac, _) = format_antiads_tray_labels(&dummy_status(
+            AntiAdsLayerState::BlockedUac,
+            AntiAdsLayerState::NotInstalled,
+            AntiAdsLayerState::NotInstalled,
+        ));
+        assert_eq!(s_uac, "Anti-Ads: BLOCKED (UAC)");
+        assert_eq!(t_uac, "Bật Anti-Ads");
+    }
 }
