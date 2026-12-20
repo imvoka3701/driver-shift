@@ -6,8 +6,10 @@ import {
   HardDrive,
   LayoutGrid,
   Settings,
+  ShieldCheck,
   X,
 } from "lucide-react";
+import { AntiAdsRecoveryModal } from "./components/AntiAdsRecoveryModal";
 import { CommandPalette } from "./components/CommandPalette";
 import { CrashRecoveryModal } from "./components/CrashRecoveryModal";
 import { LockResolveModal } from "./components/LockResolveModal";
@@ -17,15 +19,18 @@ import { cn } from "./lib/format";
 import { useLanguage } from "./lib/i18n";
 import { AnimatedBytesText, SPRING_SNAPPY } from "./lib/motionPresets";
 import { onNativeDragDrop, subscribeCoreEvents } from "./lib/tauri";
+import { AntiAdsPage } from "./pages/AntiAdsPage";
 import { AutopilotPage } from "./pages/AutopilotPage";
 import { CockpitPage } from "./pages/CockpitPage";
 import { GuardianPage } from "./pages/GuardianPage";
 import { VaultPage } from "./pages/VaultPage";
+import { useAntiAdsStore } from "./stores/useAntiAdsStore";
 import { useAppStore } from "./stores/useAppStore";
 import type { ActiveTab } from "./types";
 
 export default function App() {
   const activeTab = useAppStore((s) => s.activeTab);
+  const cockpitSubTab = useAppStore((s) => s.cockpitSubTab);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const bootstrap = useAppStore((s) => s.bootstrap);
   const draftCount = useAppStore((s) => s.draftQueue.length);
@@ -39,6 +44,7 @@ export default function App() {
   const toasts = useAppStore((s) => s.toasts);
   const dismissToast = useAppStore((s) => s.dismissToast);
   const drawerVisible = useAppStore((s) => s.drawerVisible);
+  const antiadsStatus = useAntiAdsStore((s) => s.status);
   const lang = useLanguage();
   const isEn = lang === "en";
   const reducedMotion = useReducedMotion();
@@ -48,7 +54,7 @@ export default function App() {
 
   useEffect(() => {
     mainScrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
-  }, [activeTab]);
+  }, [activeTab, cockpitSubTab]);
 
   const totalReclaimedBytes = relocatedItems.reduce(
     (sum, item) => sum + item.sizeBytes,
@@ -61,8 +67,14 @@ export default function App() {
     const root = document.documentElement;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
+      const forcePreviewDark =
+        typeof window !== "undefined" &&
+        !("__TAURI_INTERNALS__" in window) &&
+        new URLSearchParams(window.location.search).get("theme") === "dark";
       const dark =
-        themePref === "dark" || (themePref === "system" && mq.matches);
+        forcePreviewDark ||
+        themePref === "dark" ||
+        (themePref === "system" && mq.matches);
       root.classList.toggle("dark", dark);
     };
     apply();
@@ -74,6 +86,22 @@ export default function App() {
   useEffect(() => {
     const store = useAppStore.getState();
     void store.bootstrapApp();
+    // L13: strictly read-only status/inventory probe on startup — NEVER auto-enables Anti-Ads
+    void useAntiAdsStore.getState().loadInitial();
+
+    // Preview QA route helper (only active outside real Tauri runtime)
+    if (typeof window !== "undefined" && !("__TAURI_INTERNALS__" in window)) {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has("antiadsPreview")) {
+        store.setActiveTab("antiads");
+      } else if (params.get("tab") === "network_dns") {
+        store.setActiveTab("cockpit");
+        store.setCockpitSubTab("network_health");
+      }
+      if (params.get("theme") === "dark") {
+        document.documentElement.classList.add("dark");
+      }
+    }
 
     let unlistenEvents: (() => void) | null = null;
     let unlistenDrag: (() => void) | null = null;
@@ -130,6 +158,16 @@ export default function App() {
         st.setActiveTab("guardian");
         void st.evaluateGuardianNow(false);
       },
+      onTrayOpenAntiAds: () => {
+        useAppStore.getState().setActiveTab("antiads");
+        void useAntiAdsStore.getState().refreshStatusAndInventory();
+      },
+      onAntiAdsStatus: (status) => {
+        useAntiAdsStore.getState().applyStatusEvent(status);
+      },
+      onAntiAdsRecovered: (recovery) => {
+        useAntiAdsStore.getState().applyRecoveredEvent(recovery);
+      },
       onAutopilotProgress: (progress) => {
         useAppStore.getState().handleAutopilotProgress(progress);
       },
@@ -161,11 +199,32 @@ export default function App() {
     };
   }, []);
 
+  const antiadsDotTone: "ok" | "warn" | "danger" | undefined = (() => {
+    const m = antiadsStatus?.master;
+    if (!m || m === "OFF" || m === "NOT_INSTALLED") return undefined;
+    if (m === "ERROR") return "danger";
+    if (
+      m === "DEGRADED" ||
+      m === "BLOCKED_UAC" ||
+      m === "OVERRIDDEN" ||
+      antiadsStatus?.warp_detected
+    ) {
+      return "warn";
+    }
+    if (m === "ON") {
+      return antiadsStatus?.layer_c === "ON" && antiadsStatus?.layer_d === "ON"
+        ? "ok"
+        : "warn";
+    }
+    return undefined;
+  })();
+
   const primaryNavItems: {
     id: ActiveTab;
     label: string;
     icon: typeof HardDrive;
     badge?: number;
+    statusDot?: "ok" | "warn" | "danger";
   }[] = [
     {
       id: "autopilot",
@@ -177,6 +236,12 @@ export default function App() {
       label: isEn ? "Tools" : "Công cụ",
       icon: LayoutGrid,
       badge: draftCount,
+    },
+    {
+      id: "antiads",
+      label: isEn ? "Anti-Ads" : "Chặn QC",
+      icon: ShieldCheck,
+      statusDot: antiadsDotTone,
     },
     {
       id: "vault",
@@ -191,6 +256,7 @@ export default function App() {
     label: string;
     icon: typeof HardDrive;
     badge?: number;
+    statusDot?: "ok" | "warn" | "danger";
   }) => {
     const Icon = tab.icon;
     const active = activeTab === tab.id;
@@ -247,6 +313,17 @@ export default function App() {
           >
             {tab.badge}
           </span>
+        )}
+        {tab.statusDot && !(typeof tab.badge === "number" && tab.badge > 0) && (
+          <span
+            aria-hidden
+            className={cn(
+              "absolute right-2.5 top-2 z-20 h-[7px] w-[7px] rounded-full ring-2 ring-[var(--bg-sidebar)]",
+              tab.statusDot === "ok" && "bg-[var(--ok)]",
+              tab.statusDot === "warn" && "bg-[var(--warn)]",
+              tab.statusDot === "danger" && "bg-[var(--danger)]"
+            )}
+          />
         )}
       </button>
     );
@@ -340,6 +417,7 @@ export default function App() {
                 {activeTab === "cockpit" && (
                   <CockpitPage isDragOver={isDragOver} />
                 )}
+                {activeTab === "antiads" && <AntiAdsPage />}
                 {activeTab === "vault" && <VaultPage />}
                 {activeTab === "guardian" && <GuardianPage />}
               </motion.div>
@@ -384,6 +462,7 @@ export default function App() {
       <ProgressDrawer />
       <LockResolveModal />
       <CrashRecoveryModal />
+      <AntiAdsRecoveryModal />
     </div>
   );
 }

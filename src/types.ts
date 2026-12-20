@@ -728,6 +728,9 @@ export type CockpitSubTab =
   | "boost"
   | "system_repair"
   | "uninstaller"
+  | "safe_vault"
+  | "network_health"
+  | "antiads"
   | "manual"
   | "presets"
   | "games"
@@ -738,7 +741,7 @@ export type CockpitSubTab =
   | "dedup";
 export type VaultSubTab = "links" | "history";
 
-export type ActiveTab = "autopilot" | "cockpit" | "vault" | "guardian";
+export type ActiveTab = "autopilot" | "cockpit" | "antiads" | "vault" | "guardian";
 
 // ============================================================================
 // DriveShift v4.0 Phase 1: Deep Disk X-Ray, Hidden Files & NTFS ADS Models
@@ -1657,4 +1660,764 @@ export interface SoftwareUpdateExecution {
   cancelled: boolean;
   outcomes: WingetUpgradeOutcome[];
   durationMs: number;
+}
+
+// ============================================================================
+// DriveShift v5.0 Phase 5.4: Safe Vault, File Shredder, DNS Guard,
+// Smart Drive Optimize, Hardware/Driver Health & Live System Monitor
+// ============================================================================
+
+export type SafeVaultMode = "QUICK_LOCK" | "ENCRYPTED_VAULT";
+
+export interface SafeVaultEntry {
+  id: string;
+  mode: SafeVaultMode;
+  originalPath: string;
+  vaultPath: string;
+  displayName: string;
+  sizeBytes: number;
+  blake3Original: string | null;
+  status: string;
+  lockedAt: string;
+  existsOnDisk: boolean;
+}
+
+export interface SafeVaultStatus {
+  initialized: boolean;
+  defaultVaultDir: string;
+  entries: SafeVaultEntry[];
+  lockedCount: number;
+  encryptedCount: number;
+  totalProtectedBytes: number;
+}
+
+export interface PasswordStrengthReport {
+  score: number;
+  labelVi: string;
+  labelEn: string;
+  meetsMinimum: boolean;
+  hintsVi: string[];
+  hintsEn: string[];
+}
+
+export interface VaultInitResult {
+  recoveryKey: string;
+  createdAt: string;
+}
+
+export interface VaultEncryptResult {
+  entry: SafeVaultEntry;
+  chunksEncrypted: number;
+  blake3Hex: string;
+  originalDeleted: boolean;
+}
+
+export interface VaultDecryptResult {
+  entryId: string;
+  restoredPath: string;
+  bytesRestored: number;
+  blake3Hex: string;
+  vaultFileRemoved: boolean;
+}
+
+export interface ShredTargetInfo {
+  path: string;
+  displayName: string;
+  isDir: boolean;
+  fileCount: number;
+  sizeBytes: number;
+  driveLetter: string;
+  driveKind: DriveKind;
+  isSsd: boolean;
+  blocked: boolean;
+  blockCode: string | null;
+  blockReason: string | null;
+}
+
+export interface ShredInspection {
+  targets: ShredTargetInfo[];
+  allowedPaths: string[];
+  totalFiles: number;
+  totalBytes: number;
+  anyOnSsd: boolean;
+  recommendedPasses: number;
+  ssdWarningVi: string | null;
+  ssdWarningEn: string | null;
+}
+
+export interface SignedShredInspection {
+  inspection: ShredInspection;
+  actionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export interface ShredResult {
+  shreddedFiles: number;
+  shreddedDirs: number;
+  shreddedBytes: number;
+  passesUsed: number;
+  failedItems: string[];
+  cancelled: boolean;
+}
+
+export type DnsPreset = "CLOUDFLARE" | "GOOGLE" | "QUAD9" | "AUTOMATIC_DHCP";
+export type DnsTrustLevel =
+  | "TRUSTED_PUBLIC"
+  | "LOCAL_ROUTER"
+  | "UNKNOWN_EXTERNAL";
+
+export interface DnsServerInfo {
+  address: string;
+  trustLevel: DnsTrustLevel;
+  providerLabel: string;
+}
+
+export interface NetworkAdapterDns {
+  friendlyName: string;
+  description: string;
+  isUp: boolean;
+  dnsServers: DnsServerInfo[];
+  hasSuspiciousDns: boolean;
+}
+
+export interface DnsProviderLatency {
+  preset: DnsPreset;
+  name: string;
+  primaryIp: string;
+  secondaryIp: string;
+  dohTemplate: string;
+  latencyMs: number | null;
+  reachable: boolean;
+  descriptionVi: string;
+  descriptionEn: string;
+}
+
+export interface DnsStatusReport {
+  adapters: NetworkAdapterDns[];
+  providers: DnsProviderLatency[];
+  anySuspiciousDns: boolean;
+  fastestPreset: DnsPreset | null;
+  checkedAt: string;
+}
+
+export interface DnsFlushResult {
+  flushed: boolean;
+  durationMs: number;
+  messageVi: string;
+  messageEn: string;
+}
+
+export interface DnsApplyResult {
+  adapterName: string;
+  preset: DnsPreset;
+  applied: boolean;
+  dohConfigured: boolean;
+  needsAdmin: boolean;
+  messageVi: string;
+  messageEn: string;
+  manualCommand: string | null;
+}
+
+export type DriveOptimizeAction =
+  | "TRIM_SSD"
+  | "DEFRAG_HDD"
+  | "SKIP_UNSUPPORTED";
+export type VolumeDirtyState = "CLEAN" | "DIRTY" | "REQUIRES_ADMIN_CHECK";
+
+export interface DriveHealthEntry {
+  letter: string;
+  label: string;
+  fileSystem: string;
+  driveKind: DriveKind;
+  totalBytes: number;
+  freeBytes: number;
+  dirtyState: VolumeDirtyState;
+  recommendedAction: DriveOptimizeAction;
+  actionLabelVi: string;
+  actionLabelEn: string;
+}
+
+export interface SecurityShieldAudit {
+  defenderRealtimeEnabled: boolean | null;
+  firewallPrivateEnabled: boolean | null;
+  firewallPublicEnabled: boolean | null;
+  summaryVi: string;
+  summaryEn: string;
+}
+
+export interface DriveAndSecurityHealthReport {
+  drives: DriveHealthEntry[];
+  securityAudit: SecurityShieldAudit;
+  checkedAt: string;
+}
+
+export interface DriveOptimizeResult {
+  driveLetter: string;
+  driveKind: DriveKind;
+  action: DriveOptimizeAction;
+  succeeded: boolean;
+  needsAdmin: boolean;
+  messageVi: string;
+  messageEn: string;
+  manualCommand: string | null;
+}
+
+export interface HardwareProblemDevice {
+  instanceId: string;
+  name: string;
+  deviceClass: string;
+  problemCode: number;
+  problemMessageVi: string;
+  problemMessageEn: string;
+}
+
+export interface HardwareDriverReport {
+  totalPresentDevices: number;
+  problemDevices: HardwareProblemDevice[];
+  healthy: boolean;
+  defaultBackupDir: string;
+  checkedAt: string;
+}
+
+export interface DriverBackupResult {
+  destDir: string;
+  exportedPackages: number;
+  totalBytes: number;
+  succeeded: boolean;
+  needsAdmin: boolean;
+  messageVi: string;
+  messageEn: string;
+  manualCommand: string | null;
+}
+
+export interface LiveProcessInfo {
+  pid: number;
+  name: string;
+  exePath: string | null;
+  memoryBytes: number;
+  isProtected: boolean;
+  canEcoqos: boolean;
+}
+
+export interface LiveDriveUsage {
+  letter: string;
+  label: string;
+  driveKind: DriveKind;
+  totalBytes: number;
+  freeBytes: number;
+  usedBytes: number;
+  usedPercent: number;
+}
+
+export interface LiveSystemSnapshot {
+  cpuPercent: number;
+  ramUsedBytes: number;
+  ramTotalBytes: number;
+  ramPercent: number;
+  uptimeSecs: number;
+  processCount: number;
+  topProcesses: LiveProcessInfo[];
+  drives: LiveDriveUsage[];
+  sampledAt: string;
+}
+
+export interface EcoQosToggleResult {
+  pid: number;
+  processName: string;
+  ecoqosEnabled: boolean;
+  messageVi: string;
+  messageEn: string;
+}
+
+export interface RecycledItemSummary {
+  id: string;
+  driveLetter: string;
+  iFilePath: string;
+  rFilePath: string;
+  originalPath: string;
+  displayName: string;
+  sizeBytes: number;
+  isDir: boolean;
+  deletedAt: string;
+  canRestore: boolean;
+}
+
+export interface RecycledRestoreResult {
+  originalPath: string;
+  restored: boolean;
+  messageVi: string;
+  messageEn: string;
+}
+
+// ============================================================================
+// DriveShift v4.1.0 Anti-Ads Backend & Extension IPC Contract (Phase G / P1-P3)
+// Wire field names match Rust serde JSON output 1:1 (do not rename without updating Rust).
+// ============================================================================
+
+export type AntiAdsLayerState =
+  | "OFF"
+  | "STARTING"
+  | "ON"
+  | "DEGRADED"
+  | "OVERRIDDEN"
+  | "BLOCKED_UAC"
+  | "NOT_INSTALLED"
+  | "ERROR";
+
+export type AntiAdsDnsOwner =
+  | "System"
+  | "NetworkDnsModule"
+  | "AntiAds"
+  | "ExternalOverride";
+
+export type AntiAdsPort53ProbeVerdict =
+  | "NOT_RUN"
+  | "PORT53_DETECTED_OK"
+  | "PORT53_HIJACKED";
+
+export type AntiAdsElevationAction = "apply" | "restore" | "recover";
+
+export type AntiAdsElevationResultStatus =
+  | "OK"
+  | "ELEVATION_CANCELLED"
+  | "TIMEOUT"
+  | "ERROR";
+
+export interface AntiAdsPort53ListenerInfo {
+  protocol: string;
+  local_addr: string;
+  pid: number;
+  process_name: string | null;
+  services: string[];
+  is_self: boolean;
+  overlaps_loopback: boolean;
+}
+
+export interface AntiAdsPort53LiveProbeResult {
+  target_v4: string;
+  target_v6: string | null;
+  b1_domain: string;
+  b1_v4_answers: string[];
+  b1_v4_ok: boolean;
+  b1_v6_answers: string[];
+  b1_v6_ok: boolean;
+  b2_domain: string;
+  b2_answers: string[];
+  b2_ok: boolean;
+  b3_domain: string;
+  b3_rcode: number | null;
+  b3_answers: string[];
+  b3_ok: boolean;
+  verdict: AntiAdsPort53ProbeVerdict;
+  detail: string;
+  elapsed_ms: number;
+}
+
+export interface AntiAdsSkippedAdapterLog {
+  adapter_name: string;
+  interface_index: number;
+  state: string;
+  has_v4_gateway: boolean;
+  has_v6_gateway: boolean;
+  reason_code: string;
+  detail: string;
+}
+
+export interface AntiAdsDnsAdapterSnapshot {
+  adapter_name: string;
+  ipv4_is_dhcp: boolean;
+  ipv4_servers: string[];
+  ipv6_is_dhcp: boolean;
+  ipv6_servers: string[];
+  captured_at: string;
+}
+
+export interface AntiAdsAdapterBeforeAfter {
+  adapter_name: string;
+  before: AntiAdsDnsAdapterSnapshot | null;
+  after: AntiAdsDnsAdapterSnapshot | null;
+  netsh_calls: number;
+  ok: boolean;
+  needs_admin: boolean;
+  error: string | null;
+}
+
+export interface AntiAdsStartupRecoveryInfo {
+  wal_found: boolean;
+  wal_path: string;
+  wal_pid: number;
+  recovered: boolean;
+  wal_deleted: boolean;
+  needs_uac: boolean;
+  auto_uac_attempted: boolean;
+  blocking_modal: boolean;
+  reason_code: string | null;
+  adapters: AntiAdsAdapterBeforeAfter[];
+  detail: string;
+  pid: number;
+  exe_path: string;
+  timestamp: string;
+}
+
+export interface AntiAdsExtensionHeartbeatInfo {
+  connected: boolean;
+  extension_id: string;
+  origin: string;
+  extension_version: string;
+  enabled: boolean;
+  rules_loaded: number;
+  rules_planned: number;
+  enabled_rulesets_count: number;
+  total_rulesets_count: number;
+  quota_available: number;
+  quota_shortfall: number;
+  cosmetic_domains_count: number;
+  cosmetic_selectors_total: number;
+  yt_hook_loaded: boolean;
+  registered_scripts_count: number;
+  host_pid: number;
+  browser_hint: string;
+  last_seen_at: string;
+}
+
+export interface AntiAdsLocalProxyStats {
+  requests_total: number;
+  blocked_total: number;
+  tunneled_total: number;
+  bypassed_total: number;
+  youtube_mitm_connections: number;
+  youtube_ads_pruned: number;
+  spotify_ads_blocked?: number;
+  soundcloud_ads_blocked?: number;
+  errors_total: number;
+}
+
+export interface AntiAdsFeedFetchReport {
+  id: string;
+  name: string;
+  url: string;
+  ok: boolean;
+  bytes: number;
+  lines: number;
+  error: string | null;
+}
+
+export interface AntiAdsFilterListsMeta {
+  schema_version: number;
+  updated_at: string;
+  sha256: string;
+  valid_rules: number;
+  unique_domains: number;
+  merged_bytes: number;
+  source: string;
+  feeds: AntiAdsFeedFetchReport[];
+}
+
+export interface AntiAdsFilterListsUpdateResult {
+  ok: boolean;
+  changed: boolean;
+  meta: AntiAdsFilterListsMeta;
+  duration_ms: number;
+  detail: string;
+}
+
+export type CleanMediaPlatform = "youtube" | "spotify" | "soundcloud";
+
+export interface CleanMediaLaunchResult {
+  platform: CleanMediaPlatform;
+  url: string;
+  browser_name: string;
+  browser_exe: string;
+  launched: boolean;
+  shortcut_path: string | null;
+  detail: string;
+}
+
+export interface AntiAdsLocalProxySelfTest {
+  proxy_addr: string;
+  ad_connect_blocked: boolean;
+  ad_connect_status: string;
+  ad_http_blocked: boolean;
+  ad_http_status: string;
+  bank_bypass_verified: boolean;
+  youtube_mitm_eligible: boolean;
+  passed: boolean;
+  detail: string;
+}
+
+export interface AntiAdsDetectedBrowser {
+  id: string;
+  display_name: string;
+  installed: boolean;
+  extension_installed: boolean;
+  matched_extension_id: string | null;
+  store_registry_registered: boolean;
+}
+
+export interface AntiAdsStoreRegistrySync {
+  store_ids_configured: boolean;
+  chrome_store_id: string | null;
+  edge_store_id: string | null;
+  registered_browsers: string[];
+  native_hosts_synced: string[];
+  detail: string;
+}
+
+export interface AntiAdsPipelineStep {
+  id: string;
+  label: string;
+  status: string;
+  detail: string;
+}
+
+export interface AntiAdsStatus {
+  master: AntiAdsLayerState;
+  layer_a: AntiAdsLayerState;
+  layer_b: AntiAdsLayerState;
+  layer_c: AntiAdsLayerState;
+  layer_d: AntiAdsLayerState;
+  dns_owner: AntiAdsDnsOwner;
+  reason_code: string | null;
+  detail: string;
+  pid: number;
+  exe_path: string;
+  timestamp: string;
+  is_elevated: boolean;
+  blocking_modal: boolean;
+  warnings: string[];
+  port_53_shared_with: AntiAdsPort53ListenerInfo[];
+  port_53_probe: AntiAdsPort53LiveProbeResult | null;
+  layer_b_bind_v4: string | null;
+  layer_b_bind_v6: string | null;
+  warp_detected: boolean;
+  doh_bypass_detected: boolean;
+  doh_warning_vi: string | null;
+  extension_status: AntiAdsExtensionHeartbeatInfo | null;
+  active_adapters: string[];
+  skipped_adapters: AntiAdsSkippedAdapterLog[];
+  recovered_on_startup: AntiAdsStartupRecoveryInfo | null;
+  proxy_state?: AntiAdsLayerState;
+  proxy_addr?: string | null;
+  proxy_system_applied?: boolean;
+  proxy_stats?: AntiAdsLocalProxyStats;
+  proxy_self_test?: AntiAdsLocalProxySelfTest | null;
+  youtube_mitm_active?: boolean;
+  ca_trusted?: boolean;
+  ca_thumbprint?: string | null;
+  ca_declined?: boolean;
+  browsers_detected?: AntiAdsDetectedBrowser[];
+  store_registry_sync?: AntiAdsStoreRegistrySync;
+  pipeline_steps?: AntiAdsPipelineStep[];
+  watchdog_active?: boolean;
+  watchdog_pid?: number | null;
+  tier1_enforceable_rules?: number;
+}
+
+export interface AntiAdsEnableOptions {
+  enableLayerA?: boolean;
+  enableLayerB?: boolean;
+  applySystemDns?: boolean;
+  allowUac?: boolean;
+  layerAListPath?: string;
+  layerBListPath?: string;
+  enableLocalProxy?: boolean;
+  applySystemProxy?: boolean;
+  enableYoutubeMitm?: boolean;
+  installYoutubeCa?: boolean;
+}
+
+export interface AntiAdsDisableOptions {
+  allowUac?: boolean;
+}
+
+export interface AntiAdsElevationResultFile {
+  status: AntiAdsElevationResultStatus;
+  ok: boolean;
+  win32_error: number | null;
+  action: AntiAdsElevationAction;
+  elevated_pid: number | null;
+  requested_pid: number;
+  exe_path: string;
+  wal_path: string;
+  adapters: AntiAdsAdapterBeforeAfter[];
+  skipped_adapters: AntiAdsSkippedAdapterLog[];
+  cache_flushed: boolean;
+  error: string | null;
+  timestamp: string;
+}
+
+export interface AntiAdsProcessMemoryInfo {
+  pid: number;
+  working_set_bytes: number;
+  peak_working_set_bytes: number;
+  private_bytes: number;
+  working_set_mb: number;
+  peak_working_set_mb: number;
+  private_mb: number;
+}
+
+export interface AntiAdsFootprintBreakdown {
+  startup_before_ipc_and_ui: AntiAdsProcessMemoryInfo;
+  app_base_and_ipc_before_enable: AntiAdsProcessMemoryInfo;
+  after_layer_a: AntiAdsProcessMemoryInfo;
+  after_layer_b: AntiAdsProcessMemoryInfo;
+  ipc_and_app_runtime_ws_delta_mb: number;
+  ipc_and_app_runtime_private_delta_mb: number;
+  layer_a_ws_delta_mb: number;
+  layer_a_private_delta_mb: number;
+  layer_a_peak_delta_mb: number;
+  layer_a_from_cache: boolean;
+  layer_a_cache_bytes: number;
+  layer_b_ws_delta_mb: number;
+  layer_b_private_delta_mb: number;
+  layer_b_peak_delta_mb: number;
+  layer_b_unique_domains: number;
+  layer_b_hickory_entries: number;
+  total_enable_ws_delta_mb: number;
+  total_enable_private_delta_mb: number;
+  total_enable_peak_delta_mb: number;
+  layer_b_exceeds_15mb_budget: boolean;
+  layer_b_reduction_proposals: string[];
+}
+
+export interface AntiAdsMalformedRuleSample {
+  line_no: number;
+  raw_line: string;
+  reason: string;
+}
+
+export interface AntiAdsFilterListAudit {
+  total_lines: number;
+  blank_lines: number;
+  comment_and_header_lines: number;
+  duplicate_lines: number;
+  valid_unique_rules: number;
+  valid_network_rules: number;
+  valid_cosmetic_rules: number;
+  malformed_unique_lines: number;
+  accounting_exact: boolean;
+  malformed_by_reason: Record<string, number>;
+  malformed_samples: AntiAdsMalformedRuleSample[];
+}
+
+export interface AntiAdsCoreEngineStats {
+  cache_key_sha256: string;
+  from_cache: boolean;
+  valid_rule_count: number;
+  skipped_malformed_count: number;
+  cache_bytes: number;
+  compile_ms: number;
+  audit: AntiAdsFilterListAudit;
+}
+
+export interface AntiAdsInventory {
+  pid: number;
+  exe_path: string;
+  timestamp: string;
+  canonical_lists_dir: string;
+  bench_list_path_flag: string | null;
+  lists_missing: boolean;
+  rules_formula: string;
+  layer_a_loaded: boolean;
+  layer_a_source_kind: string;
+  layer_a_list_path: string;
+  layer_a_stats: AntiAdsCoreEngineStats | null;
+  layer_a_file_valid_rules: number;
+  layer_a_file_non_comment_lines: number;
+  layer_b_loaded: boolean;
+  layer_b_source_kind: string;
+  layer_b_list_path: string;
+  layer_b_file_planned_unique_hosts: number;
+  layer_b_file_planned_entries: number;
+  layer_b_unique_domains: number;
+  layer_b_hickory_entries: number;
+  layer_b_silent_drops: number;
+  rules_match_inventory: boolean;
+  rules_loaded_total: number;
+  rules_planned_total: number;
+}
+
+export interface AntiAdsEnableResult {
+  status: AntiAdsStatus;
+  elevation: AntiAdsElevationResultFile | null;
+  inventory: AntiAdsInventory;
+  footprint_breakdown: AntiAdsFootprintBreakdown | null;
+}
+
+export interface AntiAdsDisableResult {
+  status: AntiAdsStatus;
+  elevation: AntiAdsElevationResultFile | null;
+}
+
+export interface AntiAdsAdapterInspection {
+  adapter_name: string;
+  interface_index: number;
+  state: string;
+  has_v4_gateway: boolean;
+  has_v6_gateway: boolean;
+  ipv4_gateways: string[];
+  ipv6_gateways: string[];
+  ipv4_is_dhcp: boolean;
+  ipv4_servers: string[];
+  ipv6_is_dhcp: boolean;
+  ipv6_servers: string[];
+  is_warp_dns: boolean;
+  is_loopback_dns: boolean;
+  eligible: boolean;
+  skip_reason: string | null;
+}
+
+export interface AntiAdsNetworkInventorySnapshot {
+  all_adapters: AntiAdsAdapterInspection[];
+  eligible_adapters: AntiAdsAdapterInspection[];
+  skipped_adapters: AntiAdsSkippedAdapterLog[];
+  warp_service_running: boolean;
+  warp_dns_active: boolean;
+}
+
+export interface AntiAdsMultiAdapterWal {
+  schema_version: number;
+  pid: number;
+  created_at: string;
+  adapters: AntiAdsDnsAdapterSnapshot[];
+  skipped_adapters: AntiAdsSkippedAdapterLog[];
+  target_ipv4: string;
+  target_ipv6: string;
+}
+
+export interface AntiAdsDohProbeEntry {
+  source: string;
+  path: string;
+  detected_value: string;
+  bypasses_layer_b: boolean;
+}
+
+export interface AntiAdsDohBypassReport {
+  bypass_detected: boolean;
+  warning_vi: string | null;
+  probes: AntiAdsDohProbeEntry[];
+}
+
+export interface AntiAdsDomainStatsSnapshot {
+  day: string;
+  total_blocked: number;
+  by_layer: Record<string, number>;
+  by_category: Record<string, number>;
+  by_domain: Record<string, number>;
+}
+
+export interface AntiAdsDiag {
+  status: AntiAdsStatus;
+  inventory: AntiAdsInventory;
+  memory: AntiAdsProcessMemoryInfo;
+  footprint_breakdown: AntiAdsFootprintBreakdown | null;
+  port_53_all_listeners: AntiAdsPort53ListenerInfo[];
+  network: AntiAdsNetworkInventorySnapshot;
+  wal_path: string;
+  wal_exists: boolean;
+  wal_snapshot: AntiAdsMultiAdapterWal | null;
+  last_elevation: AntiAdsElevationResultFile | null;
+  doh_bypass: AntiAdsDohBypassReport;
+  dns_stats: AntiAdsDomainStatsSnapshot;
+  startup_recovery: AntiAdsStartupRecoveryInfo | null;
 }

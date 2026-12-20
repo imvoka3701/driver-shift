@@ -11,6 +11,19 @@ function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return tauriInvoke<T>(cmd, args);
 }
 import type {
+  AntiAdsDiag,
+  AntiAdsDisableOptions,
+  AntiAdsDisableResult,
+  AntiAdsEnableOptions,
+  AntiAdsEnableResult,
+  AntiAdsFilterListsMeta,
+  AntiAdsFilterListsUpdateResult,
+  AntiAdsInventory,
+  AntiAdsLocalProxySelfTest,
+  AntiAdsStartupRecoveryInfo,
+  AntiAdsStatus,
+  CleanMediaLaunchResult,
+  CleanMediaPlatform,
   AppBootstrapInfo,
   AppSettings,
   AutoShutdownRequest,
@@ -36,11 +49,20 @@ import type {
   DedupResolutionResult,
   DetectedPreset,
   DevArtifactPurgeResult,
+  DnsApplyResult,
+  DnsFlushResult,
+  DnsPreset,
+  DnsStatusReport,
+  DriveAndSecurityHealthReport,
   DriveInfo,
+  DriveOptimizeResult,
+  DriverBackupResult,
   DropInspection,
   DuplicateScanReport,
+  EcoQosToggleResult,
   GameRelocateRequest,
   GameRelocateResult,
+  HardwareDriverReport,
   InstallManifestRecord,
   InstalledAppInfo,
   InstalledAppsReport,
@@ -48,10 +70,12 @@ import type {
   JobRequest,
   JobStatus,
   LeftoverCleanupResult,
+  LiveSystemSnapshot,
   LockingProcess,
   MoveMode,
   MultiDriveDiagnosisReport,
   ParsedIntent,
+  PasswordStrengthReport,
   PhotoResolveRequest,
   PhotoResolveResult,
   PhotoScanRequest,
@@ -61,15 +85,20 @@ import type {
   PortableVaultInspection,
   ReattachSummary,
   RecoveryAction,
+  RecycledItemSummary,
+  RecycledRestoreResult,
   RecyclePurgeResult,
   RegistryUndoSnapshot,
   RelocatedItem,
   RuleEvaluationReport,
   SafeCacheCandidate,
   SafeSystemTweak,
+  SafeVaultEntry,
+  SafeVaultStatus,
   SafetyIssue,
   ScannedCandidate,
   ShellContextMenuEntry,
+  ShredResult,
   SignedAutopilotPlan,
   SignedBrowserCleanReport,
   SignedCompressionInspection,
@@ -79,6 +108,7 @@ import type {
   SignedLockInspectionReport,
   SignedPhotoScanReport,
   SignedRecycleBinSummary,
+  SignedShredInspection,
   SignedSoftwareUpdateReport,
   SignedSurgicalRepairReport,
   SignedUninstallFollowupReport,
@@ -95,6 +125,9 @@ import type {
   UninstallLeftoverCleanResult,
   UnlockRequest,
   UnlockResult,
+  VaultDecryptResult,
+  VaultEncryptResult,
+  VaultInitResult,
   VolumeRelinkCandidate,
   WatchdogReport,
   WindowsStartupDetails,
@@ -519,7 +552,416 @@ export const api = {
       packageIds,
       actionToken,
     }),
+
+  // DriveShift v5.0 Phase 5.4: Safe Vault, Shredder, DNS Guard, Disk/Driver & Live Monitor
+  getSafeVaultStatus: () => invoke<SafeVaultStatus>("get_safe_vault_status"),
+
+  assessVaultPasswordStrength: (password: string) =>
+    invoke<PasswordStrengthReport>("assess_vault_password_strength", {
+      password,
+    }),
+
+  initSafeVaultPassword: (password: string) =>
+    invoke<VaultInitResult>("init_safe_vault_password", { password }),
+
+  resetVaultPasswordWithRecovery: (recoveryKey: string, newPassword: string) =>
+    invoke<VaultInitResult>("reset_vault_password_with_recovery", {
+      recoveryKey,
+      newPassword,
+    }),
+
+  quickLockFolder: (folderPath: string, password: string) =>
+    invoke<SafeVaultEntry>("quick_lock_folder", { folderPath, password }),
+
+  quickUnlockFolder: (entryId: string, password: string) =>
+    invoke<SafeVaultEntry>("quick_unlock_folder", { entryId, password }),
+
+  encryptFileToVault: (
+    filePath: string,
+    vaultDir: string | null,
+    password: string,
+    deleteOriginal: boolean
+  ) =>
+    invoke<VaultEncryptResult>("encrypt_file_to_vault", {
+      filePath,
+      vaultDir,
+      password,
+      deleteOriginal,
+    }),
+
+  cancelVaultOperation: () => invoke<boolean>("cancel_vault_operation"),
+
+  decryptFileFromVault: (
+    entryId: string,
+    password: string,
+    destOverride: string | null,
+    removeVaultFile: boolean
+  ) =>
+    invoke<VaultDecryptResult>("decrypt_file_from_vault", {
+      entryId,
+      password,
+      destOverride,
+      removeVaultFile,
+    }),
+
+  deleteVaultEntryRecord: (entryId: string, force: boolean) =>
+    invoke<void>("delete_vault_entry_record", { entryId, force }),
+
+  inspectShredTargets: (paths: string[]) =>
+    invoke<SignedShredInspection>("inspect_shred_targets", { paths }),
+
+  shredFilesSecure: (paths: string[], passes: number, actionToken: string) =>
+    invoke<ShredResult>("shred_files_secure", {
+      paths,
+      passes,
+      actionToken,
+    }),
+
+  cancelShredder: () => invoke<boolean>("cancel_shredder"),
+
+  inspectDnsStatus: () => invoke<DnsStatusReport>("inspect_dns_status"),
+
+  flushDnsCache: () => invoke<DnsFlushResult>("flush_dns_cache"),
+
+  applyCleanDnsPreset: (adapterName: string, preset: DnsPreset) =>
+    invoke<DnsApplyResult>("apply_clean_dns_preset", {
+      adapterName,
+      preset,
+    }),
+
+  inspectDriveDirtyAndHealth: () =>
+    invoke<DriveAndSecurityHealthReport>("inspect_drive_dirty_and_health"),
+
+  optimizeDriveSmart: (driveLetter: string) =>
+    invoke<DriveOptimizeResult>("optimize_drive_smart", { driveLetter }),
+
+  inspectHardwareHealth: () =>
+    invoke<HardwareDriverReport>("inspect_hardware_health"),
+
+  exportDriverBackup: (destDir: string | null) =>
+    invoke<DriverBackupResult>("export_driver_backup", { destDir }),
+
+  sampleLiveSystemMetrics: () =>
+    invoke<LiveSystemSnapshot>("sample_live_system_metrics"),
+
+  throttleProcessEcoqos: (pid: number, enable: boolean) =>
+    invoke<EcoQosToggleResult>("throttle_process_ecoqos", { pid, enable }),
+
+  listRecycleBinRecent: (limit?: number) =>
+    invoke<RecycledItemSummary[]>("list_recycle_bin_recent", {
+      limit: limit ?? 40,
+    }),
+
+  restoreRecycledItem: (iFilePath: string) =>
+    invoke<RecycledRestoreResult>("restore_recycled_item", { iFilePath }),
+
+  // DriveShift v4.1.0 Anti-Ads Backend IPC (P0.5–P3 — zero frontend fetch, CSP-compliant)
+  antiadsStatus: (): Promise<AntiAdsStatus> => {
+    if (!isTauriRuntime()) return Promise.resolve(makePreviewAntiAdsStatus());
+    return tauriInvoke<AntiAdsStatus>("antiads_status");
+  },
+
+  antiadsEnable: (
+    options?: AntiAdsEnableOptions
+  ): Promise<AntiAdsEnableResult> => {
+    if (!isTauriRuntime()) {
+      const status = makePreviewAntiAdsStatus(true);
+      return Promise.resolve({
+        status,
+        elevation: null,
+        inventory: makePreviewAntiAdsInventory(true),
+        footprint_breakdown: null,
+      });
+    }
+    return tauriInvoke<AntiAdsEnableResult>("antiads_enable", {
+      options: options ?? null,
+    });
+  },
+
+  antiadsDisable: (
+    options?: AntiAdsDisableOptions
+  ): Promise<AntiAdsDisableResult> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        status: makePreviewAntiAdsStatus(false),
+        elevation: null,
+      });
+    }
+    return tauriInvoke<AntiAdsDisableResult>("antiads_disable", {
+      options: options ?? null,
+    });
+  },
+
+  antiadsInventory: (): Promise<AntiAdsInventory> => {
+    if (!isTauriRuntime()) return Promise.resolve(makePreviewAntiAdsInventory());
+    return tauriInvoke<AntiAdsInventory>("antiads_inventory");
+  },
+
+  antiadsDiag: (): Promise<AntiAdsDiag> => {
+    if (!isTauriRuntime()) {
+      const status = makePreviewAntiAdsStatus();
+      return Promise.resolve({
+        status,
+        inventory: makePreviewAntiAdsInventory(),
+        memory: {
+          pid: 0,
+          working_set_bytes: 0,
+          peak_working_set_bytes: 0,
+          private_bytes: 0,
+          working_set_mb: 0,
+          peak_working_set_mb: 0,
+          private_mb: 0,
+        },
+        footprint_breakdown: null,
+        port_53_all_listeners: [],
+        network: {
+          all_adapters: [],
+          eligible_adapters: [],
+          skipped_adapters: [],
+          warp_service_running: false,
+          warp_dns_active: false,
+        },
+        wal_path: "",
+        wal_exists: false,
+        wal_snapshot: null,
+        last_elevation: null,
+        doh_bypass: { bypass_detected: false, warning_vi: null, probes: [] },
+        dns_stats: {
+          day: new Date().toISOString().slice(0, 10),
+          total_blocked: 0,
+          by_layer: {},
+          by_category: {},
+          by_domain: {},
+        },
+        startup_recovery: null,
+      });
+    }
+    return tauriInvoke<AntiAdsDiag>("antiads_diag");
+  },
+
+  antiadsRecoverDns: (
+    allowUac = true
+  ): Promise<AntiAdsStartupRecoveryInfo> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        wal_found: false,
+        wal_path: "",
+        wal_pid: 0,
+        recovered: false,
+        wal_deleted: false,
+        needs_uac: false,
+        auto_uac_attempted: false,
+        blocking_modal: false,
+        reason_code: null,
+        adapters: [],
+        detail: "Preview mode — không có WAL treo",
+        pid: 0,
+        exe_path: "",
+        timestamp: new Date().toISOString(),
+      });
+    }
+    return tauriInvoke<AntiAdsStartupRecoveryInfo>("antiads_recover_dns", {
+      allowUac,
+    });
+  },
+
+  antiadsInstallYoutubeCa: (): Promise<AntiAdsStatus> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve(makePreviewAntiAdsStatus(true));
+    }
+    return tauriInvoke<AntiAdsStatus>("antiads_install_youtube_ca");
+  },
+
+  antiadsRemoveYoutubeCa: (): Promise<AntiAdsStatus> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve(makePreviewAntiAdsStatus(true));
+    }
+    return tauriInvoke<AntiAdsStatus>("antiads_remove_youtube_ca");
+  },
+
+  antiadsProxySelfTest: (): Promise<AntiAdsLocalProxySelfTest> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        proxy_addr: "127.0.0.1:49217",
+        ad_connect_blocked: true,
+        ad_connect_status: "HTTP/1.1 403 Forbidden",
+        ad_http_blocked: true,
+        ad_http_status: "HTTP/1.1 403 Forbidden",
+        bank_bypass_verified: true,
+        youtube_mitm_eligible: true,
+        passed: true,
+        detail: "Preview self-test PASS",
+      });
+    }
+    return tauriInvoke<AntiAdsLocalProxySelfTest>("antiads_proxy_self_test");
+  },
+
+  antiadsSyncStoreExtension: (
+    chromeStoreId?: string | null,
+    edgeStoreId?: string | null
+  ): Promise<AntiAdsStatus> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve(makePreviewAntiAdsStatus(true));
+    }
+    return tauriInvoke<AntiAdsStatus>("antiads_sync_store_extension", {
+      chromeStoreId: chromeStoreId ?? null,
+      edgeStoreId: edgeStoreId ?? null,
+    });
+  },
+
+  antiadsEmergencyRescue: (): Promise<AntiAdsStatus> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve(makePreviewAntiAdsStatus(false));
+    }
+    return tauriInvoke<AntiAdsStatus>("antiads_emergency_rescue");
+  },
+
+  antiadsGetListsMeta: (): Promise<AntiAdsFilterListsMeta | null> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        schema_version: 1,
+        updated_at: new Date().toISOString(),
+        sha256: "preview00000000",
+        valid_rules: 142329,
+        unique_domains: 97410,
+        merged_bytes: 5_200_000,
+        source: "local_disk",
+        feeds: [],
+      });
+    }
+    return tauriInvoke<AntiAdsFilterListsMeta | null>("antiads_get_lists_meta");
+  },
+
+  antiadsUpdateListsNow: (): Promise<AntiAdsFilterListsUpdateResult> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        ok: true,
+        changed: false,
+        duration_ms: 420,
+        detail: "Preview: bộ lọc đã mới nhất",
+        meta: {
+          schema_version: 1,
+          updated_at: new Date().toISOString(),
+          sha256: "preview00000000",
+          valid_rules: 142329,
+          unique_domains: 97410,
+          merged_bytes: 5_200_000,
+          source: "online_https_verified",
+          feeds: [],
+        },
+      });
+    }
+    return tauriInvoke<AntiAdsFilterListsUpdateResult>("antiads_update_lists_now");
+  },
+
+  antiadsLaunchCleanMedia: (
+    platform: CleanMediaPlatform,
+    launch = true,
+    createShortcut = false
+  ): Promise<CleanMediaLaunchResult> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        platform,
+        url:
+          platform === "spotify"
+            ? "https://open.spotify.com"
+            : platform === "soundcloud"
+              ? "https://soundcloud.com"
+              : "https://www.youtube.com",
+        browser_name: "Google Chrome",
+        browser_exe: "chrome.exe",
+        launched: launch,
+        shortcut_path: createShortcut ? "Desktop\\shortcut.lnk" : null,
+        detail: `Preview: đã mở ${platform}`,
+      });
+    }
+    return tauriInvoke<CleanMediaLaunchResult>("antiads_launch_clean_media", {
+      platform,
+      launch,
+      createShortcut,
+    });
+  },
 };
+
+function makePreviewAntiAdsStatus(enabled = false): AntiAdsStatus {
+  return {
+    master: enabled ? "ON" : "OFF",
+    layer_a: enabled ? "ON" : "OFF",
+    layer_b: enabled ? "ON" : "OFF",
+    layer_c: "NOT_INSTALLED",
+    layer_d: "NOT_INSTALLED",
+    dns_owner: enabled ? "AntiAds" : "System",
+    reason_code: null,
+    detail: enabled
+      ? "Preview mode: Lớp A + Lớp B đang hoạt động"
+      : "Anti-Ads tắt (chưa bật Lớp A/B)",
+    pid: 0,
+    exe_path: "driveshift-app.exe",
+    timestamp: new Date().toISOString(),
+    is_elevated: false,
+    blocking_modal: false,
+    warnings: [],
+    port_53_shared_with: [],
+    port_53_probe: null,
+    layer_b_bind_v4: enabled ? "127.0.0.1:53" : null,
+    layer_b_bind_v6: enabled ? "[::1]:53" : null,
+    warp_detected: false,
+    doh_bypass_detected: false,
+    doh_warning_vi: null,
+    extension_status: null,
+    active_adapters: enabled ? ["Wi-Fi"] : [],
+    skipped_adapters: [],
+    recovered_on_startup: null,
+    proxy_state: enabled ? "ON" : "OFF",
+    proxy_addr: enabled ? "127.0.0.1:49217" : null,
+    proxy_system_applied: enabled,
+    proxy_stats: {
+      requests_total: 0,
+      blocked_total: 0,
+      tunneled_total: 0,
+      bypassed_total: 0,
+      youtube_mitm_connections: 0,
+      youtube_ads_pruned: 0,
+      errors_total: 0,
+    },
+    proxy_self_test: null,
+    youtube_mitm_active: enabled,
+    ca_trusted: enabled,
+    ca_thumbprint: null,
+    ca_declined: false,
+    browsers_detected: [],
+    pipeline_steps: [],
+  };
+}
+
+function makePreviewAntiAdsInventory(loaded = false): AntiAdsInventory {
+  return {
+    pid: 0,
+    exe_path: "driveshift-app.exe",
+    timestamp: new Date().toISOString(),
+    canonical_lists_dir: "%LOCALAPPDATA%\\DriveShift\\antiads\\lists",
+    bench_list_path_flag: null,
+    lists_missing: false,
+    rules_formula: "layer_a_valid_rules + layer_b_unique_hosts",
+    layer_a_loaded: loaded,
+    layer_a_source_kind: loaded ? "bundled_resource_merged_list" : "unloaded",
+    layer_a_list_path: "",
+    layer_a_stats: null,
+    layer_a_file_valid_rules: loaded ? 142329 : 0,
+    layer_a_file_non_comment_lines: loaded ? 147961 : 0,
+    layer_b_loaded: loaded,
+    layer_b_source_kind: loaded ? "bundled_resource_domain_blocklist" : "unloaded",
+    layer_b_list_path: "",
+    layer_b_file_planned_unique_hosts: loaded ? 97410 : 0,
+    layer_b_file_planned_entries: loaded ? 97410 : 0,
+    layer_b_unique_domains: loaded ? 97410 : 0,
+    layer_b_hickory_entries: loaded ? 97410 : 0,
+    layer_b_silent_drops: 0,
+    rules_match_inventory: true,
+    rules_loaded_total: loaded ? 239739 : 0,
+    rules_planned_total: loaded ? 239739 : 0,
+  };
+}
 
 export async function pickFolders(title?: string): Promise<string[]> {
   if (!isTauriRuntime()) return [];
@@ -613,6 +1055,9 @@ export interface EventHandlers {
   onGuardianReport?: (report: RuleEvaluationReport) => void;
   onTrayQuickPlan?: (targetGb: number) => void;
   onTrayOpenGuardian?: () => void;
+  onTrayOpenAntiAds?: () => void;
+  onAntiAdsStatus?: (status: AntiAdsStatus) => void;
+  onAntiAdsRecovered?: (recovery: AntiAdsStartupRecoveryInfo) => void;
   onAutopilotProgress?: (progress: AutopilotStepProgress) => void;
   onAutopilotLocked?: (e: {
     stepId: string;
@@ -679,6 +1124,13 @@ export async function subscribeCoreEvents(
       h.onTrayQuickPlan?.(ev.payload)
     ),
     listen("tray:open_guardian", () => h.onTrayOpenGuardian?.()),
+    listen("tray:open_antiads", () => h.onTrayOpenAntiAds?.()),
+    listen<AntiAdsStatus>("antiads://status", (ev) =>
+      h.onAntiAdsStatus?.(ev.payload)
+    ),
+    listen<AntiAdsStartupRecoveryInfo>("antiads://recovered", (ev) =>
+      h.onAntiAdsRecovered?.(ev.payload)
+    ),
     listen<AutopilotStepProgress>("autopilot:progress", (ev) =>
       h.onAutopilotProgress?.(ev.payload)
     ),

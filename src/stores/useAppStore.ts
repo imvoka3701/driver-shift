@@ -3,6 +3,7 @@ import { createAppsUpdateSlice } from "./slices/appsUpdateSlice";
 import { createAutopilotSlice } from "./slices/autopilotSlice";
 import { createBoostRepairSlice } from "./slices/boostRepairSlice";
 import { createGuardianSettingsSlice } from "./slices/guardianSettingsSlice";
+import { createSecurityHealthSlice } from "./slices/securityHealthSlice";
 import { createSystemToolsSlice } from "./slices/systemToolsSlice";
 import type { AppStoreState } from "./slices/types";
 import { createVaultTransferSlice } from "./slices/vaultTransferSlice";
@@ -18,4 +19,5 @@ export const useAppStore = create<AppStoreState>((...a) => ({
   ...createSystemToolsSlice(...a),
   ...createBoostRepairSlice(...a),
   ...createAppsUpdateSlice(...a),
+  ...createSecurityHealthSlice(...a),
 }));

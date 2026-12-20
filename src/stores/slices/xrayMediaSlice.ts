@@ -1,3 +1,4 @@
+import { formatBytes } from "../../lib/format";
 import { api } from "../../lib/tauri";
 import {
   extractErrMessage,
@@ -36,7 +37,9 @@ export const createXrayMediaSlice: AppSliceCreator<XrayMediaSlice> = (
   gameReport: null,
   gameToken: null,
   gameBusy: false,
+  gameMovingId: null,
   gameLastResult: null,
+  gameLastError: null,
   gameFilterQuery: "",
 
   runXrayScan: async (rootPath, includeAds = true) => {
@@ -422,27 +425,44 @@ export const createXrayMediaSlice: AppSliceCreator<XrayMediaSlice> = (
     const token = get().gameToken;
     const isEn = get().bootstrap?.settings.language === "en";
     if (!token) return null;
-    set({ gameBusy: true, gameLastResult: null });
+    set({
+      gameBusy: true,
+      gameMovingId: request.gameId,
+      gameLastResult: null,
+      gameLastError: null,
+    });
     try {
       const res = await api.relocateGameNative(request, token);
-      set({ gameBusy: false, gameLastResult: res });
-      const gb = (res.bytesMoved / 1024 ** 3).toFixed(2);
+      set({
+        gameBusy: false,
+        gameMovingId: null,
+        gameLastResult: res,
+        gameLastError: null,
+      });
+      const sizeText = formatBytes(res.bytesMoved);
       get().pushToast(
         "success",
         isEn
-          ? `Moved game (${gb} GB) & synced launcher cleanly!`
-          : `Đã chuyển game (${gb} GB) và đồng bộ launcher thành công!`
+          ? `Moved game (${sizeText}) & synced launcher cleanly!`
+          : `Đã chuyển game (${sizeText}) và lưu vào Lịch sử thành công!`
       );
-      await Promise.all([get().refreshDrives(), get().discoverGames()]);
+      await Promise.all([
+        get().refreshDrives(),
+        get().discoverGames(),
+        get().refreshJobs(),
+        get().refreshVault(),
+      ]);
       return res;
     } catch (err) {
-      set({ gameBusy: false });
+      const msg = extractErrMessage(err);
+      set({ gameBusy: false, gameMovingId: null, gameLastError: msg });
       get().pushToast(
         "error",
         isEn
-          ? `Game relocation failed: ${extractErrMessage(err)}`
-          : `Không thể chuyển game: ${extractErrMessage(err)}`
+          ? `Game relocation failed: ${msg}`
+          : `Không thể chuyển game: ${msg}`
       );
+      void get().refreshJobs();
       return null;
     }
   },

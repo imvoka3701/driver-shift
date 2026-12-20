@@ -26,12 +26,21 @@ import type {
   DetectedPreset,
   DevArtifactPurgeResult,
   DevArtifactScanReport,
+  DnsApplyResult,
+  DnsFlushResult,
+  DnsPreset,
+  DnsStatusReport,
   DraftQueueItem,
+  DriveAndSecurityHealthReport,
   DriveInfo,
+  DriveOptimizeResult,
+  DriverBackupResult,
   DuplicateScanReport,
+  EcoQosToggleResult,
   GameDiscoveryReport,
   GameRelocateRequest,
   GameRelocateResult,
+  HardwareDriverReport,
   InstallManifestRecord,
   InstalledAppInfo,
   InstalledAppsReport,
@@ -39,6 +48,7 @@ import type {
   JobStatus,
   LeftoverCleanupResult,
   LeftoverScanReport,
+  LiveSystemSnapshot,
   LockInspectionReport,
   LockingProcess,
   MoveMode,
@@ -52,15 +62,21 @@ import type {
   PresetCategory,
   RecoveryAction,
   RecycleBinSummary,
+  RecycledItemSummary,
+  RecycledRestoreResult,
   RecyclePurgeResult,
   RegistryUndoSnapshot,
   RelocatedItem,
   RuleEvaluationReport,
   SafeCacheCandidate,
   SafeSystemTweak,
+  SafeVaultEntry,
+  SafeVaultStatus,
   SafetySeverity,
   ScannedCandidate,
   ShellContextMenuEntry,
+  ShredInspection,
+  ShredResult,
   SoftwareUpdateExecution,
   SoftwareUpdateReport,
   SolveStrategy,
@@ -74,6 +90,9 @@ import type {
   UninstallLeftoverCleanResult,
   UnlockRequest,
   UnlockResult,
+  VaultDecryptResult,
+  VaultEncryptResult,
+  VaultInitResult,
   VaultSubTab,
   VerifyLevel,
   VolumeRelinkCandidate,
@@ -168,7 +187,9 @@ export interface XrayMediaSlice {
   gameReport: GameDiscoveryReport | null;
   gameToken: string | null;
   gameBusy: boolean;
+  gameMovingId: string | null;
   gameLastResult: GameRelocateResult | null;
+  gameLastError: string | null;
   gameFilterQuery: string;
 
   runXrayScan: (rootPath: string, includeAds?: boolean) => Promise<void>;
@@ -521,13 +542,102 @@ export interface AppsUpdateSlice {
   ) => Promise<SoftwareUpdateExecution | null>;
 }
 
+export interface SecurityHealthSlice {
+  safeVaultStatus: SafeVaultStatus | null;
+  safeVaultLoading: boolean;
+  safeVaultBusy: boolean;
+
+  shredInspection: ShredInspection | null;
+  shredToken: string | null;
+  shredInspecting: boolean;
+  shredding: boolean;
+  shredLastResult: ShredResult | null;
+
+  dnsReport: DnsStatusReport | null;
+  dnsLoading: boolean;
+  dnsBusy: boolean;
+  dnsLastApply: DnsApplyResult | null;
+
+  driveHealthReport: DriveAndSecurityHealthReport | null;
+  driveOptimizeBusyLetter: string | null;
+  driveOptimizeLastResult: DriveOptimizeResult | null;
+
+  hardwareReport: HardwareDriverReport | null;
+  driverBackupBusy: boolean;
+  driverBackupLastResult: DriverBackupResult | null;
+
+  liveMetrics: LiveSystemSnapshot | null;
+  liveMetricsLoading: boolean;
+  ecoqosBusyPid: number | null;
+  ecoqosEnabledPids: number[];
+
+  recycledRecent: RecycledItemSummary[];
+  recycledLoading: boolean;
+  recycledRestoringId: string | null;
+
+  loadSafeVaultStatus: () => Promise<void>;
+  initSafeVault: (password: string) => Promise<VaultInitResult | null>;
+  resetSafeVaultWithRecovery: (
+    recoveryKey: string,
+    newPassword: string
+  ) => Promise<VaultInitResult | null>;
+  quickLockVaultFolder: (
+    folderPath: string,
+    password: string
+  ) => Promise<SafeVaultEntry | null>;
+  quickUnlockVaultFolder: (
+    entryId: string,
+    password: string
+  ) => Promise<SafeVaultEntry | null>;
+  encryptVaultFile: (
+    filePath: string,
+    password: string,
+    deleteOriginal: boolean
+  ) => Promise<VaultEncryptResult | null>;
+  decryptVaultFile: (
+    entryId: string,
+    password: string,
+    removeVaultFile: boolean
+  ) => Promise<VaultDecryptResult | null>;
+  removeVaultEntryRecord: (entryId: string, force?: boolean) => Promise<void>;
+
+  inspectShredPaths: (paths: string[]) => Promise<void>;
+  clearShredInspection: () => void;
+  executeShredFiles: (
+    paths: string[],
+    passes: number
+  ) => Promise<ShredResult | null>;
+  cancelActiveShredder: () => Promise<void>;
+
+  loadDnsStatus: () => Promise<void>;
+  flushDnsNow: () => Promise<DnsFlushResult | null>;
+  applyDnsPreset: (
+    adapterName: string,
+    preset: DnsPreset
+  ) => Promise<DnsApplyResult | null>;
+
+  loadSystemHealthBundle: () => Promise<void>;
+  optimizeDriveNow: (driveLetter: string) => Promise<DriveOptimizeResult | null>;
+  backupDriversNow: (destDir?: string | null) => Promise<DriverBackupResult | null>;
+  sampleLiveMetricsNow: () => Promise<void>;
+  toggleProcessEcoqos: (
+    pid: number,
+    enable: boolean
+  ) => Promise<EcoQosToggleResult | null>;
+  loadRecycledRecent: () => Promise<void>;
+  restoreRecycledNow: (
+    item: RecycledItemSummary
+  ) => Promise<RecycledRestoreResult | null>;
+}
+
 export type AppStoreState = AutopilotSlice &
   XrayMediaSlice &
   VaultTransferSlice &
   GuardianSettingsSlice &
   SystemToolsSlice &
   BoostRepairSlice &
-  AppsUpdateSlice;
+  AppsUpdateSlice &
+  SecurityHealthSlice;
 
 export type AppSliceCreator<T> = StateCreator<AppStoreState, [], [], T>;
 
