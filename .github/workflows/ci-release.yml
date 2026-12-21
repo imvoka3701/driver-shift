@@ -32,8 +32,8 @@ jobs:
       - name: Rust Clippy (zero warnings)
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Rust Core Unit, Integration & Adversarial Tests (69+ tests)
-        run: cargo test --workspace
+      - name: Rust Core Unit, Integration & Net-Safety Tests
+        run: cargo test --workspace -- --test-threads=1
 
       - name: Landing Page Typecheck & Build
         working-directory: website
@@ -67,8 +67,26 @@ jobs:
           RUSTFLAGS: -C target-feature=+crt-static
         run: cargo build --release -p drive-cli
 
-      - name: Build Windows MSI & Standalone Executable
-        run: npm run tauri build -- --bundles msi
+      - name: Build Windows MSI, Watchdog & Standalone Executable (with WiX Uninstall Hook)
+        shell: pwsh
+        run: |
+          ./scripts/build-release-msi.ps1
+
+      - name: Optional Azure Trusted Signing (if configured)
+        if: ${{ secrets.AZURE_TENANT_ID != '' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_SIGNING_ENDPOINT != '' }}
+        uses: azure/trusted-signing-action@v0.5.14
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE }}
+          files-folder: target/release
+          files-folder-filter: driveshift-app.exe,driveshift-watchdog.exe,driveshift-cli.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
 
       - name: Assemble Release Artifacts & SHA256SUMS.txt
         shell: pwsh
@@ -81,6 +99,12 @@ jobs:
           New-Item -ItemType Directory -Force -Path _stage | Out-Null
           Copy-Item target/release/driveshift-app.exe _stage/DriveShift.exe
           Copy-Item target/release/driveshift-cli.exe _stage/driveshift-cli.exe
+          if (Test-Path target/release/driveshift-watchdog.exe) {
+            Copy-Item target/release/driveshift-watchdog.exe _stage/driveshift-watchdog.exe
+          }
+          if (Test-Path scripts/rescue.bat) {
+            Copy-Item scripts/rescue.bat _stage/rescue.bat
+          }
           Compress-Archive -Path _stage/* -DestinationPath "release_out/DriveShift_${ver}_x64-portable.zip" -CompressionLevel Optimal
           Get-ChildItem release_out | ForEach-Object {
             $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToUpper()

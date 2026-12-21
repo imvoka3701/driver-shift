@@ -31,28 +31,28 @@ export default function App() {
   const primaryArtifact = RELEASE_INFO.artifacts[0];
   const highlights = [
     {
-      value: "< 0.5s",
+      value: isEn ? "Anti-Ads 1-Click" : "Chặn QC 1 chạm",
       label: isEn
-        ? "Offline Rust Goal Solver (0 tokens)"
-        : "Lập kế hoạch bằng Rust (0 token AI)",
+        ? "YouTube, Spotify Web & SoundCloud + Watchdog"
+        : "YouTube, Spotify Web & SoundCloud + Watchdog",
     },
     {
-      value: isEn ? "69 Tests" : "69 bài test",
+      value: isEn ? "18 Rust Tools" : "18 công cụ Rust",
       label: isEn
-        ? "Power-loss WAL & BLAKE3 verified"
-        : "Kiểm định chống mất điện & BLAKE3",
+        ? "Disk Shift, RAM Pill, Win11 Privacy & WHQL Drivers"
+        : "Chuyển ổ, Dọn RAM, Privacy Win11 & Driver WHQL",
     },
     {
       value: isEn ? "Zero Admin" : "Không cần Admin",
       label: isEn
-        ? "Runs safely asInvoker + Tray Guardian"
-        : "Chạy quyền User + Tray Guardian 24/7",
+        ? "Runs safely asInvoker + 100% BLAKE3 verified"
+        : "Chạy quyền User + xác minh BLAKE3 & hoàn tác .reg",
     },
     {
-      value: "GUI + CLI",
+      value: "100% Rust",
       label: isEn
-        ? "100% Pure Rust · Free forever"
-        : "Thuần Rust 100% · Miễn phí trọn đời",
+        ? "Zero telemetry · Open source · Free forever"
+        : "Không quảng cáo · Mã nguồn mở · Miễn phí trọn đời",
     },
   ];
 
@@ -84,8 +84,8 @@ export default function App() {
                 <span>
                   DriveShift v{RELEASE_INFO.version} ·{" "}
                   {isEn
-                    ? "100% Offline Pure-Rust Autopilot"
-                    : "Thuần Rust 100% Offline · 0 Token AI"}
+                    ? "Pure-Rust PC Optimizer & 1-Click Anti-Ads"
+                    : "Tối ưu Windows & Chặn quảng cáo thuần Rust"}
                 </span>
               </a>
 
@@ -111,8 +111,8 @@ export default function App() {
 
               <p className="mx-auto max-w-2xl text-[16px] sm:text-[18px] leading-[1.65] text-[var(--fg-muted)]">
                 {isEn
-                  ? "Move heavy Steam games, AI models, CapCut, and dev caches off C: with zero reinstalls, zero data loss, and blazing Rust speed — faster and safer than any cloud AI agent."
-                  : "Chuyển game nặng, mô hình AI, Adobe, CapCut và bộ nhớ đệm sang ổ khác mà không cần cài lại. Lõi Rust thuần nhanh hơn và an toàn hơn hẳn AI Agent, hoàn tác 1 chạm bất kỳ lúc nào."}
+                  ? "Move heavy Steam/Riot games & AI models off C:, block YouTube/Spotify Web/SoundCloud ads in 1 click without Developer Mode, trim idle RAM from a Floating Pill, and harden Windows 11 privacy — 100% Pure Rust."
+                  : "Chuyển game nặng & mô hình AI sang ổ D:, chặn quảng cáo YouTube/Spotify Web/SoundCloud 1 chạm không cần Developer Mode, giải phóng RAM tức thì, tắt quảng cáo Windows 11 & quét Driver WHQL chính hãng — thuần Rust 100%."}
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-5 pt-2">

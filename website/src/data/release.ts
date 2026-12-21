@@ -18,11 +18,12 @@ export interface ReleaseArtifact {
  * and `cargo build --release -p drive-cli`.
  */
 export const RELEASE_INFO = {
-  version: "3.0.0",
-  releaseDate: "16/12/2026",
+  version: "4.1.0",
+  releaseDate: "20/12/2026",
   requirements: "Windows 10 (1809+) & Windows 11 (x64)",
   githubRepoUrl: "https://github.com/imvoka3701/driver-shift",
-  sha256SumsUrl: "./downloads/SHA256SUMS.txt",
+  sha256SumsUrl:
+    "https://github.com/imvoka3701/driver-shift/releases/latest/download/SHA256SUMS.txt",
   artifacts: [
     {
       id: "msi",
@@ -31,29 +32,31 @@ export const RELEASE_INFO = {
       badgeVi: "Khuyến nghị",
       badgeEn: "Recommended",
       descriptionVi:
-        "Chuẩn Microsoft WiX: tự tạo shortcut Start Menu, hỗ trợ Tray Guardian + menu chuột phải Explorer và cài ở quyền User (asInvoker) không cần Admin.",
+        "Chuẩn Microsoft WiX kèm Net-Safety Watchdog độc lập, Anti-Ads YouTube/Spotify Web/SoundCloud, Floating RAM Pill, Privacy Shield Windows 11 & tự khôi phục mạng khi gỡ cài.",
       descriptionEn:
-        "Standard Microsoft WiX installer: Start Menu shortcut, Tray Guardian + Explorer Context Menu ready, per-user asInvoker install.",
-      filename: "DriveShift_3.0.0_x64_en-US.msi",
-      sizeLabel: "5.51 MB",
-      sha256: "0C2B82384D1F237269E39D0B1B08AE32B42BF20D47E252FDC8BFDE2C0A0FBE59",
-      downloadUrl: "./downloads/DriveShift_3.0.0_x64_en-US.msi",
+        "Standard Microsoft WiX installer with independent Net-Safety Watchdog, YouTube/Spotify Web/SoundCloud Anti-Ads, Floating RAM Pill, Win11 Privacy Shield & safe uninstall hook.",
+      filename: "DriveShift_4.1.0_x64_en-US.msi",
+      sizeLabel: "~16 MB",
+      sha256: "SEE-GITHUB-RELEASES-SHA256SUMS",
+      downloadUrl:
+        "https://github.com/imvoka3701/driver-shift/releases/latest/download/DriveShift_4.1.0_x64_en-US.msi",
       recommended: true,
     },
     {
       id: "portable",
-      titleVi: "Bản Portable + CLI (.zip)",
-      titleEn: "Portable Bundle + CLI (.zip)",
+      titleVi: "Bản Portable + Watchdog + CLI (.zip)",
+      titleEn: "Portable Bundle + Watchdog + CLI (.zip)",
       badgeVi: "Không cần cài",
       badgeEn: "Zero Install",
       descriptionVi:
-        "Gồm cả DriveShift.exe (GUI) + driveshift-cli.exe + README.txt — giải nén chạy ngay từ USB mà không ghi Registry.",
+        "Gồm DriveShift.exe, driveshift-watchdog.exe, driveshift-cli.exe và rescue.bat — giải nén chạy ngay không cần quyền Admin.",
       descriptionEn:
-        "Includes DriveShift.exe (GUI) + driveshift-cli.exe + README.txt — extract and run straight from USB without touching Registry.",
-      filename: "DriveShift_3.0.0_x64-portable.zip",
-      sizeLabel: "6.64 MB",
-      sha256: "B55171BB7518E7DBE6CE10E22A2D1ACF4C66030E26A2F24975E75B5BA8D755F9",
-      downloadUrl: "./downloads/DriveShift_3.0.0_x64-portable.zip",
+        "Includes DriveShift.exe, driveshift-watchdog.exe, driveshift-cli.exe, and rescue.bat — extract and run immediately asInvoker.",
+      filename: "DriveShift_4.1.0_x64-portable.zip",
+      sizeLabel: "~19 MB",
+      sha256: "SEE-GITHUB-RELEASES-SHA256SUMS",
+      downloadUrl:
+        "https://github.com/imvoka3701/driver-shift/releases/latest/download/DriveShift_4.1.0_x64-portable.zip",
     },
     {
       id: "standalone",
@@ -65,10 +68,11 @@ export const RELEASE_INFO = {
         "Tệp thực thi thuần Rust duy nhất, 0 DLL ngoài — thuận tiện kiểm định SHA-256 hoặc quét VirusTotal trực tiếp.",
       descriptionEn:
         "Single Pure-Rust desktop executable with zero external DLL dependencies — verify SHA-256 or scan on VirusTotal directly.",
-      filename: "DriveShift_3.0.0_x64-standalone.exe",
-      sizeLabel: "16.01 MB",
-      sha256: "712B47690869FE2FB15BCA693A6D0F3FC9A59F385AE7B77979415C19B8A62732",
-      downloadUrl: "./downloads/DriveShift_3.0.0_x64-standalone.exe",
+      filename: "DriveShift_4.1.0_x64-standalone.exe",
+      sizeLabel: "~31 MB",
+      sha256: "SEE-GITHUB-RELEASES-SHA256SUMS",
+      downloadUrl:
+        "https://github.com/imvoka3701/driver-shift/releases/latest/download/DriveShift_4.1.0_x64-standalone.exe",
     },
     {
       id: "cli",
@@ -77,13 +81,14 @@ export const RELEASE_INFO = {
       badgeVi: "Lập trình viên",
       badgeEn: "Developers & Scripts",
       descriptionVi:
-        "driveshift-cli.exe cực gọn: lập kế hoạch giải phóng GB, phân tích intent, kiểm tra luật Autopilot & xuất --json.",
+        "driveshift-cli.exe cực gọn: lập kế hoạch giải phóng GB, quản lý Anti-Ads, kiểm tra luật Autopilot & xuất --json.",
       descriptionEn:
-        "Ultra-lean driveshift-cli.exe: solve GB storage plans, parse intents, evaluate rules & re-attach vaults with --json output.",
-      filename: "driveshift-cli_3.0.0_x64.exe",
-      sizeLabel: "2.93 MB",
-      sha256: "2527EFB95E7B9B8A92836C0491AC54A2BFF7DD0423E3A70F3F8B47123D85C084",
-      downloadUrl: "./downloads/driveshift-cli_3.0.0_x64.exe",
+        "Ultra-lean driveshift-cli.exe: solve GB storage plans, manage Anti-Ads, evaluate rules & re-attach vaults with --json output.",
+      filename: "driveshift-cli_4.1.0_x64.exe",
+      sizeLabel: "~4 MB",
+      sha256: "SEE-GITHUB-RELEASES-SHA256SUMS",
+      downloadUrl:
+        "https://github.com/imvoka3701/driver-shift/releases/latest/download/driveshift-cli_4.1.0_x64.exe",
     },
   ] as ReleaseArtifact[],
 };
