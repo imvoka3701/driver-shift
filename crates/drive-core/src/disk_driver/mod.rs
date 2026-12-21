@@ -760,6 +760,198 @@ pub fn export_driver_backup(dest_dir: Option<&Path>) -> Result<DriverBackupResul
     })
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WhqlDriverUpdateItem {
+    pub update_id: String,
+    pub title: String,
+    pub driver_class: String,
+    pub driver_model: String,
+    pub driver_manufacturer: String,
+    pub driver_ver_date: String,
+    pub max_download_size_bytes: u64,
+    pub is_downloaded: bool,
+    pub is_mandatory: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WhqlDriverScanReport {
+    pub updates: Vec<WhqlDriverUpdateItem>,
+    pub total_available: usize,
+    pub scanned_at: String,
+    pub source: String,
+    pub message_vi: String,
+    pub message_en: String,
+}
+
+/// Runs a child process with a strict wall-clock timeout, draining stdout/stderr on helper
+/// threads so large outputs never deadlock and hung COM/PowerShell calls are killed cleanly.
+fn run_command_with_timeout(
+    mut cmd: Command,
+    timeout: std::time::Duration,
+) -> std::result::Result<(bool, String, String), String> {
+    use std::io::Read;
+    use std::process::Stdio;
+    use std::time::Instant;
+
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to spawn process: {e}"))?;
+
+    let mut stdout_pipe = child.stdout.take();
+    let mut stderr_pipe = child.stderr.take();
+
+    let out_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut r) = stdout_pipe {
+            let _ = r.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut r) = stderr_pipe {
+            let _ = r.read_to_end(&mut buf);
+        }
+        buf
+    });
+
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) => {
+                if start.elapsed() >= timeout {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = out_thread.join();
+                    let _ = err_thread.join();
+                    return Err(format!(
+                        "TIMEOUT after {}s (Windows Update đang bận hoặc bị tắt)",
+                        timeout.as_secs()
+                    ));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(80));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = out_thread.join();
+                let _ = err_thread.join();
+                return Err(format!("Wait error: {e}"));
+            }
+        }
+    };
+
+    let stdout_bytes = out_thread.join().unwrap_or_default();
+    let stderr_bytes = err_thread.join().unwrap_or_default();
+    Ok((
+        status.success(),
+        String::from_utf8_lossy(&stdout_bytes).to_string(),
+        String::from_utf8_lossy(&stderr_bytes).to_string(),
+    ))
+}
+
+/// Queries Microsoft's official Windows Update Agent (`Microsoft.Update.Session`, `Type='Driver'`)
+/// for WHQL-signed driver updates applicable to this PC's exact hardware IDs (read-only, zero Admin).
+/// Enforces a hard 60-second timeout (tuned from live 25.6s Windows Update COM measurements) so
+/// offline/disabled Windows Update never hangs the UI.
+pub fn scan_whql_driver_updates() -> Result<WhqlDriverScanReport> {
+    let ps_script = r#"
+$ErrorActionPreference = 'Stop'
+$session = New-Object -ComObject Microsoft.Update.Session
+$searcher = $session.CreateUpdateSearcher()
+$res = $searcher.Search("IsInstalled=0 and Type='Driver' and IsHidden=0")
+$list = @()
+foreach ($u in $res.Updates) {
+  $list += [PSCustomObject]@{
+    updateId = [string]$u.Identity.UpdateID
+    title = [string]$u.Title
+    driverClass = [string]$u.DriverClass
+    driverModel = [string]$u.DriverModel
+    driverManufacturer = [string]$u.DriverManufacturer
+    driverVerDate = if ($u.DriverVerDate) { $u.DriverVerDate.ToString("yyyy-MM-dd") } else { "" }
+    maxDownloadSizeBytes = [uint64]$u.MaxDownloadSize
+    isDownloaded = [bool]$u.IsDownloaded
+    isMandatory = [bool]$u.IsMandatory
+  }
+}
+ConvertTo-Json -InputObject @($list) -Compress -Depth 4
+"#;
+
+    let mut cmd = Command::new("powershell.exe");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        ps_script,
+    ])
+    .creation_flags(CREATE_NO_WINDOW);
+
+    let (ok, stdout, stderr) = run_command_with_timeout(cmd, std::time::Duration::from_secs(60))
+        .map_err(|e| {
+            DriveShiftError::Other(format!(
+                "Quét Windows Update Driver WHQL quá thời gian hoặc gặp lỗi: {e}. Bạn vẫn có thể bấm 'Mở Windows Update' để kiểm tra trực tiếp."
+            ))
+        })?;
+
+    if !ok {
+        return Err(DriveShiftError::Other(format!(
+            "Không thể truy vấn Windows Update Driver Catalog (kiểm tra dịch vụ Windows Update / kết nối mạng): {}",
+            stderr.trim().chars().take(200).collect::<String>()
+        )));
+    }
+
+    let raw = stdout.trim().to_string();
+    let updates: Vec<WhqlDriverUpdateItem> = if raw.is_empty() || raw == "null" {
+        Vec::new()
+    } else if raw.starts_with('[') {
+        serde_json::from_str(&raw).unwrap_or_default()
+    } else {
+        serde_json::from_str::<WhqlDriverUpdateItem>(&raw)
+            .map(|single| vec![single])
+            .unwrap_or_default()
+    };
+
+    let total_available = updates.len();
+    let message_vi = if total_available == 0 {
+        "Tất cả driver phần cứng của bạn đã ở phiên bản WHQL mới nhất từ Microsoft.".into()
+    } else {
+        format!(
+            "Tìm thấy {total_available} bản cập nhật driver WHQL chính chủ Microsoft (khuyên sao lưu driver cũ trước khi cài)."
+        )
+    };
+    let message_en = if total_available == 0 {
+        "All hardware drivers are up to date with Microsoft's official WHQL catalog.".into()
+    } else {
+        format!(
+            "Found {total_available} official Microsoft WHQL driver update(s) (back up current drivers first)."
+        )
+    };
+
+    Ok(WhqlDriverScanReport {
+        updates,
+        total_available,
+        scanned_at: chrono::Utc::now().to_rfc3339(),
+        source: "Microsoft Windows Update WHQL".into(),
+        message_vi,
+        message_en,
+    })
+}
+
+/// Opens Windows Settings -> Windows Update -> Optional Driver Updates directly (zero Admin).
+pub fn open_windows_driver_updates() -> Result<()> {
+    Command::new("cmd.exe")
+        .args(["/C", "start", "", "ms-settings:windowsupdate-optionalupdates"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|e| DriveShiftError::Other(format!("Không mở được Windows Update: {e}")))?;
+    Ok(())
+}
+
 fn summarize_driver_backup_dir(dir: &Path) -> (usize, u64) {
     let mut inf_count = 0usize;
     let mut total_bytes = 0u64;

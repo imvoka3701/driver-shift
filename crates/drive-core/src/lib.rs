@@ -33,6 +33,7 @@ pub mod media_dedup;
 pub mod models;
 pub mod network_dns;
 pub mod presets;
+pub mod privacy_shield;
 pub mod recycle_mgr;
 pub mod safe_vault;
 pub mod safety;

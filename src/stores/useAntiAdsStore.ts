@@ -478,7 +478,7 @@ interface AntiAdsStoreState {
   loadDiag: () => Promise<AntiAdsDiag | null>;
 
   // Explicit user-initiated actions only
-  enableMaster: () => Promise<void>;
+  enableMaster: (options?: { installYoutubeCa?: boolean }) => Promise<void>;
   disableMaster: () => Promise<void>;
   recoverDnsNow: () => Promise<void>;
   installYoutubeCa: () => Promise<void>;
@@ -612,10 +612,11 @@ export const useAntiAdsStore = create<AntiAdsStoreState>((set, get) => ({
     }
   },
 
-  enableMaster: async () => {
+  enableMaster: async (options) => {
     if (get().busy) return;
     const isEn = useAppStore.getState().bootstrap?.settings.language === "en";
     const pushToast = useAppStore.getState().pushToast;
+    const installYoutubeCa = options?.installYoutubeCa ?? true;
 
     const scenario = getPreviewScenario();
     if (scenario) {
@@ -649,7 +650,7 @@ export const useAntiAdsStore = create<AntiAdsStoreState>((set, get) => ({
         enableLocalProxy: true,
         applySystemProxy: true,
         enableYoutubeMitm: true,
-        installYoutubeCa: true,
+        installYoutubeCa,
       });
       const becameOn = res.status.master === "ON";
       set((state) => ({

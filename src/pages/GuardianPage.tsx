@@ -1,7 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Bell,
+  Download,
+  ExternalLink,
   FolderOpen,
   Globe,
   Moon,
@@ -20,9 +22,9 @@ import {
 } from "../components/ios/IosPrimitives";
 import { cn, formatBytes } from "../lib/format";
 import { useLanguage } from "../lib/i18n";
-import { pickSingleFolder } from "../lib/tauri";
+import { api, pickSingleFolder } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
-import type { Language } from "../types";
+import type { AppUpdateCheckResult, Language } from "../types";
 
 export function GuardianPage() {
   const lang = useLanguage();
@@ -50,6 +52,25 @@ export function GuardianPage() {
     (s) => s.loadWindowsStartupDetails
   );
   const toggleWindowsStartup = useAppStore((s) => s.toggleWindowsStartup);
+
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateCheckResult | null>(
+    null
+  );
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
+  const handleCheckAppUpdate = async () => {
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      const res = await api.checkAppUpdate();
+      setUpdateInfo(res);
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   useEffect(() => {
     void loadAutopilotRules();
@@ -359,10 +380,62 @@ export function GuardianPage() {
             />
           }
         />
+
+        <IosListRow
+          icon={<Download className="h-[17px] w-[17px] text-[var(--accent)]" />}
+          title={isEn ? "DriveShift App Updates" : "Kiểm tra bản cập nhật DriveShift"}
+          subtitle={
+            updateError
+              ? updateError
+              : updateInfo
+                ? updateInfo.hasUpdate
+                  ? isEn
+                    ? `New version v${updateInfo.latestVersion} available on GitHub Releases!`
+                    : `Có phiên bản mới v${updateInfo.latestVersion} trên GitHub Releases!`
+                  : isEn
+                    ? `You are on the latest version (v${updateInfo.currentVersion}).`
+                    : `Bạn đang dùng phiên bản mới nhất (v${updateInfo.currentVersion}).`
+                : isEn
+                  ? "Check GitHub Releases over pure-Rust HTTPS (no background telemetry)"
+                  : "Kiểm tra bản phát hành mới nhất từ GitHub Releases (thuần Rust, không gửi dữ liệu)"
+          }
+          trailing={
+            <div className="flex items-center gap-2">
+              {updateInfo?.hasUpdate && (
+                <a
+                  href={updateInfo.releaseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-ios-primary inline-flex items-center gap-1 rounded-[8px] px-2.5 py-1.5 text-[12px] font-semibold"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  {isEn ? "Download" : "Tải về"}
+                </a>
+              )}
+              <button
+                type="button"
+                disabled={checkingUpdate}
+                onClick={() => void handleCheckAppUpdate()}
+                className="btn-ios-secondary inline-flex items-center gap-1 rounded-[8px] px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-45"
+              >
+                <RefreshCw
+                  className={cn("h-3.5 w-3.5", checkingUpdate && "animate-spin")}
+                />
+                {checkingUpdate
+                  ? isEn
+                    ? "Checking..."
+                    : "Đang kiểm tra..."
+                  : isEn
+                    ? "Check"
+                    : "Kiểm tra"}
+              </button>
+            </div>
+          }
+        />
       </IosSection>
 
       <p className="pb-4 text-center text-[12px] text-[var(--text-muted)]">
-        DriveShift v{bootstrap?.appVersion ?? "4.0.0"} ·{" "}
+        DriveShift v{bootstrap?.appVersion ?? "4.1.0"} ·{" "}
         {isEn
           ? "100% Pure Rust · Offline · Zero Admin Required"
           : "Thuần Rust 100% · Ngoại tuyến hoàn toàn · Không cần quyền Admin"}

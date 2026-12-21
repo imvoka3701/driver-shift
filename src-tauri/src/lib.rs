@@ -196,17 +196,23 @@ pub fn run() {
         .manage(app_state)
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                let state = window.state::<AppState>();
-                let minimize_to_tray = state
-                    .db
-                    .get_setting("minimize_to_tray")
-                    .ok()
-                    .flatten()
-                    .map(|v| v == "true")
-                    .unwrap_or(false);
-                if minimize_to_tray {
-                    api.prevent_close();
-                    let _ = window.hide();
+                if window.label() == "main" {
+                    let state = window.state::<AppState>();
+                    let minimize_to_tray = state
+                        .db
+                        .get_setting("minimize_to_tray")
+                        .ok()
+                        .flatten()
+                        .map(|v| v == "true")
+                        .unwrap_or(false);
+                    if minimize_to_tray {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    } else if let Some(pill) = window.app_handle().get_webview_window("floating-pill") {
+                        let _ = pill.destroy();
+                    }
+                } else if window.label() == "floating-pill" {
+                    let _ = window.app_handle().emit("pill:visibility", false);
                 }
             }
         })
@@ -266,6 +272,11 @@ pub fn run() {
                 "Autopilot: Solve +25 GB Plan",
             )
             .build(app)?;
+            let floating_pill_item = MenuItemBuilder::with_id(
+                "tray_floating_pill",
+                "Floating Monitor Pill (CPU / RAM)",
+            )
+            .build(app)?;
             let eval_rules = MenuItemBuilder::with_id(
                 "tray_eval_rules",
                 "Guardian: Evaluate Rules Now",
@@ -281,6 +292,7 @@ pub fn run() {
                 .item(&antiads_open_item)
                 .separator()
                 .item(&quick_plan)
+                .item(&floating_pill_item)
                 .item(&eval_rules)
                 .separator()
                 .item(&quit_item)
@@ -353,11 +365,22 @@ pub fn run() {
                         reveal_main_window(app_handle);
                         let _ = app_handle.emit("tray:quick_plan", 25u64);
                     }
+                    "tray_floating_pill" => {
+                        let currently_open =
+                            app_handle.get_webview_window("floating-pill").is_some();
+                        let _ = commands::set_floating_pill_visibility_internal(
+                            app_handle,
+                            !currently_open,
+                        );
+                    }
                     "tray_eval_rules" => {
                         reveal_main_window(app_handle);
                         let _ = app_handle.emit("tray:open_guardian", ());
                     }
                     "tray_quit" => {
+                        if let Some(pill) = app_handle.get_webview_window("floating-pill") {
+                            let _ = pill.destroy();
+                        }
                         app_handle.state::<AppState>().antiads.emergency_restore_proxy_sync();
                         app_handle.exit(0);
                     }
@@ -384,6 +407,20 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 let st = tray_init_handle.state::<AppState>().antiads.status().await;
                 sync_antiads_tray(&tray_init_handle, &st);
+            });
+
+            // Quiet 24-hour background filter list freshness check (runs 25s after boot, fail-open if offline).
+            let list_bg_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(25)).await;
+                let st = list_bg_handle.state::<AppState>();
+                let needs_refresh = match st.antiads.get_lists_meta().await {
+                    None => true,
+                    Some(meta) => drive_core::antiads::list_updater::is_lists_meta_stale(&meta, 24),
+                };
+                if needs_refresh {
+                    let _ = st.antiads.update_lists_now(Some(&list_bg_handle)).await;
+                }
             });
 
             // 3. Lightweight Offline Background Guardian Thread (100% read-only, zero CPU idle)
@@ -603,6 +640,18 @@ pub fn run() {
             commands::throttle_process_ecoqos,
             commands::list_recycle_bin_recent,
             commands::restore_recycled_item,
+            commands::trim_ram_smart,
+            commands::set_floating_pill_visible,
+            commands::get_floating_pill_visible,
+            commands::focus_main_window,
+            commands::audit_privacy_shield,
+            commands::apply_privacy_rules,
+            commands::revert_privacy_rule,
+            commands::restore_privacy_defaults,
+            commands::remove_curated_bloatware,
+            commands::scan_whql_driver_updates,
+            commands::open_windows_driver_updates,
+            commands::check_app_update,
             ];
             handler(invoke)
         })

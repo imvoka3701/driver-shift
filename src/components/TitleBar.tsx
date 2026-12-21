@@ -1,7 +1,10 @@
+import { useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Search, X } from "lucide-react";
+import { Activity, Minus, Search, X } from "lucide-react";
 import { useLanguage } from "../lib/i18n";
 import { isTauriRuntime } from "../lib/previewFallback";
+import { api } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
 import { BrandMark } from "./BrandMark";
 
@@ -10,6 +13,31 @@ export function TitleBar() {
   const lang = useLanguage();
   const isEn = lang === "en";
   const inTauri = isTauriRuntime();
+  const [pillVisible, setPillVisible] = useState(false);
+
+  useEffect(() => {
+    if (!inTauri) return;
+    let alive = true;
+    void api
+      .getFloatingPillVisible()
+      .then((v) => {
+        if (alive) setPillVisible(v);
+      })
+      .catch(() => {});
+    const unlistenPromise = listen<boolean>("pill:visibility", (ev) => {
+      if (alive) setPillVisible(Boolean(ev.payload));
+    });
+    return () => {
+      alive = false;
+      void unlistenPromise.then((u) => u());
+    };
+  }, [inTauri]);
+
+  const handleTogglePill = async () => {
+    const next = !pillVisible;
+    const actual = await api.setFloatingPillVisible(next).catch(() => next);
+    setPillVisible(actual);
+  };
 
   const handleMinimize = () => {
     if (inTauri) void getCurrentWindow().minimize();
@@ -41,7 +69,7 @@ export function TitleBar() {
           data-tauri-drag-region
           className="text-[11px] font-medium text-[var(--text-muted)]"
         >
-          v5.0
+          v4.1.0
         </span>
       </div>
 
@@ -71,6 +99,23 @@ export function TitleBar() {
       <div className="flex h-full w-[160px] shrink-0 items-center justify-end">
         {inTauri && (
           <div className="flex h-full items-center">
+            <button
+              type="button"
+              onClick={() => void handleTogglePill()}
+              title={
+                isEn
+                  ? "Toggle Floating Performance Pill (CPU/RAM)"
+                  : "Bật/Tắt Viên thuốc hiệu năng nổi (CPU/RAM)"
+              }
+              className={`flex h-full w-[40px] cursor-pointer items-center justify-center transition focus:outline-none ${
+                pillVisible
+                  ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--fill-tertiary)] hover:text-[var(--text-primary)]"
+              }`}
+              aria-label="Floating Pill"
+            >
+              <Activity className="h-3.5 w-3.5" />
+            </button>
             <button
               type="button"
               onClick={handleMinimize}

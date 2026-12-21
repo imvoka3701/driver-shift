@@ -1,7 +1,12 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { FloatingPillApp } from "./components/FloatingPillApp";
 import "./index.css";
+
+const IS_FLOATING_PILL_WINDOW =
+  typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).get("window") === "pill";
 
 // Production WebView2 Lockdown: disable context-menu Inspect and DevTools hotkeys.
 if ((import.meta as { env?: { PROD?: boolean } }).env?.PROD) {
@@ -65,8 +70,12 @@ class AppErrorBoundary extends React.Component<
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <AppErrorBoundary>
-      <App />
-    </AppErrorBoundary>
+    {IS_FLOATING_PILL_WINDOW ? (
+      <FloatingPillApp />
+    ) : (
+      <AppErrorBoundary>
+        <App />
+      </AppErrorBoundary>
+    )}
   </React.StrictMode>
 );

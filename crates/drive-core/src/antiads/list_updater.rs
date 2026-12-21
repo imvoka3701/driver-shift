@@ -170,6 +170,16 @@ fn atomic_write_with_backup(target: &Path, content: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// Returns `true` if `meta.updated_at` is older than `max_age_hours` (or unparseable).
+pub fn is_lists_meta_stale(meta: &FilterListsMeta, max_age_hours: i64) -> bool {
+    chrono::DateTime::parse_from_rfc3339(&meta.updated_at)
+        .map(|dt| {
+            let age = Utc::now().signed_duration_since(dt.with_timezone(&Utc));
+            age >= chrono::Duration::hours(max_age_hours)
+        })
+        .unwrap_or(true)
+}
+
 /// Reads current filter list metadata from `lists_dir`, synthesizing real SHA-256 & mtime from
 /// disk files if `lists_meta.json` has not been written yet.
 pub fn read_lists_meta(lists_dir: &Path) -> Option<FilterListsMeta> {

@@ -8,6 +8,9 @@
 //! - Pure-Rust Windows 10/11 `$I*` Recycle Bin binary parser supports both Format v1 (fixed
 //!   260 UTF-16 chars) and Format v2 (variable-length UTF-16 path) with safe 1-click restore.
 
+pub mod ram_trim;
+pub use ram_trim::{trim_ram_smart, RamTrimReport};
+
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

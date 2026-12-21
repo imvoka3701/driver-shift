@@ -5,6 +5,7 @@ import {
   Archive,
   ChevronRight,
   CopyCheck,
+  EyeOff,
   FolderInput,
   Gamepad2,
   Globe,
@@ -39,6 +40,7 @@ import { NetworkHealthPage } from "./NetworkHealthPage";
 import { OptimizePage } from "./OptimizePage";
 import { PhotoDedupPage } from "./PhotoDedupPage";
 import { PresetsPage } from "./PresetsPage";
+import { PrivacyShieldPage } from "./PrivacyShieldPage";
 import { SafeVaultPage } from "./SafeVaultPage";
 import { ScannerPage } from "./ScannerPage";
 import { SpaceDiagnosisPage } from "./SpaceDiagnosisPage";
@@ -314,6 +316,17 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
                 : undefined,
         },
         {
+          id: "privacy_shield",
+          icon: <EyeOff className="h-4 w-4" />,
+          title: isEn
+            ? "Win 11 Privacy Shield & Debloater"
+            : "Tắt QC Windows 11 & Gỡ App Rác",
+          subtitle: isEn
+            ? "Disable Start/Bing ads & curated bloatware with .reg undo"
+            : "Tắt quảng cáo Start Menu, Bing Search & gỡ app thừa (có hoàn tác .reg)",
+          badge: isEn ? "New" : "Mới",
+        },
+        {
           id: "safe_vault",
           icon: <Lock className="h-4 w-4" />,
           active: vaultProtectedCount > 0,
@@ -383,8 +396,8 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
             variant="welcome"
             eyebrow={
               isEn
-                ? "ShiftBot Toolkit · 17 Offline Rust Utilities"
-                : "Bộ công cụ ShiftBot · 17 tiện ích thuần Rust"
+                ? "ShiftBot Toolkit · 18 Offline Rust Utilities"
+                : "Bộ công cụ ShiftBot · 18 tiện ích thuần Rust"
             }
             title={isEn ? "DriveShift Toolkit" : "Trung tâm Công cụ"}
             subtitle={
@@ -425,6 +438,7 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
             {subTab === "system_repair" && <SystemRepairPage />}
             {subTab === "uninstaller" && <UninstallerPage />}
             {subTab === "safe_vault" && <SafeVaultPage />}
+            {subTab === "privacy_shield" && <PrivacyShieldPage />}
             {subTab === "network_health" && <NetworkHealthPage />}
             {subTab === "space_diagnosis" && <SpaceDiagnosisPage />}
             {subTab === "browsers" && <BrowserCleanerPage />}

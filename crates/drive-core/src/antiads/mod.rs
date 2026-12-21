@@ -8,6 +8,7 @@
 //! - Layer D (`extensions/`, Batch B3–B5): Chromium & Firefox MV3 extension + bridge
 //! - Layer E (`config` + UI/Tray): versioned state, health checks, and 1-click toggle contract
 
+pub mod app_updater;
 pub mod ca_cert;
 pub mod config;
 pub mod core_engine;

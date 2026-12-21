@@ -93,7 +93,7 @@ use drive_core::win_api::extended_path::{normalize_for_compare, strip_extended_p
 use drive_core::win_api::known_folder::detect_known_folder;
 use drive_core::win_api::locks::{close_locking_processes, find_locking_processes};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::state::AppState;
 
@@ -2707,6 +2707,155 @@ pub async fn restore_recycled_item(
     .await
     .map_err(|e| CommandError::from(e.to_string()))?
     .map_err(CommandError::from)
+}
+
+// ============================================================================
+// DriveShift v4.2 Phase 2: 1-Click Smart RAM Trim & Floating Performance Pill
+// ============================================================================
+
+#[tauri::command]
+pub async fn trim_ram_smart() -> Result<drive_core::sys_monitor::RamTrimReport, CommandError> {
+    tokio::task::spawn_blocking(drive_core::sys_monitor::trim_ram_smart)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+/// Dynamically creates or destroys the `floating-pill` WebviewWindow on demand so hidden = 0 MB RAM & 0% CPU!
+pub fn set_floating_pill_visibility_internal(app: &AppHandle, visible: bool) -> bool {
+    if visible {
+        if let Some(win) = app.get_webview_window("floating-pill") {
+            let _ = win.show();
+            let _ = win.set_always_on_top(true);
+            let _ = app.emit("pill:visibility", true);
+            return true;
+        }
+        let created = tauri::WebviewWindowBuilder::new(
+            app,
+            "floating-pill",
+            tauri::WebviewUrl::App("index.html?window=pill".into()),
+        )
+        .title("DriveShift Monitor")
+        .inner_size(292.0, 54.0)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .shadow(false)
+        .focused(false)
+        .build();
+        let ok = created.is_ok();
+        let _ = app.emit("pill:visibility", ok);
+        ok
+    } else {
+        if let Some(win) = app.get_webview_window("floating-pill") {
+            let _ = win.destroy();
+        }
+        let _ = app.emit("pill:visibility", false);
+        false
+    }
+}
+
+#[tauri::command]
+pub fn set_floating_pill_visible(app: AppHandle, visible: bool) -> Result<bool, CommandError> {
+    Ok(set_floating_pill_visibility_internal(&app, visible))
+}
+
+#[tauri::command]
+pub fn get_floating_pill_visible(app: AppHandle) -> Result<bool, CommandError> {
+    Ok(app.get_webview_window("floating-pill").is_some())
+}
+
+#[tauri::command]
+pub fn focus_main_window(app: AppHandle) -> Result<(), CommandError> {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+    Ok(())
+}
+
+// ============================================================================
+// DriveShift v4.2 Phase 3, 4 & 5: Privacy Shield, WHQL Drivers & App Updater
+// ============================================================================
+
+#[tauri::command]
+pub async fn audit_privacy_shield(
+    include_bloatware: Option<bool>,
+) -> Result<drive_core::privacy_shield::PrivacyShieldAudit, CommandError> {
+    let inc = include_bloatware.unwrap_or(true);
+    tokio::task::spawn_blocking(move || drive_core::privacy_shield::audit_privacy_shield(inc))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn apply_privacy_rules(
+    rule_ids: Vec<String>,
+) -> Result<drive_core::privacy_shield::PrivacyApplyResult, CommandError> {
+    tokio::task::spawn_blocking(move || drive_core::privacy_shield::apply_privacy_rules(&rule_ids))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn revert_privacy_rule(
+    rule_id: String,
+) -> Result<drive_core::privacy_shield::PrivacyApplyResult, CommandError> {
+    tokio::task::spawn_blocking(move || drive_core::privacy_shield::revert_privacy_rule(&rule_id))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn restore_privacy_defaults() -> Result<drive_core::privacy_shield::PrivacyApplyResult, CommandError> {
+    tokio::task::spawn_blocking(drive_core::privacy_shield::restore_privacy_defaults)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn remove_curated_bloatware(
+    package_names: Vec<String>,
+) -> Result<drive_core::privacy_shield::BloatwareRemoveResult, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        drive_core::privacy_shield::remove_curated_bloatware(&package_names)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn scan_whql_driver_updates(
+) -> Result<drive_core::disk_driver::WhqlDriverScanReport, CommandError> {
+    tokio::task::spawn_blocking(drive_core::disk_driver::scan_whql_driver_updates)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn open_windows_driver_updates() -> Result<(), CommandError> {
+    tokio::task::spawn_blocking(drive_core::disk_driver::open_windows_driver_updates)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn check_app_update(
+) -> Result<drive_core::antiads::app_updater::AppUpdateCheckResult, CommandError> {
+    drive_core::antiads::app_updater::check_github_app_update(env!("CARGO_PKG_VERSION"))
+        .await
+        .map_err(CommandError::from)
 }
 
 fn emit_job_outcome(

@@ -24,6 +24,12 @@ import type {
   AntiAdsStatus,
   CleanMediaLaunchResult,
   CleanMediaPlatform,
+  RamTrimReport,
+  PrivacyShieldAudit,
+  PrivacyApplyResult,
+  BloatwareRemoveResult,
+  WhqlDriverScanReport,
+  AppUpdateCheckResult,
   AppBootstrapInfo,
   AppSettings,
   AutoShutdownRequest,
@@ -880,6 +886,172 @@ export const api = {
       launch,
       createShortcut,
     });
+  },
+
+  trimRamSmart: (): Promise<RamTrimReport> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        ramUsedBeforeBytes: 10_000_000_000,
+        ramUsedAfterBytes: 8_800_000_000,
+        ramTotalBytes: 16_000_000_000,
+        reclaimedBytes: 1_200_000_000,
+        trimmedProcesses: 24,
+        skippedProtected: 18,
+        durationMs: 112,
+        messageVi: "Preview: Đã giải phóng 1,144 MB RAM.",
+        messageEn: "Preview: Reclaimed 1,144 MB RAM.",
+      });
+    }
+    return tauriInvoke<RamTrimReport>("trim_ram_smart");
+  },
+
+  setFloatingPillVisible: (visible: boolean): Promise<boolean> => {
+    if (!isTauriRuntime()) return Promise.resolve(visible);
+    return tauriInvoke<boolean>("set_floating_pill_visible", { visible });
+  },
+
+  getFloatingPillVisible: (): Promise<boolean> => {
+    if (!isTauriRuntime()) return Promise.resolve(false);
+    return tauriInvoke<boolean>("get_floating_pill_visible");
+  },
+
+  focusMainWindow: (): Promise<void> => {
+    if (!isTauriRuntime()) return Promise.resolve();
+    return tauriInvoke<void>("focus_main_window");
+  },
+
+  auditPrivacyShield: (includeBloatware = true): Promise<PrivacyShieldAudit> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        rules: [],
+        protectedCount: 0,
+        totalCount: 10,
+        scorePercent: 0,
+        hasUndoBackup: false,
+        undoRegPath: null,
+        bloatwareApps: [],
+        auditedAt: new Date().toISOString(),
+      });
+    }
+    return tauriInvoke<PrivacyShieldAudit>("audit_privacy_shield", {
+      includeBloatware,
+    });
+  },
+
+  applyPrivacyRules: (ruleIds: string[]): Promise<PrivacyApplyResult> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        appliedCount: ruleIds.length,
+        undoRegPath: null,
+        audit: {
+          rules: [],
+          protectedCount: ruleIds.length,
+          totalCount: 10,
+          scorePercent: ruleIds.length * 10,
+          hasUndoBackup: true,
+          undoRegPath: null,
+          bloatwareApps: [],
+          auditedAt: new Date().toISOString(),
+        },
+        messageVi: `Preview: Đã áp dụng ${ruleIds.length} mục.`,
+        messageEn: `Preview: Applied ${ruleIds.length} rules.`,
+      });
+    }
+    return tauriInvoke<PrivacyApplyResult>("apply_privacy_rules", { ruleIds });
+  },
+
+  revertPrivacyRule: (ruleId: string): Promise<PrivacyApplyResult> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        appliedCount: 1,
+        undoRegPath: null,
+        audit: {
+          rules: [],
+          protectedCount: 0,
+          totalCount: 10,
+          scorePercent: 0,
+          hasUndoBackup: false,
+          undoRegPath: null,
+          bloatwareApps: [],
+          auditedAt: new Date().toISOString(),
+        },
+        messageVi: `Preview: Đã tắt bảo vệ ${ruleId}.`,
+        messageEn: `Preview: Reverted ${ruleId}.`,
+      });
+    }
+    return tauriInvoke<PrivacyApplyResult>("revert_privacy_rule", { ruleId });
+  },
+
+  restorePrivacyDefaults: (): Promise<PrivacyApplyResult> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        appliedCount: 0,
+        undoRegPath: null,
+        audit: {
+          rules: [],
+          protectedCount: 0,
+          totalCount: 10,
+          scorePercent: 0,
+          hasUndoBackup: false,
+          undoRegPath: null,
+          bloatwareApps: [],
+          auditedAt: new Date().toISOString(),
+        },
+        messageVi: "Preview: Đã khôi phục mặc định Windows.",
+        messageEn: "Preview: Restored Windows defaults.",
+      });
+    }
+    return tauriInvoke<PrivacyApplyResult>("restore_privacy_defaults");
+  },
+
+  removeCuratedBloatware: (
+    packageNames: string[]
+  ): Promise<BloatwareRemoveResult> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        removed: packageNames,
+        failed: [],
+        messageVi: `Preview: Đã gỡ ${packageNames.length} ứng dụng.`,
+        messageEn: `Preview: Removed ${packageNames.length} apps.`,
+      });
+    }
+    return tauriInvoke<BloatwareRemoveResult>("remove_curated_bloatware", {
+      packageNames,
+    });
+  },
+
+  scanWhqlDriverUpdates: (): Promise<WhqlDriverScanReport> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        updates: [],
+        totalAvailable: 0,
+        scannedAt: new Date().toISOString(),
+        source: "Microsoft Windows Update Agent (WHQL)",
+        messageVi: "Preview: Tất cả driver đều đã mới nhất.",
+        messageEn: "Preview: All WHQL drivers are up to date.",
+      });
+    }
+    return tauriInvoke<WhqlDriverScanReport>("scan_whql_driver_updates");
+  },
+
+  openWindowsDriverUpdates: (): Promise<void> => {
+    if (!isTauriRuntime()) return Promise.resolve();
+    return tauriInvoke<void>("open_windows_driver_updates");
+  },
+
+  checkAppUpdate: (): Promise<AppUpdateCheckResult> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        currentVersion: "4.1.0",
+        latestVersion: "4.1.0",
+        hasUpdate: false,
+        releaseUrl: "https://github.com/imvoka3701/driver-shift/releases/latest",
+        releaseName: "DriveShift v4.1.0",
+        publishedAt: new Date().toISOString(),
+        notesPreview: "",
+      });
+    }
+    return tauriInvoke<AppUpdateCheckResult>("check_app_update");
   },
 };
 

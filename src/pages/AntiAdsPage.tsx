@@ -26,6 +26,7 @@ import {
   SlidersHorizontal,
   Wifi,
 } from "lucide-react";
+import { AntiAdsCaTrustModal } from "../components/AntiAdsCaTrustModal";
 import { AntiAdsMascotStage } from "../components/AntiAdsMascotStage";
 import { AntiAdsSlideControl } from "../components/AntiAdsSlideControl";
 import { IosGlassIcon } from "../components/ios/IosPrimitives";
@@ -306,6 +307,7 @@ export function AntiAdsPage() {
   const [diagOpen, setDiagOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [celebrationKey, setCelebrationKey] = useState(0);
+  const [caModalOpen, setCaModalOpen] = useState(false);
 
   const onboardingRef = useRef<HTMLDivElement | null>(null);
   const layersRef = useRef<HTMLElement | null>(null);
@@ -403,9 +405,18 @@ export function AntiAdsPage() {
     isEn
   );
 
+  const handleEnableRequest = () => {
+    if (toggleDisabled) return;
+    if (!caTrusted) {
+      setCaModalOpen(true);
+      return;
+    }
+    void enableMaster({ installYoutubeCa: true });
+  };
+
   const handleRetryEnable = async () => {
     if (toggleDisabled) return;
-    await enableMaster();
+    await enableMaster({ installYoutubeCa: caTrusted });
   };
 
   const handleCopy = async (key: string, text: string) => {
@@ -794,12 +805,26 @@ export function AntiAdsPage() {
             reasonCode={status?.reason_code ?? null}
             isEn={isEn}
             dragProgress={dragProgress}
-            onEnable={() => void enableMaster()}
+            onEnable={handleEnableRequest}
             onDisable={() => void disableMaster()}
             onRefresh={() => void refreshStatusAndInventory()}
           />
         </div>
       </motion.section>
+
+      <AntiAdsCaTrustModal
+        open={caModalOpen}
+        busy={busy}
+        onClose={() => setCaModalOpen(false)}
+        onConfirmFull={() => {
+          setCaModalOpen(false);
+          void enableMaster({ installYoutubeCa: true });
+        }}
+        onWebOnly={() => {
+          setCaModalOpen(false);
+          void enableMaster({ installYoutubeCa: false });
+        }}
+      />
 
       {/* =================================================================== */}
       {/* KHỐI 2: CONTEXT-AWARE COMPACT ALERT STRIPS (ONLY WHEN RELEVANT)     */}

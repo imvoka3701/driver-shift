@@ -5,6 +5,8 @@ import {
   Check,
   Copy,
   Cpu,
+  Download,
+  ExternalLink,
   Flame,
   FolderOpen,
   Globe,
@@ -14,6 +16,7 @@ import {
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Wifi,
   Wrench,
@@ -33,7 +36,11 @@ import { useLanguage, useT } from "../lib/i18n";
 import { api, pickFiles, pickFolders } from "../lib/tauri";
 import { useAntiAdsStore } from "../stores/useAntiAdsStore";
 import { useAppStore } from "../stores/useAppStore";
-import type { DnsPreset } from "../types";
+import type {
+  DnsPreset,
+  RamTrimReport,
+  WhqlDriverScanReport,
+} from "../types";
 
 type HealthTab = "dns" | "system" | "shredder";
 
@@ -99,6 +106,43 @@ export function NetworkHealthPage() {
   const [shredPasses, setShredPasses] = useState<"1" | "3">("1");
   const [shredConfirmOpen, setShredConfirmOpen] = useState(false);
   const [shredAckPermanent, setShredAckPermanent] = useState(false);
+
+  // Phase 2: 1-Click Smart RAM Trim
+  const [ramTrimming, setRamTrimming] = useState(false);
+  const [ramTrimReport, setRamTrimReport] = useState<RamTrimReport | null>(null);
+
+  // Phase 4: Safe WHQL Driver Update Center (Microsoft Windows Update Agent)
+  const [whqlScanning, setWhqlScanning] = useState(false);
+  const [whqlReport, setWhqlReport] = useState<WhqlDriverScanReport | null>(null);
+  const [whqlError, setWhqlError] = useState<string | null>(null);
+
+  const handleSmartRamTrim = async () => {
+    if (ramTrimming) return;
+    setRamTrimming(true);
+    try {
+      const report = await api.trimRamSmart();
+      setRamTrimReport(report);
+      void sampleLiveMetricsNow();
+    } catch {
+      // fail silently, UI stays consistent
+    } finally {
+      setRamTrimming(false);
+    }
+  };
+
+  const handleScanWhqlDrivers = async () => {
+    if (whqlScanning) return;
+    setWhqlScanning(true);
+    setWhqlError(null);
+    try {
+      const rep = await api.scanWhqlDriverUpdates();
+      setWhqlReport(rep);
+    } catch (err) {
+      setWhqlError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setWhqlScanning(false);
+    }
+  };
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
 
   // Initial load for DNS tab
@@ -578,11 +622,38 @@ export function NetworkHealthPage() {
                   }}
                 />
               </div>
-              <p className="mt-1.5 text-[11.5px] tabular-nums text-[var(--text-muted)]">
-                {liveMetrics
-                  ? `${formatBytes(liveMetrics.ramUsedBytes)} / ${formatBytes(liveMetrics.ramTotalBytes)}`
-                  : "..."}
-              </p>
+              <div className="mt-1.5 flex items-center justify-between gap-2">
+                <p className="text-[11.5px] tabular-nums text-[var(--text-muted)]">
+                  {liveMetrics
+                    ? `${formatBytes(liveMetrics.ramUsedBytes)} / ${formatBytes(liveMetrics.ramTotalBytes)}`
+                    : "..."}
+                </p>
+                <button
+                  type="button"
+                  disabled={ramTrimming}
+                  onClick={() => void handleSmartRamTrim()}
+                  className="inline-flex items-center gap-1 rounded-[7px] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent)] transition hover:brightness-95 disabled:opacity-45"
+                  title={
+                    isEn
+                      ? "Safely trim idle RAM via K32EmptyWorkingSet (protects OS, audio, GPU & active app)"
+                      : "Giải phóng RAM thừa an toàn (bảo vệ Windows, âm thanh, GPU & app đang dùng)"
+                  }
+                >
+                  <Sparkles className={cn("h-3 w-3", ramTrimming && "animate-spin")} />
+                  {ramTrimming
+                    ? isEn
+                      ? "Trimming..."
+                      : "Đang dọn..."
+                    : isEn
+                      ? "Free RAM"
+                      : "Dọn RAM"}
+                </button>
+              </div>
+              {ramTrimReport && (
+                <p className="mt-1 text-[11px] font-medium text-[var(--ok)]">
+                  ● {isEn ? ramTrimReport.messageEn : ramTrimReport.messageVi}
+                </p>
+              )}
             </div>
 
             <div className="surface-card rounded-[12px] p-4">
@@ -867,6 +938,97 @@ export function NetworkHealthPage() {
                       </button>
                     </div>
                   )}
+                </div>
+              )}
+            </div>
+          </IosSection>
+
+          {/* Phase 4: Safe WHQL Driver Update Center (Microsoft Windows Update Agent) */}
+          <IosSection
+            title={
+              isEn
+                ? "Safe WHQL Driver Update Center (Microsoft Official)"
+                : "Trung tâm Cập nhật Driver WHQL Chính hãng (Microsoft)"
+            }
+            action={
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void api.openWindowsDriverUpdates()}
+                  className="btn-ios-secondary inline-flex items-center gap-1 rounded-[8px] px-2.5 py-1 text-[12px] font-medium"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  {isEn ? "Windows Optional Updates" : "Mở Windows Update"}
+                </button>
+                <button
+                  type="button"
+                  disabled={whqlScanning}
+                  onClick={() => void handleScanWhqlDrivers()}
+                  className="btn-ios-primary inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1 text-[12px] font-semibold disabled:opacity-45"
+                >
+                  <Download
+                    className={cn("h-3.5 w-3.5", whqlScanning && "animate-bounce")}
+                  />
+                  {whqlScanning
+                    ? isEn
+                      ? "Scanning WHQL..."
+                      : "Đang quét WHQL..."
+                    : isEn
+                      ? "Check WHQL Drivers"
+                      : "Quét Driver WHQL"}
+                </button>
+              </div>
+            }
+            footer={
+              isEn
+                ? "Queries Microsoft Windows Update Agent directly — 100% WHQL-signed drivers, zero third-party cracked packs, zero BSOD risk."
+                : "Tra cứu trực tiếp Microsoft Windows Update Agent — 100% driver có chữ ký WHQL chính hãng, tuyệt đối không tải gói driver lạ gây màn hình xanh."
+            }
+          >
+            <div className="p-4">
+              {whqlError ? (
+                <p className="text-[12.5px] font-medium text-[var(--warn)]">
+                  ● {whqlError}
+                </p>
+              ) : !whqlReport ? (
+                <p className="text-[12.5px] text-[var(--text-secondary)]">
+                  {isEn
+                    ? 'Click "Check WHQL Drivers" to query Microsoft Update for official signed drivers matching your exact hardware IDs.'
+                    : 'Bấm "Quét Driver WHQL" để kiểm tra bản cập nhật driver chính hãng từ Microsoft khớp chính xác phần cứng máy bạn.'}
+                </p>
+              ) : whqlReport.updates.length === 0 ? (
+                <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--ok)]">
+                  <ShieldCheck className="h-4.5 w-4.5 shrink-0" />
+                  <span>{isEn ? whqlReport.messageEn : whqlReport.messageVi}</span>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <p className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                    {isEn ? whqlReport.messageEn : whqlReport.messageVi}
+                  </p>
+                  {whqlReport.updates.map((upd) => (
+                    <div
+                      key={upd.updateId}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[9px] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-[12px]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold text-[var(--text-primary)]">
+                          {upd.title}
+                        </p>
+                        <p className="text-[11.5px] text-[var(--text-muted)]">
+                          {upd.driverManufacturer || "Microsoft"} ·{" "}
+                          {upd.driverClass || "Driver"}
+                          {upd.driverVerDate ? ` · ${upd.driverVerDate}` : ""}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-[var(--ok-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--ok)]">
+                        WHQL{" "}
+                        {upd.maxDownloadSizeBytes > 0
+                          ? `· ${formatBytes(upd.maxDownloadSizeBytes)}`
+                          : ""}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

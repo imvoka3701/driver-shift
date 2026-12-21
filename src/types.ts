@@ -730,6 +730,7 @@ export type CockpitSubTab =
   | "uninstaller"
   | "safe_vault"
   | "network_health"
+  | "privacy_shield"
   | "antiads"
   | "manual"
   | "presets"
@@ -2133,6 +2134,18 @@ export interface CleanMediaLaunchResult {
   detail: string;
 }
 
+export interface RamTrimReport {
+  ramUsedBeforeBytes: number;
+  ramUsedAfterBytes: number;
+  ramTotalBytes: number;
+  reclaimedBytes: number;
+  trimmedProcesses: number;
+  skippedProtected: number;
+  durationMs: number;
+  messageVi: string;
+  messageEn: string;
+}
+
 export interface AntiAdsLocalProxySelfTest {
   proxy_addr: string;
   ad_connect_blocked: boolean;
@@ -2420,4 +2433,89 @@ export interface AntiAdsDiag {
   doh_bypass: AntiAdsDohBypassReport;
   dns_stats: AntiAdsDomainStatsSnapshot;
   startup_recovery: AntiAdsStartupRecoveryInfo | null;
+}
+
+// ============================================================================
+// DriveShift v4.1.0 Phase 3–5: Privacy Shield, WHQL Driver Center & App Updater
+// ============================================================================
+
+export type PrivacyTier = "recommended" | "deep";
+
+export interface PrivacyRuleStatus {
+  id: string;
+  tier: PrivacyTier;
+  titleVi: string;
+  titleEn: string;
+  descVi: string;
+  descEn: string;
+  regSubkey: string;
+  regValueName: string;
+  protected: boolean;
+  currentValue: number | null;
+  targetValue: number;
+}
+
+export interface BloatwareAppItem {
+  packageName: string;
+  packageFullName: string;
+  displayName: string;
+  descVi: string;
+  descEn: string;
+}
+
+export interface PrivacyShieldAudit {
+  rules: PrivacyRuleStatus[];
+  protectedCount: number;
+  totalCount: number;
+  scorePercent: number;
+  hasUndoBackup: boolean;
+  undoRegPath: string | null;
+  bloatwareApps: BloatwareAppItem[];
+  auditedAt: string;
+}
+
+export interface PrivacyApplyResult {
+  appliedCount: number;
+  undoRegPath: string | null;
+  audit: PrivacyShieldAudit;
+  messageVi: string;
+  messageEn: string;
+}
+
+export interface BloatwareRemoveResult {
+  removed: string[];
+  failed: string[];
+  messageVi: string;
+  messageEn: string;
+}
+
+export interface WhqlDriverUpdateItem {
+  updateId: string;
+  title: string;
+  driverClass: string;
+  driverModel: string;
+  driverManufacturer: string;
+  driverVerDate: string;
+  maxDownloadSizeBytes: number;
+  isDownloaded: boolean;
+  isMandatory: boolean;
+}
+
+export interface WhqlDriverScanReport {
+  updates: WhqlDriverUpdateItem[];
+  totalAvailable: number;
+  scannedAt: string;
+  source: string;
+  messageVi: string;
+  messageEn: string;
+}
+
+export interface AppUpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  releaseName: string;
+  publishedAt: string;
+  notesPreview: string;
 }
