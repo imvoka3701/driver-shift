@@ -2941,6 +2941,68 @@ pub async fn clean_ai_coding_items(
     res
 }
 
+// ============================================================================
+// DriveShift v4.3 Sprint 2: Game Net-Boost & Per-App Network X-Ray (Valorant / LoL / CS2)
+// ============================================================================
+
+#[tauri::command]
+pub async fn probe_game_servers(
+    game_filter: Option<drive_core::net_boost::GameTitle>,
+    samples: Option<u32>,
+) -> Result<drive_core::net_boost::GameServerProbeReport, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        drive_core::net_boost::probe_game_servers(game_filter, samples)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn sample_app_network_xray(
+) -> Result<drive_core::net_boost::AppNetworkXrayReport, CommandError> {
+    tokio::task::spawn_blocking(drive_core::net_boost::sample_app_network_xray)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn inspect_net_boost_status(
+) -> Result<drive_core::net_boost::NetBoostStatus, CommandError> {
+    tokio::task::spawn_blocking(drive_core::net_boost::inspect_net_boost_status)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn enable_game_net_boost(
+    options: Option<drive_core::net_boost::NetBoostEnableOptions>,
+) -> Result<drive_core::net_boost::NetBoostStatus, CommandError> {
+    let opts = options.unwrap_or_default();
+    tokio::task::spawn_blocking(move || drive_core::net_boost::enable_game_net_boost(opts))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn disable_game_net_boost(
+) -> Result<drive_core::net_boost::NetBoostStatus, CommandError> {
+    tokio::task::spawn_blocking(drive_core::net_boost::disable_game_net_boost)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn apply_game_qos_dscp_policies(
+    enable: bool,
+) -> Result<drive_core::net_boost::QosApplyResult, CommandError> {
+    tokio::task::spawn_blocking(move || drive_core::net_boost::apply_game_qos_dscp_policies(enable))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
 fn emit_job_outcome(
     app: &AppHandle,
     db: &drive_core::db::Database,

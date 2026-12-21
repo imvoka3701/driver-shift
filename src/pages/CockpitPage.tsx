@@ -36,6 +36,7 @@ import { AiCleanerPage } from "./AiCleanerPage";
 import { BoostPage } from "./BoostPage";
 import { BrowserCleanerPage } from "./BrowserCleanerPage";
 import { DedupPage } from "./DedupPage";
+import { GameNetBoostPage } from "./GameNetBoostPage";
 import { GameRelocatorPage } from "./GameRelocatorPage";
 import { MovePage } from "./MovePage";
 import { NetworkHealthPage } from "./NetworkHealthPage";
@@ -164,6 +165,18 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
     {
       title: isEn ? "Optimize & Speed Up" : "Tối ưu & Tăng tốc",
       items: [
+        {
+          id: "net_boost",
+          icon: <Zap className="h-4 w-4" />,
+          active: true,
+          title: isEn
+            ? "Game Net-Boost & Ping X-Ray"
+            : "Ổn định Ping Game & X-Quang Mạng",
+          subtitle: isEn
+            ? "Valorant, LoL & CS2 live RTT/Jitter, Wi-Fi Anti-Spike & DSCP 46"
+            : "Đo Ping/Jitter Valorant, LoL, CS2 · Wi-Fi Anti-Spike & DSCP 46",
+          badge: "v4.3",
+        },
         {
           id: "games",
           icon: <Gamepad2 className="h-4 w-4" />,
@@ -410,8 +423,8 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
             variant="welcome"
             eyebrow={
               isEn
-                ? "ShiftBot Toolkit · 19 Offline Rust Utilities"
-                : "Bộ công cụ ShiftBot · 19 tiện ích thuần Rust"
+                ? "ShiftBot Toolkit · 20 Offline Rust Utilities"
+                : "Bộ công cụ ShiftBot · 20 tiện ích thuần Rust"
             }
             title={isEn ? "DriveShift Toolkit" : "Trung tâm Công cụ"}
             subtitle={
@@ -456,6 +469,7 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
             {subTab === "network_health" && <NetworkHealthPage />}
             {subTab === "space_diagnosis" && <SpaceDiagnosisPage />}
             {subTab === "ai_cleaner" && <AiCleanerPage />}
+            {subTab === "net_boost" && <GameNetBoostPage />}
             {subTab === "browsers" && <BrowserCleanerPage />}
             {subTab === "startup" && <StartupPage />}
             {subTab === "unlocker" && <UnlockerPage />}

@@ -655,6 +655,12 @@ pub fn run() {
             commands::scan_ai_coding_footprint,
             commands::cancel_ai_coding_scan,
             commands::clean_ai_coding_items,
+            commands::probe_game_servers,
+            commands::sample_app_network_xray,
+            commands::inspect_net_boost_status,
+            commands::enable_game_net_boost,
+            commands::disable_game_net_boost,
+            commands::apply_game_qos_dscp_policies,
             ];
             handler(invoke)
         })
@@ -669,6 +675,7 @@ pub fn run() {
     let _ = antiads::win_proxy::restore_proxy_from_wal(
         &drive_core::antiads::config::resolve_antiads_dir(),
     );
+    let _ = drive_core::net_boost::disable_game_net_boost();
 }
 
 #[cfg(test)]

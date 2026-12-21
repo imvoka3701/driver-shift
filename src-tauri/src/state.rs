@@ -50,6 +50,10 @@ impl AppState {
                 );
             }
         }
+        // Sprint 2 (v4.3) Crash Safety: restore Wi-Fi Background Scan & throttled apps if orphaned WAL exists
+        if drive_core::net_boost::recover_orphaned_net_boost_on_startup() {
+            tracing::info!("Recovered orphaned Game Net-Boost WAL on startup");
+        }
         // Phase G (D2c / G4) + P0.6 (D6.1 / Lỗ 1): Run Anti-Ads DNS WAL crash recovery BEFORE
         // any UI renders status. Strictly obeys L13 (never auto-enables Layer B at startup).
         let antiads = Arc::new(crate::antiads::AntiAdsManager::init_with_startup_recovery(

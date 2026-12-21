@@ -33,6 +33,12 @@ import type {
   AiCleanMode,
   AiCleanExecutionReport,
   SignedAiFootprintReport,
+  AppNetworkXrayReport,
+  GameServerProbeReport,
+  GameTitle,
+  NetBoostEnableOptions,
+  NetBoostStatus,
+  QosApplyResult,
   AppBootstrapInfo,
   AppSettings,
   AutoShutdownRequest,
@@ -1115,6 +1121,102 @@ export const api = {
       paths,
       mode,
       actionToken,
+    });
+  },
+
+  probeGameServers: (
+    gameFilter?: GameTitle | null,
+    samples?: number | null
+  ): Promise<GameServerProbeReport> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        results: [],
+        bestRegionId: null,
+        durationMs: 0,
+        probedAt: new Date().toISOString(),
+      });
+    }
+    return tauriInvoke<GameServerProbeReport>("probe_game_servers", {
+      gameFilter: gameFilter ?? null,
+      samples: samples ?? null,
+    });
+  },
+
+  sampleAppNetworkXray: (): Promise<AppNetworkXrayReport> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        apps: [],
+        detectedGames: [],
+        backgroundHogCount: 0,
+        totalTcpEstablished: 0,
+        totalUdpSockets: 0,
+        sampledAt: new Date().toISOString(),
+      });
+    }
+    return tauriInvoke<AppNetworkXrayReport>("sample_app_network_xray");
+  },
+
+  inspectNetBoostStatus: (): Promise<NetBoostStatus> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        active: false,
+        wifiAntiSpikeActive: false,
+        wifiNeedsUac: false,
+        wifiAdapters: [],
+        throttledPids: [],
+        throttledNames: [],
+        qosPolicy: {
+          valorantDscp46: false,
+          lolDscp46: false,
+          cs2Dscp46: false,
+          allApplied: false,
+        },
+        relayTier2: {
+          available: false,
+          modeLabel: "LOCAL_PURE_RUST_TIER1",
+          noteVi: "Preview",
+          noteEn: "Preview",
+        },
+        walPresent: false,
+        detailVi: "Preview",
+        detailEn: "Preview",
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    return tauriInvoke<NetBoostStatus>("inspect_net_boost_status");
+  },
+
+  enableGameNetBoost: (
+    options?: NetBoostEnableOptions
+  ): Promise<NetBoostStatus> => {
+    if (!isTauriRuntime()) return api.inspectNetBoostStatus();
+    return tauriInvoke<NetBoostStatus>("enable_game_net_boost", {
+      options: options ?? null,
+    });
+  },
+
+  disableGameNetBoost: (): Promise<NetBoostStatus> => {
+    if (!isTauriRuntime()) return api.inspectNetBoostStatus();
+    return tauriInvoke<NetBoostStatus>("disable_game_net_boost");
+  },
+
+  applyGameQosDscpPolicies: (enable: boolean): Promise<QosApplyResult> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        requestedEnable: enable,
+        status: {
+          valorantDscp46: enable,
+          lolDscp46: enable,
+          cs2Dscp46: enable,
+          allApplied: enable,
+        },
+        uacPrompted: true,
+        messageVi: "Preview QoS",
+        messageEn: "Preview QoS",
+      });
+    }
+    return tauriInvoke<QosApplyResult>("apply_game_qos_dscp_policies", {
+      enable,
     });
   },
 };

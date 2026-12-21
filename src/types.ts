@@ -723,6 +723,7 @@ export interface WatchdogReport {
 export type CockpitSubTab =
   | "space_diagnosis"
   | "ai_cleaner"
+  | "net_boost"
   | "browsers"
   | "startup"
   | "unlocker"
@@ -2599,6 +2600,132 @@ export interface AiCleanExecutionReport {
   deletedFiles: number;
   outcomes: AiCleanItemOutcome[];
   durationMs: number;
+  messageVi: string;
+  messageEn: string;
+}
+
+// ============================================================================
+// DriveShift v4.3 Sprint 2: Game Net-Boost & Per-App Network X-Ray
+// ============================================================================
+
+export type GameTitle = "VALORANT" | "LEAGUE_OF_LEGENDS" | "CS2";
+
+export type PingGrade = "EXCELLENT" | "GOOD" | "SPIKY" | "POOR" | "UNREACHABLE";
+
+export interface GameServerProbeResult {
+  id: string;
+  game: GameTitle;
+  regionLabel: string;
+  host: string;
+  resolvedIp: string | null;
+  protocol: string;
+  samplesSent: number;
+  samplesReceived: number;
+  packetLossPercent: number;
+  minMs: number | null;
+  avgMs: number | null;
+  p95Ms: number | null;
+  maxMs: number | null;
+  jitterMs: number | null;
+  rttHistoryMs: (number | null)[];
+  grade: PingGrade;
+}
+
+export interface GameServerProbeReport {
+  results: GameServerProbeResult[];
+  bestRegionId: string | null;
+  durationMs: number;
+  probedAt: string;
+}
+
+export type AppNetCategory =
+  | "ACTIVE_GAME"
+  | "ANTI_CHEAT_PROTECTED"
+  | "BACKGROUND_BANDWIDTH_HOG"
+  | "VOICE_CHAT"
+  | "BROWSER"
+  | "SYSTEM_PROTECTED"
+  | "OTHER";
+
+export interface AppNetworkEntry {
+  pid: number;
+  processName: string;
+  exePath: string | null;
+  category: AppNetCategory;
+  tcpEstablishedCount: number;
+  tcpTotalCount: number;
+  udpSocketCount: number;
+  ioTotalBytes: number;
+  remoteEndpoints: string[];
+  canThrottleEcoqos: boolean;
+  noteVi: string;
+  noteEn: string;
+}
+
+export interface DetectedGameProcess {
+  pid: number;
+  processName: string;
+  gameLabel: string;
+  tcpConnections: number;
+  udpSockets: number;
+}
+
+export interface AppNetworkXrayReport {
+  apps: AppNetworkEntry[];
+  detectedGames: DetectedGameProcess[];
+  backgroundHogCount: number;
+  totalTcpEstablished: number;
+  totalUdpSockets: number;
+  sampledAt: string;
+}
+
+export interface WifiAdapterGuardInfo {
+  interfaceGuid: string;
+  description: string;
+  connectedSsid: string | null;
+  signalQualityPercent: number | null;
+  backgroundScanEnabled: boolean | null;
+}
+
+export interface GameQosPolicyStatus {
+  valorantDscp46: boolean;
+  lolDscp46: boolean;
+  cs2Dscp46: boolean;
+  allApplied: boolean;
+}
+
+export interface RelayTier2Status {
+  available: boolean;
+  modeLabel: string;
+  noteVi: string;
+  noteEn: string;
+}
+
+export interface NetBoostStatus {
+  active: boolean;
+  wifiAntiSpikeActive: boolean;
+  wifiNeedsUac: boolean;
+  wifiAdapters: WifiAdapterGuardInfo[];
+  throttledPids: number[];
+  throttledNames: string[];
+  qosPolicy: GameQosPolicyStatus;
+  relayTier2: RelayTier2Status;
+  walPresent: boolean;
+  detailVi: string;
+  detailEn: string;
+  updatedAt: string;
+}
+
+export interface NetBoostEnableOptions {
+  disableWifiBgScan?: boolean;
+  throttleBackgroundHogs?: boolean;
+  includeBrowsers?: boolean;
+}
+
+export interface QosApplyResult {
+  requestedEnable: boolean;
+  status: GameQosPolicyStatus;
+  uacPrompted: boolean;
   messageVi: string;
   messageEn: string;
 }

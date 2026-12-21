@@ -32,6 +32,7 @@ pub mod intent;
 pub mod leftovers;
 pub mod media_dedup;
 pub mod models;
+pub mod net_boost;
 pub mod network_dns;
 pub mod presets;
 pub mod privacy_shield;
