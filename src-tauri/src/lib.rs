@@ -652,6 +652,9 @@ pub fn run() {
             commands::scan_whql_driver_updates,
             commands::open_windows_driver_updates,
             commands::check_app_update,
+            commands::scan_ai_coding_footprint,
+            commands::cancel_ai_coding_scan,
+            commands::clean_ai_coding_items,
             ];
             handler(invoke)
         })

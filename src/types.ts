@@ -722,6 +722,7 @@ export interface WatchdogReport {
 
 export type CockpitSubTab =
   | "space_diagnosis"
+  | "ai_cleaner"
   | "browsers"
   | "startup"
   | "unlocker"
@@ -2518,4 +2519,86 @@ export interface AppUpdateCheckResult {
   releaseName: string;
   publishedAt: string;
   notesPreview: string;
+}
+
+// ============================================================================
+// DriveShift v4.2 Sprint 1: AI Vibe-Coding & Project Deep Cleaner
+// ============================================================================
+
+export type AiSafetyTier = "GREEN_SAFE" | "AMBER_REVIEW" | "RED_PROTECTED";
+
+export type AiEcosystem =
+  | "ANTIGRAVITY_GEMINI"
+  | "CURSOR_IDE"
+  | "WINDSURF_IDE"
+  | "VS_CODE_AI"
+  | "CLAUDE_CODE"
+  | "PLAYWRIGHT_MCP"
+  | "PACKAGE_CACHE"
+  | "PROJECT_BUILD";
+
+export type AiCleanMode = "RECYCLE" | "PURGE_BUILD" | "COMPRESS_WOF";
+
+export interface AiFootprintItem {
+  id: string;
+  ecosystem: AiEcosystem;
+  tier: AiSafetyTier;
+  title: string;
+  projectName: string | null;
+  projectRoot: string | null;
+  path: string;
+  sizeBytes: number;
+  fileCount: number;
+  lastActiveDays: number;
+  isActiveLocked: boolean;
+  recommendedDefault: boolean;
+  canCompressWof: boolean;
+  allowFastPurge: boolean;
+  reasonVi: string;
+  reasonEn: string;
+}
+
+export interface AiProtectedGuardSummary {
+  protectedItemsSkipped: number;
+  activeSessionsProtected: number;
+  redBlockExamples: string[];
+}
+
+export interface AiFootprintReport {
+  scanId: string;
+  scannedRoots: string[];
+  items: AiFootprintItem[];
+  totalReclaimableBytes: number;
+  greenSafeBytes: number;
+  amberReviewBytes: number;
+  protectedSummary: AiProtectedGuardSummary;
+  durationMs: number;
+  scannedAt: string;
+}
+
+export interface SignedAiFootprintReport {
+  report: AiFootprintReport;
+  actionToken: string;
+  tokenExpiresInSecs: number;
+}
+
+export interface AiCleanItemOutcome {
+  path: string;
+  succeeded: boolean;
+  freedBytes: number;
+  deletedFiles: number;
+  code: string;
+  message: string;
+}
+
+export interface AiCleanExecutionReport {
+  mode: AiCleanMode;
+  cleanedCount: number;
+  blockedCount: number;
+  freedBytes: number;
+  deletedFiles: number;
+  outcomes: AiCleanItemOutcome[];
+  durationMs: number;
+  messageVi: string;
+  messageEn: string;
 }

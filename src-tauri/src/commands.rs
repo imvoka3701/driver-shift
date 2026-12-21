@@ -2858,6 +2858,89 @@ pub async fn check_app_update(
         .map_err(CommandError::from)
 }
 
+// ============================================================================
+// DriveShift v4.2 Sprint 1: AI Vibe-Coding & Project Deep Cleaner
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedAiFootprintReport {
+    pub report: drive_core::ai_cleaner::AiFootprintReport,
+    pub action_token: String,
+    pub token_expires_in_secs: u64,
+}
+
+#[tauri::command]
+pub async fn scan_ai_coding_footprint(
+    state: State<'_, AppState>,
+    custom_roots: Option<Vec<String>>,
+    stale_days: Option<u32>,
+) -> Result<SignedAiFootprintReport, CommandError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_ai_cleaner_cancel(Some(cancel.clone()));
+    let root_bufs: Option<Vec<PathBuf>> = custom_roots.map(|list| {
+        list.into_iter()
+            .filter(|s| !s.trim().is_empty())
+            .map(PathBuf::from)
+            .collect()
+    });
+
+    let res = tokio::task::spawn_blocking(move || {
+        drive_core::ai_cleaner::scan_ai_coding_footprint(root_bufs.as_deref(), stale_days, &cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+    state.set_ai_cleaner_cancel(None);
+
+    let report = res?;
+    let catalog = drive_core::ai_cleaner::collect_ai_footprint_catalog_paths(&report);
+    let issued = state
+        .token_manager
+        .issue_catalog_token("AI_CODING_CLEAN", &catalog);
+
+    Ok(SignedAiFootprintReport {
+        report,
+        action_token: issued.token,
+        token_expires_in_secs: issued.expires_in_secs,
+    })
+}
+
+#[tauri::command]
+pub async fn cancel_ai_coding_scan(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    Ok(state.trigger_ai_cleaner_cancel())
+}
+
+#[tauri::command]
+pub async fn clean_ai_coding_items(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    mode: drive_core::ai_cleaner::AiCleanMode,
+    action_token: String,
+) -> Result<drive_core::ai_cleaner::AiCleanExecutionReport, CommandError> {
+    if paths.is_empty() {
+        return Err(CommandError::from(DriveShiftError::Blocked {
+            code: "EMPTY_SELECTION".into(),
+            reason: "Chưa chọn mục AI / Project nào để xử lý.".into(),
+        }));
+    }
+    state
+        .token_manager
+        .verify_catalog_subset_token(&action_token, "AI_CODING_CLEAN", &paths)
+        .map_err(CommandError::from)?;
+
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.set_ai_cleaner_cancel(Some(cancel.clone()));
+    let res = tokio::task::spawn_blocking(move || {
+        drive_core::ai_cleaner::execute_ai_coding_clean(&paths, mode, &cancel)
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+    .and_then(|r| r.map_err(CommandError::from));
+    state.set_ai_cleaner_cancel(None);
+    res
+}
+
 fn emit_job_outcome(
     app: &AppHandle,
     db: &drive_core::db::Database,

@@ -30,6 +30,9 @@ import type {
   BloatwareRemoveResult,
   WhqlDriverScanReport,
   AppUpdateCheckResult,
+  AiCleanMode,
+  AiCleanExecutionReport,
+  SignedAiFootprintReport,
   AppBootstrapInfo,
   AppSettings,
   AutoShutdownRequest,
@@ -1052,6 +1055,67 @@ export const api = {
       });
     }
     return tauriInvoke<AppUpdateCheckResult>("check_app_update");
+  },
+
+  scanAiCodingFootprint: (
+    customRoots?: string[] | null,
+    staleDays?: number | null
+  ): Promise<SignedAiFootprintReport> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        report: {
+          scanId: "preview-ai-scan",
+          scannedRoots: [],
+          items: [],
+          totalReclaimableBytes: 0,
+          greenSafeBytes: 0,
+          amberReviewBytes: 0,
+          protectedSummary: {
+            protectedItemsSkipped: 0,
+            activeSessionsProtected: 0,
+            redBlockExamples: [],
+          },
+          durationMs: 0,
+          scannedAt: new Date().toISOString(),
+        },
+        actionToken: "preview-token",
+        tokenExpiresInSecs: 300,
+      });
+    }
+    return tauriInvoke<SignedAiFootprintReport>("scan_ai_coding_footprint", {
+      customRoots: customRoots ?? null,
+      staleDays: staleDays ?? null,
+    });
+  },
+
+  cancelAiCodingScan: (): Promise<boolean> => {
+    if (!isTauriRuntime()) return Promise.resolve(false);
+    return tauriInvoke<boolean>("cancel_ai_coding_scan");
+  },
+
+  cleanAiCodingItems: (
+    paths: string[],
+    mode: AiCleanMode,
+    actionToken: string
+  ): Promise<AiCleanExecutionReport> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        mode,
+        cleanedCount: 0,
+        blockedCount: 0,
+        freedBytes: 0,
+        deletedFiles: 0,
+        outcomes: [],
+        durationMs: 0,
+        messageVi: "Preview mode",
+        messageEn: "Preview mode",
+      });
+    }
+    return tauriInvoke<AiCleanExecutionReport>("clean_ai_coding_items", {
+      paths,
+      mode,
+      actionToken,
+    });
   },
 };
 

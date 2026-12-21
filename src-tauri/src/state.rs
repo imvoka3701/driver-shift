@@ -25,6 +25,7 @@ pub struct AppState {
     pub winget_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub shredder_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub vault_cancel: Mutex<Option<Arc<AtomicBool>>>,
+    pub ai_cleaner_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub token_manager: ExecutionTokenManager,
     pub scan_cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
     pub queue_running: Arc<AtomicBool>,
@@ -71,6 +72,7 @@ impl AppState {
             winget_cancel: Mutex::new(None),
             shredder_cancel: Mutex::new(None),
             vault_cancel: Mutex::new(None),
+            ai_cleaner_cancel: Mutex::new(None),
             token_manager: ExecutionTokenManager::default(),
             scan_cancels: Mutex::new(HashMap::new()),
             queue_running: Arc::new(AtomicBool::new(false)),
@@ -288,6 +290,27 @@ impl AppState {
     pub fn trigger_vault_cancel(&self) -> bool {
         let guard = self
             .vault_cancel
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(ref flag) = *guard {
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_ai_cleaner_cancel(&self, cancel: Option<Arc<AtomicBool>>) {
+        let mut guard = self
+            .ai_cleaner_cancel
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        *guard = cancel;
+    }
+
+    pub fn trigger_ai_cleaner_cancel(&self) -> bool {
+        let guard = self
+            .ai_cleaner_cancel
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         if let Some(ref flag) = *guard {

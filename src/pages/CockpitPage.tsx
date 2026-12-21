@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   Activity,
   Archive,
+  Bot,
   ChevronRight,
   CopyCheck,
   EyeOff,
@@ -31,6 +32,7 @@ import { SPRING_FLUID } from "../lib/motionPresets";
 import { useAntiAdsStore } from "../stores/useAntiAdsStore";
 import { useAppStore } from "../stores/useAppStore";
 import type { CockpitSubTab } from "../types";
+import { AiCleanerPage } from "./AiCleanerPage";
 import { BoostPage } from "./BoostPage";
 import { BrowserCleanerPage } from "./BrowserCleanerPage";
 import { DedupPage } from "./DedupPage";
@@ -207,6 +209,18 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
     {
       title: isEn ? "Cleanup & Browsers" : "Dọn dẹp & Trình duyệt",
       items: [
+        {
+          id: "ai_cleaner",
+          icon: <Bot className="h-4 w-4" />,
+          active: true,
+          title: isEn
+            ? "AI Vibe-Coding & Project Cleaner"
+            : "Dọn Rác AI Coding & Dự án Code",
+          subtitle: isEn
+            ? "Antigravity, Cursor, Claude, Playwright & builds with Red-Block Guard"
+            : "Antigravity, Cursor, Claude, Playwright & target/node_modules (khóa cứng .env)",
+          badge: "v4.2",
+        },
         {
           id: "space_diagnosis",
           icon: <HardDrive className="h-4 w-4" />,
@@ -396,8 +410,8 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
             variant="welcome"
             eyebrow={
               isEn
-                ? "ShiftBot Toolkit · 18 Offline Rust Utilities"
-                : "Bộ công cụ ShiftBot · 18 tiện ích thuần Rust"
+                ? "ShiftBot Toolkit · 19 Offline Rust Utilities"
+                : "Bộ công cụ ShiftBot · 19 tiện ích thuần Rust"
             }
             title={isEn ? "DriveShift Toolkit" : "Trung tâm Công cụ"}
             subtitle={
@@ -441,6 +455,7 @@ export function CockpitPage({ isDragOver }: { isDragOver: boolean }) {
             {subTab === "privacy_shield" && <PrivacyShieldPage />}
             {subTab === "network_health" && <NetworkHealthPage />}
             {subTab === "space_diagnosis" && <SpaceDiagnosisPage />}
+            {subTab === "ai_cleaner" && <AiCleanerPage />}
             {subTab === "browsers" && <BrowserCleanerPage />}
             {subTab === "startup" && <StartupPage />}
             {subTab === "unlocker" && <UnlockerPage />}
