@@ -381,6 +381,8 @@ pub fn run() {
                         if let Some(pill) = app_handle.get_webview_window("floating-pill") {
                             let _ = pill.destroy();
                         }
+                        let _ = drive_core::deep_freeze::thaw_all_frozen_apps();
+                        let _ = drive_core::net_boost::disable_game_net_boost();
                         app_handle.state::<AppState>().antiads.emergency_restore_proxy_sync();
                         app_handle.exit(0);
                     }
@@ -661,6 +663,10 @@ pub fn run() {
             commands::enable_game_net_boost,
             commands::disable_game_net_boost,
             commands::apply_game_qos_dscp_policies,
+            commands::inspect_deep_freeze_snapshot,
+            commands::freeze_app_group,
+            commands::thaw_app_group,
+            commands::thaw_all_frozen_apps,
             ];
             handler(invoke)
         })
@@ -676,6 +682,7 @@ pub fn run() {
         &drive_core::antiads::config::resolve_antiads_dir(),
     );
     let _ = drive_core::net_boost::disable_game_net_boost();
+    let _ = drive_core::deep_freeze::thaw_all_frozen_apps();
 }
 
 #[cfg(test)]

@@ -3003,6 +3003,87 @@ pub async fn apply_game_qos_dscp_policies(
         .map_err(CommandError::from)
 }
 
+// ============================================================================
+// DriveShift v4.4 Sprint 3: Watchdog-Protected App Deep-Freeze
+// ============================================================================
+
+fn spawn_detached_freeze_guard_watchdog() {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+
+        let Ok(cur_exe) = std::env::current_exe() else {
+            return;
+        };
+        let Some(dir) = cur_exe.parent() else {
+            return;
+        };
+        let wd = dir.join("driveshift-watchdog.exe");
+        if !wd.is_file() {
+            return;
+        }
+        let pid_str = std::process::id().to_string();
+        let wal_str = drive_core::deep_freeze::default_deep_freeze_wal_path()
+            .display()
+            .to_string();
+        let _ = std::process::Command::new(wd)
+            .args([
+                "--freeze-guard",
+                "--app-pid",
+                &pid_str,
+                "--wal-path",
+                &wal_str,
+            ])
+            .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+            .spawn();
+    }
+}
+
+#[tauri::command]
+pub async fn inspect_deep_freeze_snapshot(
+) -> Result<drive_core::deep_freeze::DeepFreezeSnapshot, CommandError> {
+    tokio::task::spawn_blocking(drive_core::deep_freeze::inspect_deep_freeze_snapshot)
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn freeze_app_group(
+    app_key: String,
+) -> Result<drive_core::deep_freeze::DeepFreezeActionResult, CommandError> {
+    let res = tokio::task::spawn_blocking(move || drive_core::deep_freeze::freeze_app_group(&app_key))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)?;
+    // Arm detached Watchdog Freeze-Guard outside app process tree!
+    spawn_detached_freeze_guard_watchdog();
+    Ok(res)
+}
+
+#[tauri::command]
+pub async fn thaw_app_group(
+    app_key: String,
+) -> Result<drive_core::deep_freeze::DeepFreezeActionResult, CommandError> {
+    tokio::task::spawn_blocking(move || drive_core::deep_freeze::thaw_app_group(&app_key))
+        .await
+        .map_err(|e| CommandError::from(e.to_string()))?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn thaw_all_frozen_apps(
+) -> Result<drive_core::deep_freeze::DeepFreezeSnapshot, CommandError> {
+    tokio::task::spawn_blocking(|| {
+        let _ = drive_core::deep_freeze::thaw_all_frozen_apps();
+        drive_core::deep_freeze::inspect_deep_freeze_snapshot()
+    })
+    .await
+    .map_err(|e| CommandError::from(e.to_string()))
+}
+
 fn emit_job_outcome(
     app: &AppHandle,
     db: &drive_core::db::Database,

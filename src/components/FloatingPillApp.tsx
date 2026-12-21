@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Cpu, Loader2, MemoryStick, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Cpu, Loader2, MemoryStick, ShieldCheck, Snowflake, Sparkles, X } from "lucide-react";
 import { api } from "../lib/tauri";
 import type { LiveSystemSnapshot } from "../types";
 
@@ -10,6 +10,7 @@ import type { LiveSystemSnapshot } from "../types";
 export function FloatingPillApp() {
   const [snap, setSnap] = useState<LiveSystemSnapshot | null>(null);
   const [shieldOn, setShieldOn] = useState(false);
+  const [frozenCount, setFrozenCount] = useState(0);
   const [trimming, setTrimming] = useState(false);
   const [reclaimedBadge, setReclaimedBadge] = useState<string | null>(null);
 
@@ -21,13 +22,15 @@ export function FloatingPillApp() {
     let alive = true;
     const poll = async () => {
       try {
-        const [sys, ads] = await Promise.all([
+        const [sys, ads, fr] = await Promise.all([
           api.sampleLiveSystemMetrics(),
           api.antiadsStatus().catch(() => null),
+          api.inspectDeepFreezeSnapshot().catch(() => null),
         ]);
         if (!alive) return;
         setSnap(sys);
         if (ads) setShieldOn(ads.master === "ON");
+        if (fr) setFrozenCount(fr.frozenGroupCount);
       } catch {
         // Ignore transient poll errors
       }
@@ -102,8 +105,23 @@ export function FloatingPillApp() {
           </span>
         </div>
 
-        {/* Right: 1-Click Smart RAM Trim + Hide button */}
+        {/* Right: Frozen Thaw chip (if any) + 1-Click Smart RAM Trim + Hide button */}
         <div className="flex items-center gap-1">
+          {frozenCount > 0 && (
+            <button
+              type="button"
+              title="Bấm để rã đông tất cả ứng dụng đang đóng băng"
+              onClick={() =>
+                void api
+                  .thawAllFrozenApps()
+                  .then((s) => setFrozenCount(s.frozenGroupCount))
+              }
+              className="inline-flex h-[26px] cursor-pointer items-center gap-1 rounded-full bg-sky-500/85 px-2 text-[11px] font-semibold text-white transition hover:bg-sky-400"
+            >
+              <Snowflake className="h-3 w-3" />
+              <span>{frozenCount}</span>
+            </button>
+          )}
           <button
             type="button"
             disabled={trimming}

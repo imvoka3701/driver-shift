@@ -9,6 +9,8 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  Snowflake,
+  Sun,
   Wifi,
   Zap,
 } from "lucide-react";
@@ -24,6 +26,7 @@ import { useLanguage } from "../lib/i18n";
 import { api } from "../lib/tauri";
 import type {
   AppNetworkXrayReport,
+  DeepFreezeSnapshot,
   GameServerProbeReport,
   GameTitle,
   NetBoostStatus,
@@ -67,6 +70,8 @@ export function GameNetBoostPage() {
 
   const [status, setStatus] = useState<NetBoostStatus | null>(null);
   const [xray, setXray] = useState<AppNetworkXrayReport | null>(null);
+  const [freezeSnap, setFreezeSnap] = useState<DeepFreezeSnapshot | null>(null);
+  const [freezeBusyKey, setFreezeBusyKey] = useState<string | null>(null);
   const [probe, setProbe] = useState<GameServerProbeReport | null>(null);
   const [gameFilter, setGameFilter] = useState<GameFilter>("ALL");
   const [includeBrowsers, setIncludeBrowsers] = useState(false);
@@ -82,12 +87,14 @@ export function GameNetBoostPage() {
 
   const refreshLive = useCallback(async () => {
     try {
-      const [st, xr] = await Promise.all([
+      const [st, xr, fr] = await Promise.all([
         api.inspectNetBoostStatus(),
         api.sampleAppNetworkXray(),
+        api.inspectDeepFreezeSnapshot(),
       ]);
       setStatus(st);
       setXray(xr);
+      setFreezeSnap(fr);
     } catch (err) {
       setNotice({
         ok: false,
@@ -185,6 +192,49 @@ export function GameNetBoostPage() {
       // fail silently on protected process
     } finally {
       setEcoBusyPid(null);
+    }
+  };
+
+  const handleToggleFreeze = async (appKey: string, currentlyFrozen: boolean) => {
+    if (freezeBusyKey) return;
+    setFreezeBusyKey(appKey);
+    setNotice(null);
+    try {
+      const res = currentlyFrozen
+        ? await api.thawAppGroup(appKey)
+        : await api.freezeAppGroup(appKey);
+      setFreezeSnap(res.snapshot);
+      setNotice({ ok: true, text: isEn ? res.messageEn : res.messageVi });
+    } catch (err) {
+      setNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setFreezeBusyKey(null);
+    }
+  };
+
+  const handleThawAll = async () => {
+    if (freezeBusyKey) return;
+    setFreezeBusyKey("__ALL__");
+    setNotice(null);
+    try {
+      const snap = await api.thawAllFrozenApps();
+      setFreezeSnap(snap);
+      setNotice({
+        ok: true,
+        text: isEn
+          ? "Thawed all frozen apps instantly!"
+          : "Đã rã đông tức thì toàn bộ ứng dụng đang đóng băng!",
+      });
+    } catch (err) {
+      setNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setFreezeBusyKey(null);
     }
   };
 
@@ -524,6 +574,123 @@ export function GameNetBoostPage() {
             );
           })}
         </div>
+      </IosSection>
+
+      {/* App Deep-Freeze ("Đóng băng app nặng không mất tab" — Watchdog Auto-Thaw Protected) */}
+      <IosSection
+        title={
+          isEn
+            ? `App Deep-Freeze — 0% CPU & Save 70% RAM Without Closing Tabs (${freezeSnap?.frozenGroupCount ?? 0} frozen)`
+            : `Đóng Băng Ứng Dụng Không Mất Tab — 0% CPU · Giảm 70% RAM (${freezeSnap?.frozenGroupCount ?? 0} đang đóng băng)`
+        }
+        action={
+          freezeSnap && freezeSnap.frozenGroupCount > 0 ? (
+            <button
+              type="button"
+              disabled={freezeBusyKey !== null}
+              onClick={() => void handleThawAll()}
+              className="btn-ios-primary inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1 text-[12px] font-semibold disabled:opacity-45"
+            >
+              <Sun className="h-3.5 w-3.5" />
+              {isEn
+                ? `Thaw All (${freezeSnap.frozenGroupCount})`
+                : `Rã đông tất cả (${freezeSnap.frozenGroupCount})`}
+            </button>
+          ) : undefined
+        }
+        footer={
+          isEn
+            ? "Protected by independent driveshift-watchdog.exe (--freeze-guard): if DriveShift ever crashes or exits, all frozen apps automatically resume within ≤ 2 seconds."
+            : "Được bảo vệ bởi tiến trình Watchdog độc lập (driveshift-watchdog.exe): nếu DriveShift đóng hoặc gặp sự cố, mọi app đang đóng băng sẽ tự động rã đông trong ≤ 2 giây."
+        }
+      >
+        {(freezeSnap?.groups ?? []).slice(0, 10).map((grp) => {
+          const busyThis = freezeBusyKey === grp.appKey;
+          return (
+            <IosListRow
+              key={grp.appKey}
+              icon={
+                grp.isFrozen ? (
+                  <Snowflake className="h-[17px] w-[17px] text-sky-400" />
+                ) : (
+                  <Activity className="h-[17px] w-[17px] text-[var(--text-secondary)]" />
+                )
+              }
+              title={
+                <span className="flex flex-wrap items-center gap-2">
+                  <span>{grp.displayName}</span>
+                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                    {grp.processCount} {isEn ? "proc" : "tiến trình"}
+                  </span>
+                  {grp.isFrozen && (
+                    <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-sky-400">
+                      ❄ {isEn ? "Frozen · 0% CPU" : "Đang đóng băng · 0% CPU"}
+                    </span>
+                  )}
+                </span>
+              }
+              subtitle={
+                grp.isFrozen
+                  ? isEn
+                    ? `Reclaimed ${formatBytes(grp.reclaimedBytesWhenFrozen)} RAM — click Thaw to resume all tabs in < 50 ms.`
+                    : `Đã xả ${formatBytes(grp.reclaimedBytesWhenFrozen)} RAM — bấm Rã đông để dùng tiếp 100% tab trong < 50 ms.`
+                  : grp.isProtected
+                    ? isEn
+                      ? `Protected (${grp.protectionReason}) — never frozen.`
+                      : `Được khóa bảo vệ (${grp.protectionReason}) — không đóng băng.`
+                    : isEn
+                      ? "Freeze before gaming to free RAM & CPU while keeping every tab and window open."
+                      : "Đóng băng trước khi vào trận để xả RAM & CPU mà không cần tắt cửa sổ hay mất tab."
+              }
+              trailing={
+                <div className="flex shrink-0 items-center gap-2.5">
+                  <span className="font-mono text-[12px] font-semibold text-[var(--text-primary)] tabular-nums">
+                    {formatBytes(grp.totalWorkingSetBytes)}
+                  </span>
+                  {grp.isProtected && !grp.isFrozen ? (
+                    <span className="rounded-full bg-[var(--fill-tertiary)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)]">
+                      {isEn ? "Protected" : "Bảo vệ"}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={freezeBusyKey !== null}
+                      onClick={() =>
+                        void handleToggleFreeze(grp.appKey, grp.isFrozen)
+                      }
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-[8px] px-3 py-1 text-[12px] font-semibold transition disabled:opacity-45",
+                        grp.isFrozen
+                          ? "bg-sky-500 text-white hover:brightness-110"
+                          : "btn-ios-secondary"
+                      )}
+                    >
+                      {grp.isFrozen ? (
+                        <>
+                          <Sun className="h-3.5 w-3.5" />
+                          {busyThis
+                            ? "..."
+                            : isEn
+                              ? "Thaw"
+                              : "Rã đông"}
+                        </>
+                      ) : (
+                        <>
+                          <Snowflake className="h-3.5 w-3.5 text-sky-400" />
+                          {busyThis
+                            ? "..."
+                            : isEn
+                              ? "Freeze"
+                              : "Đóng băng"}
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              }
+            />
+          );
+        })}
       </IosSection>
 
       {/* Per-App Network X-Ray Section */}

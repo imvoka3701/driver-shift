@@ -2729,3 +2729,40 @@ export interface QosApplyResult {
   messageVi: string;
   messageEn: string;
 }
+
+// ============================================================================
+// DriveShift v4.4 Sprint 3: Watchdog-Protected App Deep-Freeze
+// ============================================================================
+
+export interface FreezableAppGroup {
+  appKey: string;
+  displayName: string;
+  pids: number[];
+  processCount: number;
+  totalWorkingSetBytes: number;
+  isFrozen: boolean;
+  reclaimedBytesWhenFrozen: number;
+  isProtected: boolean;
+  protectionReason: string | null;
+}
+
+export interface DeepFreezeSnapshot {
+  groups: FreezableAppGroup[];
+  frozenGroupCount: number;
+  frozenPidCount: number;
+  totalReclaimedBytes: number;
+  walPath: string;
+  sampledAt: string;
+}
+
+export interface DeepFreezeActionResult {
+  appKey: string;
+  frozen: boolean;
+  affectedPids: number;
+  ramBeforeBytes: number;
+  ramAfterBytes: number;
+  reclaimedBytes: number;
+  snapshot: DeepFreezeSnapshot;
+  messageVi: string;
+  messageEn: string;
+}

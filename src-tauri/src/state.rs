@@ -54,6 +54,11 @@ impl AppState {
         if drive_core::net_boost::recover_orphaned_net_boost_on_startup() {
             tracing::info!("Recovered orphaned Game Net-Boost WAL on startup");
         }
+        // Sprint 3 (v4.4) Crash Safety: auto-thaw any orphaned Deep-Freeze processes from prior crash
+        let thawed = drive_core::deep_freeze::recover_orphaned_deep_freeze_wal();
+        if thawed > 0 {
+            tracing::info!("Auto-thawed {thawed} orphaned Deep-Freeze process(es) on startup");
+        }
         // Phase G (D2c / G4) + P0.6 (D6.1 / Lỗ 1): Run Anti-Ads DNS WAL crash recovery BEFORE
         // any UI renders status. Strictly obeys L13 (never auto-enables Layer B at startup).
         let antiads = Arc::new(crate::antiads::AntiAdsManager::init_with_startup_recovery(

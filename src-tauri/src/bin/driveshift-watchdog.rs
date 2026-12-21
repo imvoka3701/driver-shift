@@ -37,6 +37,7 @@ const STATE_REFRESH_INTERVAL: Duration = Duration::from_secs(2);
 struct CliArgs {
     mode: Mode,
     state_dir: PathBuf,
+    freeze_wal: PathBuf,
     app_pid: u32,
     proxy_port: u16,
 }
@@ -46,12 +47,14 @@ enum Mode {
     SpawnDetached,
     Daemon,
     BootCheck,
+    FreezeGuard,
 }
 
 fn parse_args() -> CliArgs {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut mode = Mode::BootCheck;
     let mut state_dir = resolve_antiads_dir();
+    let mut freeze_wal = drive_core::deep_freeze::default_deep_freeze_wal_path();
     let mut app_pid: u32 = 0;
     let mut proxy_port: u16 = DEFAULT_LOCAL_PROXY_PORT;
 
@@ -61,9 +64,16 @@ fn parse_args() -> CliArgs {
             "--spawn-detached" => mode = Mode::SpawnDetached,
             "--daemon" => mode = Mode::Daemon,
             "--boot-check" => mode = Mode::BootCheck,
+            "--freeze-guard" => mode = Mode::FreezeGuard,
             "--state-dir" => {
                 if let Some(v) = args.get(i + 1) {
                     state_dir = PathBuf::from(v);
+                    i += 1;
+                }
+            }
+            "--wal-path" => {
+                if let Some(v) = args.get(i + 1) {
+                    freeze_wal = PathBuf::from(v);
                     i += 1;
                 }
             }
@@ -87,6 +97,7 @@ fn parse_args() -> CliArgs {
     CliArgs {
         mode,
         state_dir,
+        freeze_wal,
         app_pid,
         proxy_port,
     }
@@ -189,6 +200,13 @@ fn spawn_detached_daemon(cli: &CliArgs) -> i32 {
 }
 
 fn run_boot_check(state_dir: &Path) -> i32 {
+    // Also auto-thaw any stranded Deep-Freeze WAL and restore orphaned Game Net-Boost WAL on login
+    let thawed = drive_core::deep_freeze::recover_orphaned_deep_freeze_wal();
+    if thawed > 0 {
+        eprintln!("BOOT_CHECK_DEEP_FREEZE_AUTO_THAWED={thawed}");
+    }
+    let _ = drive_core::net_boost::recover_orphaned_net_boost_on_startup();
+
     // L38 / L39 / L43: NEVER enables proxy at boot; strictly restores any stranded WAL or loopback proxy!
     if let Some(wal) = read_proxy_wal(state_dir) {
         let app_alive_and_healthy =
@@ -274,6 +292,12 @@ fn run_daemon(cli: &CliArgs) -> i32 {
 
     loop {
         std::thread::sleep(Duration::from_secs(1));
+
+        // Sprint 3 (v4.4): Always guard Deep-Freeze WAL on every tick too!
+        let thawed = drive_core::deep_freeze::check_and_thaw_if_owner_dead_at(&cli.freeze_wal);
+        if thawed > 0 {
+            eprintln!("WATCHDOG_DEEP_FREEZE_AUTO_THAWED={thawed}");
+        }
 
         // Keep watchdog_state.json fresh every 2 seconds (L33 / L44)
         if last_state_write.elapsed() >= STATE_REFRESH_INTERVAL {
@@ -389,12 +413,51 @@ fn run_daemon(cli: &CliArgs) -> i32 {
     0
 }
 
+/// Ultra-lightweight detached Freeze-Guard loop (`--freeze-guard --app-pid <pid> --wal-path <path>`).
+/// Watches the WAL every 400ms; exits immediately when all apps are thawed; if the owner app dies
+/// (`taskkill /F` / crash), auto-thaws EVERY frozen PID within <= 1s and deletes the WAL!
+fn run_freeze_guard(cli: &CliArgs) -> i32 {
+    let grace = Instant::now();
+    loop {
+        std::thread::sleep(Duration::from_millis(400));
+        let wal = drive_core::deep_freeze::read_deep_freeze_wal_at(&cli.freeze_wal);
+        let Some(wal) = wal else {
+            // Allow brief startup grace (2s) in case WAL is still flushing; otherwise exit cleanly (0 MB RAM!)
+            if grace.elapsed() >= Duration::from_secs(2) {
+                return 0;
+            }
+            continue;
+        };
+        if wal.records.is_empty() {
+            return 0;
+        }
+        let owner_pid = if wal.owner_pid != 0 {
+            wal.owner_pid
+        } else {
+            cli.app_pid
+        };
+        if owner_pid == 0
+            || !drive_core::deep_freeze::is_process_alive_with_creation_time(
+                owner_pid,
+                wal.owner_creation_time,
+            )
+        {
+            let thawed = drive_core::deep_freeze::thaw_all_frozen_apps_at(&cli.freeze_wal);
+            eprintln!(
+                "FREEZE_GUARD_AUTO_THAWED count={thawed} dead_owner_pid={owner_pid}"
+            );
+            return 0;
+        }
+    }
+}
+
 fn main() {
     let cli = parse_args();
     let code = match cli.mode {
         Mode::SpawnDetached => spawn_detached_daemon(&cli),
         Mode::Daemon => run_daemon(&cli),
         Mode::BootCheck => run_boot_check(&cli.state_dir),
+        Mode::FreezeGuard => run_freeze_guard(&cli),
     };
     std::process::exit(code);
 }

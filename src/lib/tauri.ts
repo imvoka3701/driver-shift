@@ -39,6 +39,8 @@ import type {
   NetBoostEnableOptions,
   NetBoostStatus,
   QosApplyResult,
+  DeepFreezeSnapshot,
+  DeepFreezeActionResult,
   AppBootstrapInfo,
   AppSettings,
   AutoShutdownRequest,
@@ -1218,6 +1220,73 @@ export const api = {
     return tauriInvoke<QosApplyResult>("apply_game_qos_dscp_policies", {
       enable,
     });
+  },
+
+  inspectDeepFreezeSnapshot: (): Promise<DeepFreezeSnapshot> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        groups: [],
+        frozenGroupCount: 0,
+        frozenPidCount: 0,
+        totalReclaimedBytes: 0,
+        walPath: "",
+        sampledAt: new Date().toISOString(),
+      });
+    }
+    return tauriInvoke<DeepFreezeSnapshot>("inspect_deep_freeze_snapshot");
+  },
+
+  freezeAppGroup: (appKey: string): Promise<DeepFreezeActionResult> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        appKey,
+        frozen: true,
+        affectedPids: 0,
+        ramBeforeBytes: 0,
+        ramAfterBytes: 0,
+        reclaimedBytes: 0,
+        snapshot: {
+          groups: [],
+          frozenGroupCount: 0,
+          frozenPidCount: 0,
+          totalReclaimedBytes: 0,
+          walPath: "",
+          sampledAt: new Date().toISOString(),
+        },
+        messageVi: "Preview freeze",
+        messageEn: "Preview freeze",
+      });
+    }
+    return tauriInvoke<DeepFreezeActionResult>("freeze_app_group", { appKey });
+  },
+
+  thawAppGroup: (appKey: string): Promise<DeepFreezeActionResult> => {
+    if (!isTauriRuntime()) {
+      return Promise.resolve({
+        appKey,
+        frozen: false,
+        affectedPids: 0,
+        ramBeforeBytes: 0,
+        ramAfterBytes: 0,
+        reclaimedBytes: 0,
+        snapshot: {
+          groups: [],
+          frozenGroupCount: 0,
+          frozenPidCount: 0,
+          totalReclaimedBytes: 0,
+          walPath: "",
+          sampledAt: new Date().toISOString(),
+        },
+        messageVi: "Preview thaw",
+        messageEn: "Preview thaw",
+      });
+    }
+    return tauriInvoke<DeepFreezeActionResult>("thaw_app_group", { appKey });
+  },
+
+  thawAllFrozenApps: (): Promise<DeepFreezeSnapshot> => {
+    if (!isTauriRuntime()) return api.inspectDeepFreezeSnapshot();
+    return tauriInvoke<DeepFreezeSnapshot>("thaw_all_frozen_apps");
   },
 };
 

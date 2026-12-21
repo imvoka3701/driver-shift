@@ -22,6 +22,7 @@ pub mod cleaner;
 pub mod compactor;
 pub mod db;
 pub mod dedup;
+pub mod deep_freeze;
 pub mod dev_artifacts;
 pub mod disk_driver;
 pub mod engine;
